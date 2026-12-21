@@ -4,6 +4,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  distDir: process.env.NEXT_DIST || '.next',
   reactStrictMode: true,
   poweredByHeader: false,
   devIndicators: false,

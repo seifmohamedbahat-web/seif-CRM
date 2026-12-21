@@ -3,6 +3,7 @@ import { askJson } from '../llm';
 import { getSettings } from '../settings';
 import { logActivity, type Actor } from '../activity';
 import * as meta from '../integrations/meta';
+import { linkedinStatus, publishLinkedIn } from '../integrations/linkedin';
 import * as postiz from '../integrations/postiz';
 import { errMsg } from '../util';
 
@@ -39,6 +40,9 @@ export async function publishPost(id: string, actor: Actor) {
         result[pl] = `published:${r.id}`;
       } else if (pl === 'facebook' && (await meta.metaConfigured())) {
         const r = await meta.publishFacebook({ message: caption, imageUrl: media[0] });
+        result[pl] = `published:${r.id}`;
+      } else if (pl === 'linkedin' && !media.length && (await linkedinStatus()).connected) {
+        const r = await publishLinkedIn(caption);
         result[pl] = `published:${r.id}`;
       } else if (postiz.postizConfigured()) {
         const ints = await postiz.integrations();

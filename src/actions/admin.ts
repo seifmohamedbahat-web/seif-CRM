@@ -8,7 +8,11 @@ import { randomToken } from '@/lib/crypto';
 import { appUrl, env, fromEnv, has } from '@/lib/env';
 import { getSettings, saveSetting, type Settings } from '@/lib/settings';
 import { safe } from './safe';
-import { activeProvider, chat, claude, claudeError, model, type Tier } from '@/lib/llm';
+import { activeProvider, chat, claude, claudeError, pick, type Tier } from '@/lib/llm';
+import { listModels } from '@/lib/ai-models';
+import { listVoices } from '@/lib/integrations/elevenlabs';
+import { transactions } from '@/lib/integrations/shopify';
+import { loadStoredKeys } from '@/lib/stored-keys';
 import { forgetKeys, isStorable, isStored, storeKeys } from '@/lib/stored-keys';
 import * as apify from '@/lib/integrations/apify';
 import * as hunter from '@/lib/integrations/hunter';
@@ -21,6 +25,8 @@ import { listProjects } from '@/lib/integrations/supabase';
 import { listDomains } from '@/lib/integrations/namecheap';
 import { emailProvider } from '@/lib/integrations/email';
 import { googleStatus } from '@/lib/integrations/google';
+import { linksArePublic, publicUrl } from '@/lib/local';
+import { linkedinConfigured, linkedinStatus } from '@/lib/integrations/linkedin';
 import { confirmLabel, runTool } from '@/lib/agents/tools';
 
 const rv = (...p: string[]) => p.forEach((x) => revalidatePath(x));
@@ -65,6 +71,17 @@ export async function setUserStatusAction(id: string, status: 'active' | 'disabl
   });
 }
 
+/** Removes a request for an account. Only rows that were never approved. */
+export async function declineUserAction(id: string) {
+  return safe(async () => {
+    const me = await requireAccess('team', 'full');
+    const [u] = await sql`delete from users where id = ${id} and status = 'pending' returning email`;
+    if (!u) throw new Error('That request is already handled');
+    await logActivity(userActor(me), `declined the account of ${u.email}`, 'user');
+    rv('/settings/team');
+  }, 'Request removed');
+}
+
 export async function assignLeadAction(leadId: string, userId: string | null) {
   return safe(async () => { const me = await requireAccess('team', 'full'); await sql`update companies set assigned_to = ${userId} where id = ${leadId}`; await logActivity(userActor(me), 'assigned lead', 'company', leadId); rv('/leads', `/leads/${leadId}`); });
 }
@@ -87,8 +104,9 @@ export async function saveSettingsAction<K extends keyof Settings>(key: K, value
   return safe(async () => {
     const me = await requireAccess('team', 'full');
     await saveSetting(key, value);
+    if (key === 'ai') await loadStoredKeys(true);
     await logActivity(userActor(me), `saved ${key} settings`, 'settings');
-    rv('/settings/site', '/settings/brand', '/agents', '/outreach', '/dashboard');
+    rv('/settings/site', '/settings/ai', '/agents', '/outreach', '/dashboard');
   }, 'Saved');
 }
 
@@ -97,29 +115,36 @@ export type Conn = { id: string; name: string; group: string; configured: boolea
 
 export async function connectionList(): Promise<Conn[]> {
   const g = await googleStatus().catch(() => ({ connected: false } as { connected: boolean; email?: string }));
+  const li = await linkedinStatus().catch(() => ({ connected: false } as Awaited<ReturnType<typeof linkedinStatus>>));
   const llm = activeProvider();
   const metaCreds = await metaCredsFn().catch(() => null);
   const list: Conn[] = [
     { id: 'db', name: 'Database (Supabase / Postgres)', group: 'Core', configured: has('DATABASE_URL'), detail: 'Leads, messages, payments, team', env: ['DATABASE_URL'], free: 'Supabase free tier' },
-    { id: 'llm', name: 'Claude (the brain of every agent)', group: 'Core', configured: llm === 'anthropic', detail: llm === 'anthropic' ? `Chat and writing: ${model(llm, 'smart')} · Builder: ${model(llm, 'code')} · Classifying: ${model(llm, 'fast')}` : llm === 'template' ? 'Not connected. Agents run on built-in templates until you add your key.' : `Running on ${llm}. Add a Claude key to switch every agent to Claude.`, env: ['ANTHROPIC_API_KEY'], docs: 'https://platform.claude.com/settings/keys' },
-    { id: 'ai_backup', name: 'Backup AI (Gemini, Groq, OpenRouter)', group: 'Core', configured: has('GEMINI_API_KEY') || has('GROQ_API_KEY') || has('OPENROUTER_API_KEY'), detail: 'Used only when no Claude key is set', env: ['GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY'], docs: 'https://aistudio.google.com/apikey' },
-    { id: 'apify', name: 'Apify (lead scraping)', group: 'Leads', configured: has('APIFY_TOKEN'), detail: 'Google Maps + Instagram lead agents', env: ['APIFY_TOKEN'], free: '$5/month free credit', docs: 'https://console.apify.com/settings/integrations' },
+    { id: 'public', name: 'Public address', group: 'Core', configured: linksArePublic(), detail: linksArePublic() ? `Clients open demos and payment links at ${publicUrl()}` : 'Demo, payment and unsubscribe links only open on this computer. Put the CRM on Vercel with the same database and AUTH_SECRET, then paste its https address', env: ['PUBLIC_URL'] },
+    { id: 'llm', name: 'Claude', group: 'Core', configured: has('ANTHROPIC_API_KEY'), detail: llm === 'template' ? 'No AI key yet. Agents run on built-in templates until you add Claude, Gemini or ChatGPT.' : `Now: chat on ${pick('chat').model}, writing on ${pick('smart').model}, Builder on ${pick('code').model}. Change them in AI and voice.`, env: ['ANTHROPIC_API_KEY'], docs: 'https://platform.claude.com/settings/keys' },
+    { id: 'gemini', name: 'Gemini', group: 'Core', configured: has('GEMINI_API_KEY'), detail: 'Pick any Gemini model for chat, writing or the Builder', env: ['GEMINI_API_KEY'], docs: 'https://aistudio.google.com/apikey' },
+    { id: 'openai', name: 'ChatGPT (OpenAI)', group: 'Core', configured: has('OPENAI_API_KEY'), detail: 'After connecting, choose a model in AI and voice', env: ['OPENAI_API_KEY'], docs: 'https://platform.openai.com/api-keys' },
+    { id: 'ai_backup', name: 'Groq and OpenRouter', group: 'Core', configured: has('GROQ_API_KEY') || has('OPENROUTER_API_KEY'), detail: 'More models, optional', env: ['GROQ_API_KEY', 'OPENROUTER_API_KEY'], docs: 'https://openrouter.ai/keys' },
+    { id: 'apify', name: 'Apify (lead scraping)', group: 'Leads', configured: has('APIFY_TOKEN'), detail: 'Google Business, Instagram and LinkedIn lead agents, plus emails from Facebook pages', env: ['APIFY_TOKEN'], free: '$5/month free credit', docs: 'https://console.apify.com/settings/integrations' },
     { id: 'hunter', name: 'Hunter (email finder)', group: 'Leads', configured: has('HUNTER_API_KEY'), detail: 'Optional. Finds emails for businesses with a domain', env: ['HUNTER_API_KEY'], free: '50 credits/month' },
     { id: 'email', name: 'Email sending', group: 'Outreach', configured: !!emailProvider(), detail: emailProvider() ? `Sending via ${emailProvider()}` : 'Set RESEND_API_KEY or SMTP_*', env: ['RESEND_API_KEY', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS'], free: 'Resend 100/day free', docs: 'https://resend.com/api-keys' },
     { id: 'reply', name: 'Reply webhook', group: 'Outreach', configured: has('REPLY_WEBHOOK_SECRET'), detail: 'POST /api/webhooks/reply with x-webhook-secret', env: ['REPLY_WEBHOOK_SECRET'] },
     { id: 'cal', name: 'Cal.com (meetings)', group: 'Outreach', configured: has('CAL_WEBHOOK_SECRET'), detail: 'Webhook → /api/webhooks/cal marks meeting_booked', env: ['CAL_WEBHOOK_SECRET', 'CAL_BOOKING_URL'], free: 'Free plan', docs: 'https://cal.com/docs/developing/guides/automation/webhooks' },
-    { id: 'google', name: 'Google (Calendar, Meet, Gmail, Drive)', group: 'Workspace', configured: g.connected, detail: g.connected ? `Connected as ${g.email}` : has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Ready. Click Connect' : 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'], free: 'Free', docs: 'https://console.cloud.google.com/apis/credentials' },
+    { id: 'shopify', name: 'Shopify Partner', group: 'Workspace', configured: has('SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN'), detail: 'Your Partner earnings in My accounts. The ID is the number in your partners.shopify.com address; the token comes from Dev Dashboard → Organization settings → Users → Security → Partner API clients', env: ['SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN'], docs: 'https://dev.shopify.com/dashboard/' },
+    { id: 'google', name: 'Google (Calendar, Meet, Gmail, Drive, Sheets, Docs)', group: 'Workspace', configured: g.connected, detail: g.connected ? `Connected as ${g.email}` : has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Ready. Click Connect' : 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'], free: 'Free', docs: 'https://console.cloud.google.com/apis/credentials' },
     { id: 'supabase', name: 'Supabase (all your projects)', group: 'Workspace', configured: has('SUPABASE_ACCESS_TOKEN'), detail: 'Shows your Supabase projects and their state in My accounts', env: ['SUPABASE_ACCESS_TOKEN'], docs: 'https://supabase.com/dashboard/account/tokens' },
     { id: 'namecheap', name: 'Namecheap (domains)', group: 'Workspace', configured: has('NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP'), detail: 'Lists your domains and renewal dates. Turn on API access in Namecheap and whitelist your IP', env: ['NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP'], docs: 'https://ap.www.namecheap.com/settings/tools/apiaccess/' },
     { id: 'github_hq', name: 'GitHub: your repos', group: 'Builder', configured: has('GITHUB_TOKEN_HQ'), detail: 'Portfolio site + CRM (Builder agent opens PRs)', env: ['GITHUB_TOKEN_HQ'], free: 'Free', docs: 'https://github.com/settings/personal-access-tokens/new' },
     { id: 'github_clients', name: 'GitHub: clients org', group: 'Builder', configured: has('GITHUB_TOKEN_CLIENTS'), detail: 'Client projects only (the only token Client builders can use)', env: ['GITHUB_TOKEN_CLIENTS'], free: 'Free' },
     { id: 'vercel', name: 'Vercel', group: 'Builder', configured: has('VERCEL_TOKEN'), detail: 'Creates client projects; previews come from the GitHub integration', env: ['VERCEL_TOKEN', 'VERCEL_TEAM_ID'], docs: 'https://vercel.com/account/tokens' },
     { id: 'meta', name: 'Meta (Instagram + Facebook)', group: 'Social', configured: metaCreds ? true : false, detail: metaCreds ? `Connected: ${metaCreds.pageName ?? 'Page'}${metaCreds.igUsername ? ' · @' + metaCreds.igUsername : ''} (${metaCreds.source})` : 'Publish posts, read follower stats. Use the Connect wizard below', env: ['META_ACCESS_TOKEN', 'META_IG_USER_ID', 'META_PAGE_ID'], free: 'Free', docs: 'https://developers.facebook.com/docs/instagram-platform' },
+    { id: 'linkedin', name: 'LinkedIn (your account)', group: 'Social', configured: li.connected, detail: li.connected ? `Connected as ${li.name} until ${li.expires?.slice(0, 10)}. Posts to your profile from Content or by asking Seifo` : li.expired ? 'The sign-in expired (LinkedIn allows 60 days). Press Connect again' : linkedinConfigured() ? 'Ready. Press Connect LinkedIn' : 'Create an app on LinkedIn, add the products "Sign In with LinkedIn using OpenID Connect" and "Share on LinkedIn", then paste its Client ID and Secret', env: ['LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET'], free: 'Free', docs: 'https://www.linkedin.com/developers/apps' },
     { id: 'windsor', name: 'Windsor.ai (TikTok & more stats)', group: 'Social', configured: has('WINDSOR_API_KEY'), detail: 'Analytics from TikTok and other platforms', env: ['WINDSOR_API_KEY'], free: 'Free for 1 source' },
     { id: 'postiz', name: 'Postiz (scheduler)', group: 'Social', configured: has('POSTIZ_URL', 'POSTIZ_API_KEY'), detail: 'Optional: TikTok, LinkedIn, X, YouTube posting', env: ['POSTIZ_URL', 'POSTIZ_API_KEY'], free: 'Self-hosted free' },
+    { id: 'elevenlabs', name: 'ElevenLabs (Seifo\'s voice)', group: 'Voice', configured: has('ELEVENLABS_API_KEY'), detail: 'Natural Arabic and English speech. Without it Seifo uses the browser voice. Choose the voice in AI and voice', env: ['ELEVENLABS_API_KEY'], docs: 'https://elevenlabs.io/app/settings/api-keys' },
     { id: 'bland', name: 'Phone calls (Bland)', group: 'Voice', configured: has('BLAND_API_KEY'), detail: 'Seifo can call your phone (pay-per-minute, opt-in)', env: ['BLAND_API_KEY'] },
   ];
-  const plainText = ['NAMECHEAP_API_USER', 'NAMECHEAP_CLIENT_IP', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'CAL_BOOKING_URL', 'VERCEL_TEAM_ID', 'POSTIZ_URL', 'GOOGLE_CLIENT_ID'];
+  const plainText = ['PUBLIC_URL', 'NAMECHEAP_API_USER', 'NAMECHEAP_CLIENT_IP', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'CAL_BOOKING_URL', 'VERCEL_TEAM_ID', 'SHOPIFY_PARTNER_ID', 'POSTIZ_URL', 'GOOGLE_CLIENT_ID', 'LINKEDIN_CLIENT_ID'];
   return list.map((c) => ({ ...c, keys: c.env.filter(isStorable).map((name) => ({ name, secret: !plainText.includes(name), set: fromEnv(name) ? 'env' as const : isStored(name) ? 'saved' as const : null })) }));
 }
 
@@ -130,6 +155,7 @@ export async function saveKeysAction(fd: FormData) {
     const values: Record<string, string> = {};
     for (const [k, v] of fd.entries()) if (isStorable(k) && typeof v === 'string' && v.trim()) values[k] = v.trim();
     if (!Object.keys(values).length) throw new Error('Paste at least one value');
+    if (values.PUBLIC_URL && !/^https:\/\/[^\s/]+\/?$/.test(values.PUBLIC_URL)) throw new Error('Paste the address like https://crm.example.com');
     if (values.ANTHROPIC_API_KEY) await claude(values.ANTHROPIC_API_KEY).models.list({ limit: 1 }).catch((e) => { throw claudeError(e); });
     await storeKeys(values);
     await logActivity(userActor(me), `connected ${Object.keys(values).join(', ')}`, 'integration');
@@ -149,7 +175,7 @@ export async function forgetKeysAction(names: string[]) {
 export async function confirmToolAction(name: string, args: Record<string, unknown>) {
   return safe(async () => {
     const me = await requireUser();
-    if (!confirmLabel(name)) throw new Error('Not a confirmable step');
+    if (!confirmLabel(name, args)) throw new Error('Not a confirmable step');
     const r = await runTool(name, { ...args, user_confirmed: true }, me);
     if (!r.ok) throw new Error(String(r.result));
     revalidatePath('/', 'layout');
@@ -162,7 +188,14 @@ export async function testConnectionAction(id: string) {
     await requireAccess('team', 'full');
     switch (id) {
       case 'db': { await sql`select 1`; return 'Database reachable'; }
-      case 'llm': { const tiers: Tier[] = ['fast', 'smart', 'code']; const rs = await Promise.all(tiers.map((tier) => chat({ messages: [{ role: 'user', content: 'Reply with the single word OK' }], tier, maxTokens: 10 }))); return `Answered: ${rs.map((r) => r.model).join(', ')}`; }
+      case 'llm': { const tiers: Tier[] = ['fast', 'chat', 'code']; const rs = await Promise.all(tiers.map((tier) => chat({ messages: [{ role: 'user', content: 'Reply with the single word OK' }], tier, maxTokens: 10 }))); return `Answered: ${[...new Set(rs.map((r) => r.model))].join(', ')}`; }
+      case 'gemini': case 'openai': case 'ai_backup': {
+        const gs = (await listModels()).filter((g) => (id === 'ai_backup' ? ['groq', 'openrouter'] : [id]).includes(g.provider));
+        const bad = gs.find((g) => g.error); if (bad) throw new Error(`${bad.name}: ${bad.error}`);
+        return gs.map((g) => `${g.name}: ${g.models.length} models`).join(', ');
+      }
+      case 'elevenlabs': return `ElevenLabs: ${(await listVoices()).length} voices`;
+      case 'shopify': return `Shopify: ${(await transactions()).length} recent transactions`;
       case 'apify': return `Apify user: ${(await apify.whoami()).data.username}`;
       case 'supabase': return `Supabase: ${(await listProjects()).length} projects`;
       case 'namecheap': return `Namecheap: ${(await listDomains()).length} domains`;
@@ -172,6 +205,7 @@ export async function testConnectionAction(id: string) {
       case 'vercel': return `Vercel: ${(await vercel.user()).user.username}`;
       case 'meta': return `Meta: ${(await meta.me()).name ?? (await meta.me()).id}`;
       case 'postiz': return `Postiz channels: ${(await postiz.integrations()).length}`;
+      case 'linkedin': { const l = await linkedinStatus(); if (!l.connected) throw new Error(l.expired ? 'The sign-in expired. Press Connect again' : 'Not connected'); return `LinkedIn: ${l.name}`; }
       case 'google': { const g = await googleStatus(); if (!g.connected) throw new Error('Not connected'); return `Google: ${g.email}`; }
       case 'email': { if (!emailProvider()) throw new Error('No sender configured'); return `Configured: ${emailProvider()} (no test email sent)`; }
       default: if (!env('X')) return 'Configured (key present). No live ping available for this one.'; return '';

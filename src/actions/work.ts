@@ -5,7 +5,7 @@ import { sql } from '@/lib/db';
 import { requireAccess, requireUser } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { logActivity, SYSTEM, userActor } from '@/lib/activity';
-import { appUrl } from '@/lib/env';
+import { publicUrl } from '@/lib/local';
 import { randomToken } from '@/lib/crypto';
 import { getSettings, saveSetting } from '@/lib/settings';
 import { googleStatus } from '@/lib/integrations/google';
@@ -169,7 +169,7 @@ export async function createPaymentRequestAction(fd: FormData) {
     await sql`insert into payment_requests (token, company_id, title, amount, currency, kind, created_by) values (${token}, ${companyId}, ${title}, ${amount}, ${currency}, ${kind}, ${u.name})`;
     await logActivity(userActor(u), `created payment link: ${title}`, 'company', companyId ?? undefined);
     refresh();
-    return { url: `${appUrl()}/pay/${token}` };
+    return { url: `${publicUrl()}/pay/${token}` };
   }, 'Payment link created. Copy it from Finances');
 }
 

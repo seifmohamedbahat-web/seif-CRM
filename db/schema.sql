@@ -339,3 +339,40 @@ create index if not exists payment_requests_company_idx on payment_requests(comp
 alter table followups enable row level security;
 alter table expenses enable row level security;
 alter table payment_requests enable row level security;
+
+-- ── LinkedIn leads, lead study, Claude Code builds ──
+alter table companies drop constraint if exists companies_source_check;
+alter table companies add constraint companies_source_check check (source in ('google_maps','instagram','linkedin','manual','csv','other'));
+alter table companies drop constraint if exists companies_channel_pref_check;
+alter table companies add constraint companies_channel_pref_check check (channel_pref in ('email','instagram','whatsapp','linkedin'));
+alter table messages drop constraint if exists messages_channel_check;
+alter table messages add constraint messages_channel_check check (channel in ('email','instagram','whatsapp','linkedin'));
+alter table followups drop constraint if exists followups_channel_check;
+alter table followups add constraint followups_channel_check check (channel in ('call','whatsapp','email','instagram','linkedin','meeting','other'));
+alter table companies add column if not exists facts jsonb;
+alter table companies add column if not exists study jsonb;
+alter table demos add column if not exists html text;
+
+create table if not exists builds (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null default 'site' check (kind in ('site','demo','task')),
+  company_id uuid references companies(id) on delete set null,
+  name text not null,
+  folder text not null,
+  prompt text not null,
+  model text,
+  effort text,
+  session_id text,
+  status text not null default 'running' check (status in ('running','done','failed')),
+  log text not null default '',
+  result text,
+  created_by text,
+  created_at timestamptz not null default now(),
+  finished_at timestamptz
+);
+create index if not exists builds_created_idx on builds(created_at desc);
+alter table builds enable row level security;
+
+-- ── "Create an account" on the sign-in page: waits as pending until the owner approves ──
+alter table users drop constraint if exists users_status_check;
+alter table users add constraint users_status_check check (status in ('invited','pending','active','disabled'));

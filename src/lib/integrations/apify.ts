@@ -11,6 +11,8 @@ const tok = () => {
 export const ACTORS = {
   maps: 'compass~crawler-google-places',
   instagram: 'apify~instagram-scraper',
+  facebook: 'apify~facebook-pages-scraper',
+  linkedin: 'harvestapi~linkedin-company-search', // public company pages, no LinkedIn login
 } as const;
 
 export async function startRun(actor: string, input: unknown): Promise<{ id: string; datasetId: string }> {

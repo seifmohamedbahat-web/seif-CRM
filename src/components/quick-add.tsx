@@ -95,7 +95,7 @@ function Fields({ kind, data, companyId }: { kind: AddKind; data: Data | null; c
           <Who data={data} companyId={companyId} />
           <div className="sm:col-span-2"><Field label="What to do"><input name="title" className="field" required dir="auto" placeholder="Ask if they saw the demo" autoFocus /></Field></div>
           <Field label="When (Cairo time)"><input type="datetime-local" name="due_at" className="field" required defaultValue={tomorrow()} /></Field>
-          <Field label="How"><select name="channel" className="field"><option value="call">Call</option><option value="whatsapp">WhatsApp</option><option value="email">Email</option><option value="instagram">Instagram</option><option value="meeting">Meeting</option><option value="other">Other</option></select></Field>
+          <Field label="How"><select name="channel" className="field"><option value="call">Call</option><option value="whatsapp">WhatsApp</option><option value="email">Email</option><option value="instagram">Instagram</option><option value="linkedin">LinkedIn</option><option value="meeting">Meeting</option><option value="other">Other</option></select></Field>
           <div className="sm:col-span-2"><Field label="Note"><input name="note" className="field" dir="auto" /></Field></div>
         </>
       );

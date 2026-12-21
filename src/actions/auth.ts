@@ -23,6 +23,7 @@ export async function loginAction(_: unknown, fd: FormData): Promise<{ error?: s
   const values = { email };
   if (limited(email)) return { error: 'Too many attempts. Try again in 15 minutes.', values };
   const [u] = await sql`select id, email, name, role, status, password_hash from users where email = ${email}`;
+  if (u?.status === 'pending' && u.password_hash && (await checkPassword(password, u.password_hash))) return { error: 'Your account is waiting for the owner to approve it.', values };
   if (!u || u.status !== 'active' || !u.password_hash || !(await checkPassword(password, u.password_hash))) return { error: 'Wrong email or password.', values };
   await startSession({ id: u.id, email: u.email, name: u.name, role: u.role as Role });
   await sql`update users set last_login_at = now() where id = ${u.id}`;
@@ -51,6 +52,22 @@ export async function setupAction(_: unknown, fd: FormData): Promise<{ error?: s
   await logActivity(SYSTEM, 'owner account created', 'user', u.id);
   await startSession({ id: u.id, email, name, role: 'owner' });
   redirect('/dashboard');
+}
+
+/** Anyone can ask for an account. It opens nothing until the owner approves it in Team and roles. */
+export async function signupAction(_: unknown, fd: FormData): Promise<{ error?: string; done?: string; values?: Record<string, string> }> {
+  const email = String(fd.get('email') ?? '').trim().toLowerCase();
+  const name = String(fd.get('name') ?? '').trim().slice(0, 80);
+  const password = String(fd.get('password') ?? '');
+  const values = { email, name };
+  if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 200) return { error: 'Enter a valid email.', values };
+  if (password.length < 10) return { error: 'Password must be at least 10 characters.', values };
+  const [{ waiting }] = await sql`select count(*)::int waiting from users where status = 'pending'`;
+  if (limited('signup') || waiting >= 20) return { error: 'Too many requests right now. Try again later or ask the owner for an invite.', values };
+  // The answer is the same when the email is already known, so nobody can use this form to find out who has an account.
+  const [u] = await sql`insert into users (email, name, password_hash, role, status) values (${email}, ${name || email}, ${await hashPassword(password)}, 'sales', 'pending') on conflict (email) do nothing returning id`;
+  if (u) await logActivity(SYSTEM, `${email} asked for an account`, 'user', u.id);
+  return { done: 'Request sent. You can log in as soon as the owner approves your account.' };
 }
 
 export async function acceptInviteAction(_: unknown, fd: FormData): Promise<{ error?: string; values?: Record<string, string> }> {

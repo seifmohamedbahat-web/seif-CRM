@@ -4,7 +4,7 @@ import { Copy, UserPlus } from 'lucide-react';
 import { ActionButton, ActionForm } from './action';
 import { Field } from './ui';
 import { useToast } from './toast';
-import { changePasswordAction, changeRoleAction, inviteAction, saveSettingsAction, setUserStatusAction } from '@/actions/admin';
+import { changePasswordAction, changeRoleAction, inviteAction, saveSettingsAction, setUserStatusAction, declineUserAction } from '@/actions/admin';
 import { ROLES, ROLE_LABEL, type Role } from '@/lib/rbac';
 import type { Settings } from '@/lib/settings';
 
@@ -33,9 +33,11 @@ export function SettingsForms({ s }: { s: Settings }) {
       </Section>
       <Section title="Offer" sub="Referenced by the copywriter and proposals." onSave={() => saveSettingsAction('offer', offer)}>
         <div className="sm:col-span-2"><Field label="Demo note"><input className="field" dir="auto" value={offer.demoNote} onChange={(e) => setOffer({ ...offer, demoNote: e.target.value })} /></Field></div>
-        <Field label="Price note"><input className="field" dir="auto" value={offer.priceNote} onChange={(e) => setOffer({ ...offer, priceNote: e.target.value })} /></Field>
+        <div className="sm:col-span-2"><Field label="What to say about price" hint="The agents never name a price. They say this, then ask from the questions below."><textarea className="field min-h-[70px]" dir="auto" value={offer.priceNote} onChange={(e) => setOffer({ ...offer, priceNote: e.target.value })} /></Field></div>
+        <div className="sm:col-span-2"><Field label="Questions before a price (one per line)"><textarea className="field min-h-[150px]" dir="auto" value={offer.questions} onChange={(e) => setOffer({ ...offer, questions: e.target.value })} /></Field></div>
+        <Field label="Demo time"><input className="field" value={offer.demoTime} onChange={(e) => setOffer({ ...offer, demoTime: e.target.value })} /></Field>
         <Field label="Deposit"><input className="field" value={offer.deposit} onChange={(e) => setOffer({ ...offer, deposit: e.target.value })} /></Field>
-        <Field label="Delivery time"><input className="field" value={offer.delivery} onChange={(e) => setOffer({ ...offer, delivery: e.target.value })} /></Field>
+        <Field label="Full website time"><input className="field" value={offer.delivery} onChange={(e) => setOffer({ ...offer, delivery: e.target.value })} /></Field>
       </Section>
       <Section title="Outreach" sub="Safety rails for cold email." onSave={() => saveSettingsAction('outreach', out)}>
         <Field label="Daily email cap" hint="Start at 10–15 while inboxes warm up, ramp to 30–50."><input className="field" type="number" min={1} max={500} value={out.dailyEmailCap} onChange={(e) => setOut({ ...out, dailyEmailCap: Number(e.target.value) })} /></Field>
@@ -85,6 +87,7 @@ export function RoleSelect({ id, role, self }: { id: string; role: Role; self: b
 
 export function UserToggle({ id, status, self }: { id: string; status: string; self: boolean }) {
   if (self || status === 'invited') return null;
+  if (status === 'pending') return <><ActionButton className="btn-primary btn-sm" run={() => setUserStatusAction(id, 'active')}>Approve</ActionButton><ActionButton className="btn-danger btn-sm" confirm="Remove this request?" run={() => declineUserAction(id)}>Decline</ActionButton></>;
   return status === 'disabled' ? <ActionButton run={() => setUserStatusAction(id, 'active')}>Enable</ActionButton> : <ActionButton className="btn-danger btn-sm" confirm="Disable this user? They are logged out immediately." run={() => setUserStatusAction(id, 'disabled')}>Disable</ActionButton>;
 }
 

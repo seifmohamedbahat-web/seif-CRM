@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { sql } from '@/lib/db';
 import { pageAccess } from '@/lib/auth';
 import { can } from '@/lib/rbac';
-import { appUrl } from '@/lib/env';
+import { publicUrl } from '@/lib/local';
 import { getSettings } from '@/lib/settings';
 import { Card, CardHead, Empty, PageHeader, Stat, Tag } from '@/components/ui';
 import { QuickAdd } from '@/components/quick-add';
@@ -46,7 +46,7 @@ export default async function Finances() {
                     <div dir="auto" className="text-sm font-medium">{r.title} <span className="tabular-nums">{money(r.amount, r.currency)}</span></div>
                     <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-white/60">{r.name && <span>{r.name}</span>}{r.status === 'submitted' ? <Tag tone="amber">Client says paid with {r.payer_method}, reference: {r.payer_ref}</Tag> : <Tag>Waiting for the client</Tag>}</div>
                   </div>
-                  <RequestButtons id={r.id} url={`${appUrl()}/pay/${r.token}`} />
+                  <RequestButtons id={r.id} url={`${publicUrl()}/pay/${r.token}`} />
                 </li>
               ))}</ul>
             )}

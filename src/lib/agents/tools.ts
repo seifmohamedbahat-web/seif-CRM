@@ -9,6 +9,7 @@ import type { ToolDef } from '../llm';
 import * as gh from '../integrations/github';
 import * as vercel from '../integrations/vercel';
 import * as google from '../integrations/google';
+import { publishLinkedIn } from '../integrations/linkedin';
 import { callOwner } from '../integrations/bland';
 import { startResearch, syncAllRunning, upsertLead } from './leads';
 import { ensureDemo } from './demo';
@@ -19,6 +20,10 @@ import { funnel, syncSocial, weeklyReport } from './analytics';
 import { errMsg, TZ } from '../util';
 import { createMeeting } from '../meetings';
 import { isClient } from '../clients';
+import * as pc from '../computer';
+import { isLocal, publicUrl } from '../local';
+import { buildLeadDemo, buildSite, CODE_DEFAULT, folderTask } from './sites';
+import { studyLead } from './study';
 
 export type ToolUser = { id: string; name: string; email: string; role: Role };
 export type Tool = {
@@ -240,13 +245,14 @@ export const TOOLS: Tool[] = [
     },
   },
   {
-    def: { name: 'run_lead_research', description: 'Start a lead-finding run. mode "email" = Google Maps businesses with NO website (best for email/WhatsApp); mode "instagram" = Instagram business accounts with no real website (for DMs). Async: call sync_research later.', parameters: obj({ mode: S('email | instagram'), query: S('e.g. dental clinic'), location: S('e.g. Alexandria, Egypt'), max: { type: 'number', description: 'max results (default 20, cap 100)' } }, ['mode', 'query', 'location']) },
+    def: { name: 'run_lead_research', description: 'Start a lead-finding run. mode "email" = Google Business Profiles with NO website (email/WhatsApp); "instagram" = Instagram business accounts with no real website (DMs); "linkedin" = LinkedIn company pages with no website (LinkedIn messages). query may list several kinds of business separated by commas. Async: call sync_research later.', parameters: obj({ mode: S('email | instagram | linkedin'), study_and_write: { type: 'boolean', description: 'Also study each new lead and draft its messages (default true)' }, query: S('e.g. dental clinic'), location: S('e.g. Alexandria, Egypt'), max: { type: 'number', description: 'max results (default 20, cap 100)' } }, ['mode', 'query', 'location']) },
     needs: ['agents', 'edit'],
     run: async (a, u) => {
-      const mode = a.mode === 'instagram' ? 'instagram' : 'email';
-      return startResearch({ mode, query: String(a.query), location: String(a.location), max: num(a.max, 20) }, { type: 'agent', name: u.name + ' via Seifo' });
+      const mode = a.mode === 'instagram' || a.mode === 'linkedin' ? a.mode : 'email';
+      return startResearch({ mode, query: String(a.query), location: String(a.location), max: num(a.max, 20), write: a.study_and_write !== false }, { type: 'agent', name: u.name + ' via Seifo' });
     },
   },
+  { def: { name: 'study_lead', description: 'Study one lead from its public facts: what it does, strengths, what is missing, and an opening line.', parameters: obj({ lead: S('Lead id or name') }, ['lead']) }, needs: ['leads', 'edit'], run: async (a, u) => studyLead((await findLead(u, a.lead)).id as string, true) },
   { def: { name: 'sync_research', description: 'Pull finished lead-research runs into the CRM.', parameters: obj({}) }, needs: ['agents', 'edit'], run: async () => syncAllRunning() },
   {
     def: { name: 'create_demo', description: 'Build (or rebuild) the demo website for a lead. Returns the public demo URL.', parameters: obj({ lead: S('Lead id or name'), rebuild: { type: 'boolean' } }, ['lead']) },
@@ -254,8 +260,28 @@ export const TOOLS: Tool[] = [
     run: async (a, u) => {
       const c = await findLead(u, a.lead);
       const d = await ensureDemo(c.id, { type: 'agent', name: u.name + ' via Seifo' }, a.rebuild === true);
-      return { slug: d.slug, url: `${env('APP_URL') || ''}/demo/${d.slug}`, created: d.created };
+      return { slug: d.slug, url: `${publicUrl()}/demo/${d.slug}`, created: d.created };
     },
+  },
+  {
+    def: { name: 'build_demo_with_claude_code', description: 'Have Claude Code on this computer hand-build (or change) the demo website of a lead. Takes a few minutes; progress is on the Builder page.', parameters: obj({ lead: S('Lead id or name'), wishes: S('Style or changes the owner asked for (optional)') }, ['lead']) },
+    needs: ['demos', 'full'],
+    run: async (a, u) => ({ build: await buildLeadDemo((await findLead(u, a.lead)).id as string, str(a.wishes) ?? '', CODE_DEFAULT, { type: 'agent', name: u.name + ' via Seifo' }), note: 'Started. It runs in the background.' }),
+  },
+  {
+    def: { name: 'build_site_with_claude_code', description: 'Have Claude Code on this computer build a new website in the Seifo Sites folder. Takes a few minutes; progress is on the Builder page.', parameters: obj({ name: S('Site name'), brief: S('Everything the owner said about it') }, ['name', 'brief']) },
+    needs: ['demos', 'full'],
+    run: async (a, u) => ({ build: await buildSite(String(a.name), String(a.brief), CODE_DEFAULT, { type: 'agent', name: u.name + ' via Seifo' }), note: 'Started. It runs in the background.' }),
+  },
+  {
+    def: { name: 'save_google_doc', description: 'Save a note, plan or text as a new Google Doc in the owner\'s Drive.', parameters: obj({ title: S('Title'), text: S('Full text') }, ['title', 'text']) },
+    needs: ['team', 'full'],
+    run: async (a) => ({ url: await google.createDoc(String(a.title), String(a.text)) }),
+  },
+  {
+    def: { name: 'post_to_linkedin', description: 'Publish a public text post on the owner\'s own LinkedIn profile. Only when the owner asked to post it; the CRM shows Confirm.', parameters: obj({ text: S('Full post text, max 3000 characters'), user_confirmed: { type: 'boolean' } }, ['text']) },
+    needs: ['team', 'full'],
+    run: async (a, u) => { if (a.user_confirmed !== true) throw new Error('Needs explicit user confirmation. Ask first.'); const r = await publishLinkedIn(String(a.text)); await logActivity({ type: 'agent', name: u.name + ' via Seifo' }, 'posted on LinkedIn', 'post'); return r; },
   },
   {
     def: { name: 'draft_outreach', description: 'Draft the outreach sequence (cold email day 0/3/7, or Instagram/WhatsApp DM) for a lead. Creates drafts only — nothing is sent.', parameters: obj({ lead: S('Lead id or name') }, ['lead']) },
@@ -406,16 +432,31 @@ export const TOOLS: Tool[] = [
       return r;
     },
   },
+  // ── The owner's computer (only when the CRM runs on it) ──
+  ...([
+    ['computer_open_app', 'Open an app on the owner\'s computer by its name (Chrome, VS Code, Spotify, Notepad…).', { app: S('App name') }, async (a) => pc.openApp(String(a.app))],
+    ['computer_open_website', 'Open a web page in the owner\'s browser.', { url: S('Address') }, async (a) => pc.openSite(String(a.url))],
+    ['computer_find_files', 'Find files and folders by name in Desktop, Documents, Downloads, Pictures and Seifo Sites. Returns paths only.', { query: S('Words in the name') }, async (a) => pc.findFiles(String(a.query))],
+    ['computer_open_file', 'Open a file or folder. Use a path from computer_find_files.', { path: S('Full path') }, async (a) => pc.openPath(String(a.path))],
+    ['computer_control', 'Volume, music and screen lock.', { action: S('volume_up | volume_down | mute | play_pause | next | previous | lock') }, async (a) => pc.control(String(a.action))],
+    ['computer_task', 'Give Claude Code a task inside one folder: write, read or edit files there. It cannot run programs or delete.', { folder: S('Full path of the folder'), task: S('What to do') }, async (a, u) => ({ build: await folderTask(String(a.folder), String(a.task), CODE_DEFAULT, { type: 'agent', name: u.name + ' via Seifo' }), note: 'Started. Progress is on the Builder page.' })],
+  ] as [string, string, Record<string, unknown>, Tool['run']][]).map(([name, description, props, run]): Tool => ({
+    def: { name, description, parameters: obj(props, Object.keys(props)) }, needs: ['team', 'full'],
+    run: async (a, u) => { await pc.assertComputer(); const r = await run(a, u); await logActivity(agentActor('computer'), `${name.replace('computer_', '').replace(/_/g, ' ')}: ${String(Object.values(a)[0] ?? '').slice(0, 120)}`, 'computer', undefined, { by: u.name }); return r; },
+  })),
 ];
 
 /** Tools that send, publish, spend or merge. The chat agent can only *ask* for them; a person presses Confirm. */
 const CONFIRM: Record<string, string> = {
   approve_outreach: 'Approve these messages for sending', send_due_emails: 'Send the approved emails now',
   site_publish: 'Publish this change to your live site', client_publish: 'Publish this change to the client site',
+  post_to_linkedin: 'Publish this on your LinkedIn profile',
   create_client_project: 'Create the client repo and Vercel project', call_me: 'Place a paid phone call to your number',
+  computer_open_file: 'Open this on your computer', computer_task: 'Let Claude Code work in this folder', computer_open_website: 'Open this page',
   create_meeting: 'Book this meeting (the guest gets an email if Google is connected)',
 };
-export const confirmLabel = (name: string): string | null => CONFIRM[name] ?? null;
+export const confirmLabel = (name: string, args: Record<string, unknown> = {}): string | null =>
+  name === 'computer_open_website' && pc.isKnownSite(String(args.url ?? '')) ? null : CONFIRM[name] ?? null;
 
 /** Checks the model's arguments against the tool's own schema before anything runs. */
 export function badArgs(def: ToolDef, args: Record<string, unknown>): string | null {
@@ -430,7 +471,7 @@ export function badArgs(def: ToolDef, args: Record<string, unknown>): string | n
   return null;
 }
 
-export const toolsFor = (role: Role) => TOOLS.filter((t) => can(role, t.needs[0], t.needs[1]));
+export const toolsFor = (role: Role) => TOOLS.filter((t) => can(role, t.needs[0], t.needs[1]) && (isLocal() || !/^computer_|_with_claude_code$/.test(t.def.name)));
 
 export async function runTool(name: string, args: Record<string, unknown>, u: ToolUser): Promise<{ ok: boolean; result: unknown }> {
   const t = TOOLS.find((x) => x.def.name === name);

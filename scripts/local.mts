@@ -35,8 +35,9 @@ if (!process.env.DATABASE_URL) {
   const { PGlite } = await import('@electric-sql/pglite');
   const { pgcrypto } = await import('@electric-sql/pglite/contrib/pgcrypto');
   const { PGLiteSocketServer } = await import('@electric-sql/pglite-socket');
-  mkdirSync('.data', { recursive: true });
-  const db = await PGlite.create({ dataDir: '.data/pg', extensions: { pgcrypto } });
+  const dir = process.env.LOCAL_DB_DIR || '.data/pg';
+  mkdirSync(dir, { recursive: true });
+  const db = await PGlite.create({ dataDir: dir, extensions: { pgcrypto } });
   await db.exec(readFileSync('db/schema.sql', 'utf8'));
   const server = new PGLiteSocketServer({ db, port: DB_PORT, host: '127.0.0.1', maxConnections: 20 });
   await server.start();
@@ -44,7 +45,7 @@ if (!process.env.DATABASE_URL) {
   // PGlite is one Postgres session shared by every socket, so parallel connections would overwrite each other's statements.
   process.env.DATABASE_POOL_MAX = '1';
   stop = async () => { await server.stop(); await db.close(); };
-  console.log(`✔ local database ready (.data/pg)`);
+  console.log(`✔ local database ready (${dir})`);
 }
 else {
   // Your own database (e.g. Supabase): create or update the tables first. Safe to run every time.
@@ -57,3 +58,5 @@ const shutdown = async (code = 0) => { if (closing) return; closing = true; next
 next.on('exit', (code) => shutdown(code ?? 0));
 process.on('SIGINT', () => shutdown());
 process.on('SIGTERM', () => shutdown());
+process.on('SIGHUP', () => shutdown()); // the window was closed
+if (process.send) process.on('message', (m) => { if (m === 'stop') shutdown(); }); // from the desktop icon

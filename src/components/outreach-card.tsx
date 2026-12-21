@@ -6,7 +6,7 @@ import { Tag } from './ui';
 import { useToast } from './toast';
 import { approveMessageAction, editMessageAction, markSentAction, rejectMessageAction, sendReplyAction } from '@/actions/crm';
 
-export type QMsg = { id: string; company_id: string; name: string; channel: string; step: number; subject: string | null; body: string; status: string; scheduled_at: string | null; instagram: string | null; phone: string | null; to_email: string | null; error: string | null; created_by: string | null };
+export type QMsg = { id: string; company_id: string; name: string; channel: string; step: number; subject: string | null; body: string; status: string; scheduled_at: string | null; instagram: string | null; linkedin: string | null; phone: string | null; to_email: string | null; error: string | null; created_by: string | null };
 
 export function OutreachCard({ m, canEdit }: { m: QMsg; canEdit: boolean }) {
   const [edit, setEdit] = useState(false);
@@ -15,7 +15,7 @@ export function OutreachCard({ m, canEdit }: { m: QMsg; canEdit: boolean }) {
   const toast = useToast();
   const manual = m.channel !== 'email';
   const isReply = m.step === 9;
-  const profile = m.instagram ? `https://instagram.com/${m.instagram}` : m.phone ? `https://wa.me/${m.phone.replace(/[^\d]/g, '')}?text=${encodeURIComponent(m.body)}` : null;
+  const profile = m.channel === 'linkedin' ? m.linkedin : m.instagram ? `https://instagram.com/${m.instagram}` : m.phone ? `https://wa.me/${m.phone.replace(/[^\d]/g, '')}?text=${encodeURIComponent(m.body)}` : null;
   return (
     <li className="space-y-3 px-5 py-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -44,7 +44,7 @@ export function OutreachCard({ m, canEdit }: { m: QMsg; canEdit: boolean }) {
           {isReply && m.to_email && <ActionButton className="btn-primary btn-sm" confirm="Send this reply to the lead now?" run={() => sendReplyAction(m.id)}><Send className="h-3.5 w-3.5" />Send now</ActionButton>}
           {manual && <>
             <button className="btn-ghost btn-sm" onClick={() => { navigator.clipboard?.writeText(m.body); toast('Message copied'); }}><Copy className="h-3.5 w-3.5" />Copy</button>
-            {profile && <a className="btn-ghost btn-sm" target="_blank" rel="noreferrer" href={profile}><ExternalLink className="h-3.5 w-3.5" />{m.instagram ? 'Open Instagram' : 'Open WhatsApp'}</a>}
+            {profile && <a className="btn-ghost btn-sm" target="_blank" rel="noreferrer" href={profile}><ExternalLink className="h-3.5 w-3.5" />{m.channel === 'linkedin' ? 'Open LinkedIn' : m.instagram ? 'Open Instagram' : 'Open WhatsApp'}</a>}
             <ActionButton className="btn-ghost btn-sm" run={() => markSentAction(m.id)}><Check className="h-3.5 w-3.5" />I sent it</ActionButton>
           </>}
           <button className="btn-ghost btn-sm" onClick={() => setEdit(true)}><Pencil className="h-3.5 w-3.5" />Edit</button>

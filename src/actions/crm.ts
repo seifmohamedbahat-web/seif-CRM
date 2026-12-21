@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { sql } from '@/lib/db';
 import { requireAccess } from '@/lib/auth';
 import { agentActor, logActivity, userActor } from '@/lib/activity';
+import type { LeadMode } from '@/lib/settings';
 import { safe } from './safe';
 import { upsertLead, startResearch, syncRun, syncAllRunning } from '@/lib/agents/leads';
 import { ensureDemo } from '@/lib/agents/demo';
@@ -90,11 +91,11 @@ function parseCsv(t: string): string[][] {
 }
 
 // ───── Agents ─────
-export async function runResearchAction(mode: 'email' | 'instagram', query: string, location: string, max: number) {
+export async function runResearchAction(mode: LeadMode, query: string, location: string, max: number, write = false) {
   return safe(async () => {
     const u = await requireAccess('agents', 'edit');
     if (!query.trim() || !location.trim()) throw new Error('Enter what to search for and where.');
-    const r = await startResearch({ mode, query: query.trim(), location: location.trim(), max }, userActor(u));
+    const r = await startResearch({ mode, query: query.trim(), location: location.trim(), max, write }, userActor(u));
     rv('/agents');
     return r;
   }, 'Research started — leads land in the CRM when Apify finishes');
@@ -142,10 +143,10 @@ export async function approveSequenceAction(companyId: string) { return safe(asy
 export async function rejectMessageAction(id: string) { return safe(async () => { const u = await requireAccess('messages', 'edit'); await rejectMessage(id, userActor(u)); rv('/outreach'); }, 'Rejected'); }
 export async function editMessageAction(id: string, subject: string | null, body: string) { return safe(async () => { const u = await requireAccess('messages', 'edit'); await editMessage(id, subject, body, userActor(u)); rv('/outreach'); }, 'Saved'); }
 export async function markSentAction(id: string) { return safe(async () => { const u = await requireAccess('messages', 'edit'); await markSentManually(id, userActor(u)); rv('/outreach', '/leads'); }, 'Marked as sent'); }
-export async function sendDueNowAction() { return safe(async () => { const u = await requireAccess('messages', 'edit'); const r = await sendDueEmails(userActor(u)); rv('/outreach', '/dashboard'); return r; }); }
+export async function sendDueNowAction() { return safe(async () => { const u = await requireAccess('messages', 'edit'); const r = await sendDueEmails(userActor(u)); if (r.note) throw new Error(r.note); rv('/outreach', '/dashboard'); return r; }); }
 export async function sendReplyAction(id: string) { return safe(async () => { const u = await requireAccess('messages', 'edit'); await sendReplyNow(id, userActor(u)); rv('/outreach'); }, 'Reply sent'); }
 
-export async function logReplyAction(companyId: string, text: string, channel: 'email' | 'instagram' | 'whatsapp') {
+export async function logReplyAction(companyId: string, text: string, channel: 'email' | 'instagram' | 'whatsapp' | 'linkedin') {
   return safe(async () => {
     const u = await requireAccess('messages', 'edit');
     if (!text.trim()) throw new Error('Paste the reply text');

@@ -1,7 +1,7 @@
 import { requireUser } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { sql } from '@/lib/db';
-import { activeProvider } from '@/lib/llm';
+import { pick } from '@/lib/llm';
 import { logoutAction } from '@/actions/auth';
 import { Sidebar, type NavGroup } from '@/components/nav';
 import type { AddKind } from '@/components/quick-add';
@@ -39,6 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { title: 'Admin', items: owner ? [
       { href: '/accounts', label: 'My accounts' },
       { href: '/settings/connections', label: 'Connections' },
+      { href: '/settings/ai', label: 'AI and voice' },
       { href: '/settings/site', label: 'Brand and site' },
       { href: '/settings/team', label: 'Team and roles' },
       { href: '/settings/activity', label: 'Activity log' },
@@ -58,7 +59,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <main className="lg:pl-[240px]">
         <div className="mx-auto w-full max-w-[1200px] px-4 pb-28 pt-6 sm:px-8">{children}</div>
       </main>
-      <SeifoDock provider={activeProvider()} />
+      <SeifoDock provider={pick('chat').provider} />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 # Seifo CRM
 
-Seif Mohamed's own CRM: leads, clients, follow-ups, meetings, finances and projects, with a Claude-powered assistant that can work on all of it.
+Seif Mohamed's own CRM: leads, clients, follow-ups, meetings, finances and projects, with an assistant (Claude, Gemini or ChatGPT) that can work on all of it, by text or by voice.
 Next.js 15, Postgres (Supabase or a local database), deployable on Vercel.
 
 ## Run it on your computer
@@ -11,6 +11,14 @@ npm run local
 ```
 
 Open http://localhost:3000 and create the owner account. Nothing else is needed: without a `DATABASE_URL` it uses a private database in `.data/`.
+
+### As a desktop app (Windows)
+
+```
+npm run desktop
+```
+
+This puts a Seifo CRM icon on the Desktop. It opens the CRM in its own window; closing the window stops it. Turn on “Hey Seifo” at the bottom of the screen to talk to it.
 
 ### Use Supabase as the database
 
@@ -32,9 +40,9 @@ On Supabase the tables live in their own schema, `crm`, so they never touch tabl
 | Outreach | Approval queue for emails; Instagram and WhatsApp drafts you send by hand |
 | Finances | Payments, expenses, payment links for InstaPay, Vodafone Cash, Telda, crypto or bank |
 | Projects, Proposals, Content, Analytics | Client work, Upwork and Fiverr drafts, content calendar, numbers |
-| Ask Seifo | Chat and voice (Arabic or English). Anything that sends, books, merges or costs money waits for your Confirm |
-| Builder | Edits your sites through GitHub pull requests and Vercel previews |
-| My accounts | Live lists from GitHub, Vercel, Supabase, Namecheap and Google Drive |
+| Ask Seifo | Chat and voice (Arabic or English), with any model you connected. Say “Hey Seifo” or «يا سيفو» and it answers out loud. On your own computer it can open apps, sites and files. Anything that sends, books, merges or costs money waits for your Confirm |
+| Builder | Claude Code builds new sites on your computer; live sites change through GitHub pull requests and Vercel previews |
+| My accounts | Live lists from GitHub, Vercel, Supabase, Namecheap, Shopify Partner, LinkedIn and Google Drive |
 | Connections | Paste keys here. They are encrypted before they are saved. Each row has a Test button |
 
 The **Add** button at the top adds a lead, client, follow-up, meeting, project, payment, payment link or expense from any page.
@@ -43,13 +51,23 @@ The **Add** button at the top adds a lead, client, follow-up, meeting, project, 
 
 | Agent | Needs | Without it |
 |---|---|---|
-| Assistant, Copywriter, Reply classifier, Proposals | `ANTHROPIC_API_KEY` | Chat is off; the others use fixed templates or keyword rules |
-| Lead agents (Google Maps, Instagram) | `APIFY_TOKEN` | They do not run |
+| Assistant, Copywriter, Study agent, Reply classifier, Proposals | A Claude, Gemini or OpenAI key | Chat is off; the others use fixed templates or keyword rules |
+| Lead agents (Google Business, Instagram, LinkedIn) | `APIFY_TOKEN` | They do not run |
 | Email outreach | Resend or SMTP | Approved emails wait |
-| Builder | `GITHUB_TOKEN_HQ`, plus Vercel for previews | It does not run |
+| Builder, Demo builder | Claude Code installed and signed in on this computer | Demos use templates |
+| Builder on live sites | `GITHUB_TOKEN_HQ`, plus Vercel for previews | It does not run |
+| Natural voice | ElevenLabs or OpenAI key | The browser voice. Edge has Egyptian Arabic, Chrome does not |
 | Calendar, Meet, Gmail replies | Google OAuth client | Meetings are kept in the CRM only |
 
-Models: `claude-sonnet-5-6` for chat and writing, `claude-opus-5-6` for code, `claude-haiku-5-5` for classifying. Change them with `LLM_MODEL_SMART`, `LLM_MODEL_CODE`, `LLM_MODEL_FAST`.
+Choose the model for each job in **AI and voice**, or switch inside a chat. Defaults: `claude-sonnet-5-6` for chat and writing, `claude-opus-5-6` for code, `claude-haiku-5-5` for classifying.
+
+## Accounts
+
+The first person to open the CRM becomes the owner. Anyone else can press **Create an account** on the sign-in page, but the account opens nothing until the owner approves it in Team and roles.
+
+## Computer control
+
+Only for the owner, only when the CRM runs on their own computer, and only from a fixed list: open apps, sites and files, find files, volume, music, lock the screen. Unknown sites, opening a file and letting Claude Code work in a folder wait for Confirm. It cannot delete files, shut down or run commands. Turn it off in AI and voice.
 
 ## How payments work
 
@@ -67,7 +85,8 @@ Automatic confirmation needs a merchant account with a payment gateway (for exam
 1. Import this repository in Vercel.
 2. Set `DATABASE_URL`, `AUTH_SECRET`, `CRON_SECRET`, `SETUP_TOKEN` and `APP_URL` (see `.env.example`). Keep the same `AUTH_SECRET`: it encrypts the saved keys.
 3. Open `/setup` once and create the owner account.
-4. `vercel.json` runs the daily work once a day. For more runs, add `APP_URL` and `CRON_SECRET` as GitHub Actions secrets; `.github/workflows/cron.yml` does the rest.
+4. Using the CRM on your computer too? Give it the same `DATABASE_URL` and `AUTH_SECRET`, and set **Public address** in Connections, so demo, payment and unsubscribe links open for clients. Until then emails are held.
+5. `vercel.json` runs the daily work once a day. For more runs, add `APP_URL` and `CRON_SECRET` as GitHub Actions secrets; `.github/workflows/cron.yml` does the rest.
 
 After an update that changes `db/schema.sql`, run `npm run db:migrate`.
 
@@ -75,8 +94,9 @@ Step-by-step for every service: [docs/CONNECT.md](docs/CONNECT.md)
 
 ## Limits
 
-- Instagram and WhatsApp messages are drafted, never sent automatically. Bulk automation gets accounts banned.
-- Cold email needs its own domain with SPF, DKIM and DMARC. Do not use your main address.
+- Google Business Profiles have no email field. Emails come from the business's Facebook page, so some leads only have a phone.
+- Instagram, LinkedIn and WhatsApp messages are drafted, never sent automatically. Bulk automation gets accounts banned.
+- Cold email needs its own domain with SPF, DKIM and DMARC. Do not use your main address. The US (CAN-SPAM) needs a real postal address and an unsubscribe link in every email. Canada (CASL) is stricter: a business must have published its email with no “do not contact” note, and the message must fit its work.
 - Vercel's Hobby plan is for non-commercial use.
 - Supabase pauses free projects after a week without activity.
 

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { pageAccess } from '@/lib/auth';
 import { connectionList } from '@/actions/admin';
 import { googleConfigured } from '@/lib/integrations/google';
+import { linkedinConfigured, linkedinRedirect } from '@/lib/integrations/linkedin';
 import { appUrl, env } from '@/lib/env';
 import { Card, CardHead, PageHeader } from '@/components/ui';
 import { ConnRow, MetaWizard } from '@/components/misc-ui';
@@ -25,7 +26,7 @@ export default async function Connections({ searchParams }: { searchParams: Prom
           <Card key={g}>
             <CardHead title={g} />
             <ul className="divide-y divide-white/[0.06]">
-              {items!.map((c) => <ConnRow key={c.id} c={c} extra={c.id === 'google' && googleConfigured() ? <Link href="/api/google/connect" prefetch={false} className="btn-primary btn-sm">{c.configured ? 'Reconnect' : 'Connect Google'}</Link> : undefined} />)}
+              {items!.map((c) => <ConnRow key={c.id} c={c} extra={c.id === 'google' && googleConfigured() ? <Link href="/api/google/connect" prefetch={false} className="btn-primary btn-sm">{c.configured ? 'Reconnect' : 'Connect Google'}</Link> : c.id === 'linkedin' && linkedinConfigured() ? <Link href="/api/linkedin/connect" prefetch={false} className="btn-primary btn-sm">{c.configured ? 'Reconnect' : 'Connect LinkedIn'}</Link> : undefined} />)}
             </ul>
           </Card>
         ))}
@@ -36,7 +37,7 @@ export default async function Connections({ searchParams }: { searchParams: Prom
         <Card>
           <CardHead title="Webhook URLs" sub="Paste these into the other services" />
           <dl className="divide-y divide-white/[0.06] text-sm">
-            {[['Replies (Resend inbound / Instantly / n8n / Zapier)', `${appUrl()}/api/webhooks/reply`, 'Header x-webhook-secret = REPLY_WEBHOOK_SECRET · body {from, subject, body}'], ['Cal.com bookings', `${appUrl()}/api/webhooks/cal`, 'Secret = CAL_WEBHOOK_SECRET'], ['Google OAuth redirect URI', `${appUrl()}/api/google/callback`, 'Add to your Google Cloud OAuth client'], ['Daily cron', `${appUrl()}/api/cron/daily?stage=all`, env('CRON_SECRET') ? 'Authorization: Bearer CRON_SECRET (Vercel adds it automatically)' : 'Set CRON_SECRET first']].map(([t, u, n]) => (
+            {[['Replies (Resend inbound / Instantly / n8n / Zapier)', `${appUrl()}/api/webhooks/reply`, 'Header x-webhook-secret = REPLY_WEBHOOK_SECRET · body {from, subject, body}'], ['Cal.com bookings', `${appUrl()}/api/webhooks/cal`, 'Secret = CAL_WEBHOOK_SECRET'], ['Google OAuth redirect URI', `${appUrl()}/api/google/callback`, 'Add to your Google Cloud OAuth client'], ['LinkedIn redirect URL', linkedinRedirect(), 'Add to your LinkedIn app, Auth tab'], ['Daily cron', `${appUrl()}/api/cron/daily?stage=all`, env('CRON_SECRET') ? 'Authorization: Bearer CRON_SECRET (Vercel adds it automatically)' : 'Set CRON_SECRET first']].map(([t, u, n]) => (
               <div key={t} className="px-5 py-3.5"><dt className="text-xs font-semibold text-white/70">{t}</dt><dd className="mt-1.5"><code className="break-all font-mono text-xs text-blue-200" dir="ltr">{u}</code><p className="mt-1 text-xs text-white/60">{n}</p></dd></div>
             ))}
           </dl>

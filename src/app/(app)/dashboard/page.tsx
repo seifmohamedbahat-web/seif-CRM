@@ -33,13 +33,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   ]);
   const [today] = seeLeads ? await sql`select (select count(*)::int from companies where created_at > now() - interval '24 hours') leads, (select count(*)::int from messages where direction='out' and status='sent' and sent_at > now() - interval '24 hours') sent` : [{ leads: 0, sent: 0 }];
 
+  const [{ asking }] = can(r, 'team', 'full') ? await sql`select count(*)::int asking from users where status = 'pending'` : [{ asking: 0 }];
+
   return (
     <>
       <PageHeader title="Dashboard" />
+      {asking > 0 && <Link href="/settings/team" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 px-4 py-3 text-sm text-amber-100 hover:bg-amber-500/5"><span>{asking === 1 ? 'Someone is' : `${asking} people are`} asking for an account. Approve or decline in Team and roles.</span><ArrowRight className="h-4 w-4 shrink-0" /></Link>}
       {denied && <div className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">Your role ({r.replace('_', ' ')}) can&apos;t open that page.</div>}
       {provider === 'template' && can(r, 'team', 'full') && (
         <Link href="/settings/connections" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-blue-500/25 bg-blue-500/[0.07] px-4 py-3 text-sm text-blue-100 transition hover:bg-blue-500/10">
-          <span><b>Claude is not connected yet.</b> Agents are using built-in templates. Paste your Claude API key in Connections to turn on real writing, chat, voice and code editing.</span>
+          <span><b>No AI is connected yet.</b> Agents are using built-in templates. Paste a Claude, Gemini or ChatGPT key in Connections to turn on real writing, chat and voice.</span>
           <ArrowRight className="h-4 w-4 shrink-0" />
         </Link>
       )}

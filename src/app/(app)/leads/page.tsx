@@ -1,16 +1,21 @@
 import Link from 'next/link';
-import { AtSign, Mail, MessageCircle, Phone, Search } from 'lucide-react';
+import { AtSign, Briefcase, Mail, MessageCircle, Phone, Search } from 'lucide-react';
 import { sql } from '@/lib/db';
 import { pageAccess } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { Card, Empty, PageHeader, Tag, StatusTag, STATUS_LABEL } from '@/components/ui';
 import { AddLead } from '@/components/lead-forms';
+import { ScrapeLeads } from '@/components/scrape';
+import { ActionButton } from '@/components/action';
+import { leadsToSheetAction } from '@/actions/ai';
+import { googleStatus } from '@/lib/integrations/google';
+import { has } from '@/lib/env';
 import { timeAgo, cn } from '@/lib/util';
 
 export const metadata = { title: 'Leads' };
 const STATUSES = ['new', 'researched', 'demo_ready', 'contacted', 'followup_1', 'followup_2', 'replied', 'meeting_booked', 'meeting_confirmed', 'deposit_paid', 'in_progress', 'delivered', 'paid_full', 'lost', 'unsubscribed'];
 const PAGE = 40;
-const CH = { email: Mail, instagram: AtSign, whatsapp: MessageCircle } as const;
+const CH = { email: Mail, instagram: AtSign, whatsapp: MessageCircle, linkedin: Briefcase } as const;
 
 export default async function Leads({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; country?: string; industry?: string; sort?: string; page?: string }> }) {
   const u = await pageAccess('leads', 'view');
@@ -37,7 +42,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
   return (
     <>
       <PageHeader title="Leads" sub="Businesses without a website, found by the research agents or added by hand. Leads are never deleted. Mark them lost instead."
-        actions={can(u.role, 'leads', 'edit') ? <AddLead /> : undefined} />
+        actions={can(u.role, 'leads', 'edit') ? <>{can(u.role, 'leads', 'full') && (await googleStatus()).connected && <ActionButton run={leadsToSheetAction}>Send to Google Sheets</ActionButton>}<AddLead />{can(u.role, 'agents', 'edit') && <ScrapeLeads ready={has('APIFY_TOKEN')} />}</> : undefined} />
 
       <div className="mb-4 flex flex-wrap gap-x-5 gap-y-2 border-b border-white/10 text-sm" aria-label="Filter by stage">
         <Link href={`/leads${qs({ status: undefined })}`} className={cn('-mb-px border-b-2 pb-2', !sp.status ? 'border-brand-500 text-white' : 'border-transparent text-white/60 hover:text-white')}>All</Link>
@@ -59,7 +64,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
         </form>
 
         {rows.length === 0 ? (
-          <Empty title="No leads match" sub="Run a research agent from the Agent hub, import a CSV, or add one manually." action={can(u.role, 'agents') ? <Link href="/agents" className="btn-primary">Open Agent hub</Link> : undefined} />
+          <Empty title="No leads match" sub="Press Scrape leads above, import a CSV, or add one by hand." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px]">
@@ -71,7 +76,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
                     <tr key={r.id} className="transition hover:bg-white/[0.025]">
                       <td className="td"><Link href={`/leads/${r.id}`} className="block"><div className="font-semibold">{r.name}</div><div className="mt-0.5 text-xs text-white/60">{[r.industry, r.city].filter(Boolean).join(' · ') || '—'}</div></Link></td>
                       <td className="td"><StatusTag status={r.status} /></td>
-                      <td className="td"><span className="inline-flex items-center gap-2 text-xs text-white/60"><Icon className="h-3.5 w-3.5 text-blue-400" />{r.email ? 'email' : r.instagram ? '@' + r.instagram : r.phone ? <><Phone className="h-3 w-3" />phone</> : <span className="text-white/60">none</span>}</span></td>
+                      <td className="td"><span className="inline-flex items-center gap-2 text-xs text-white/60"><Icon className="h-3.5 w-3.5 text-blue-400" />{r.email ? 'email' : r.channel_pref === 'linkedin' ? 'LinkedIn' : r.instagram ? '@' + r.instagram : r.phone ? <><Phone className="h-3 w-3" />phone</> : <span className="text-white/60">none</span>}</span></td>
                       <td className="td"><div className="flex items-center gap-2"><span className="h-1.5 w-14 overflow-hidden rounded-full bg-white/[0.07]"><span className="block h-full rounded-full bg-[#3987e5]" style={{ width: `${r.score}%` }} /></span><span className="font-mono text-xs tabular-nums text-white/60">{r.score}</span></div></td>
                       <td className="td font-mono text-xs text-white/60">{r.views === null ? '—' : `${r.views} view${r.views === 1 ? '' : 's'}`}</td>
                       <td className="td text-xs text-white/60">{timeAgo(r.created_at)}</td>

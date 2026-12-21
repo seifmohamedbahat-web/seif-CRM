@@ -1,5 +1,6 @@
 node_modules
 .next
+.next-app
 .env
 .env.local
 .env.*.local

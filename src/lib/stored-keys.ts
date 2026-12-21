@@ -6,14 +6,15 @@ import { storedKeys } from './env';
 
 /** Only these may be stored from the UI. Core secrets (DATABASE_URL, AUTH_SECRET, CRON_SECRET, SETUP_TOKEN) stay env-only. */
 export const STORABLE = [
-  'ANTHROPIC_API_KEY',
+  'ANTHROPIC_API_KEY', 'PUBLIC_URL',
   'APIFY_TOKEN', 'HUNTER_API_KEY',
   'RESEND_API_KEY', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'REPLY_WEBHOOK_SECRET',
   'CAL_WEBHOOK_SECRET', 'CAL_BOOKING_URL',
-  'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET',
+  'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET',
   'GITHUB_TOKEN_HQ', 'GITHUB_TOKEN_CLIENTS', 'VERCEL_TOKEN', 'VERCEL_TEAM_ID',
   'SUPABASE_ACCESS_TOKEN', 'NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP',
-  'GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY',
+  'GEMINI_API_KEY', 'OPENAI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY', 'ELEVENLABS_API_KEY',
+  'SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN',
   'WINDSOR_API_KEY', 'POSTIZ_URL', 'POSTIZ_API_KEY', 'BLAND_API_KEY',
 ] as const;
 export const isStorable = (k: string) => (STORABLE as readonly string[]).includes(k);
@@ -31,6 +32,8 @@ export async function loadStoredKeys(force = false) {
     try { next[name] = decrypt(r.secret); } catch { console.warn(`Stored key ${name} cannot be decrypted (AUTH_SECRET changed?). Paste it again.`); }
   }
   globalThis.__storedKeys = next;
+  const [ai] = await sql`select value from settings where key = 'ai'`;
+  globalThis.__aiChoices = ai?.value ?? {};
   loadedAt = Date.now();
 }
 

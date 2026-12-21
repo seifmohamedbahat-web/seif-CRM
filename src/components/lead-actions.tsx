@@ -59,12 +59,12 @@ export function NotesForm({ id, notes, assignedTo, users, canAssign }: { id: str
 export function LogReply({ id }: { id: string }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
-  const [ch, setCh] = useState<'email' | 'instagram' | 'whatsapp'>('email');
+  const [ch, setCh] = useState<'email' | 'instagram' | 'whatsapp' | 'linkedin'>('email');
   if (!open) return <button className="btn-ghost btn-sm" onClick={() => setOpen(true)}>Log a reply</button>;
   return (
     <div className="w-full space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
       <p className="text-xs text-muted">Paste what they wrote (email, Instagram DM or WhatsApp). The agent classifies it, stops the sequence and drafts a reply if they&apos;re interested.</p>
-      <select className="field !w-auto" value={ch} onChange={(e) => setCh(e.target.value as typeof ch)}><option value="email">Email</option><option value="instagram">Instagram DM</option><option value="whatsapp">WhatsApp</option></select>
+      <select className="field !w-auto" value={ch} onChange={(e) => setCh(e.target.value as typeof ch)}><option value="email">Email</option><option value="instagram">Instagram DM</option><option value="whatsapp">WhatsApp</option><option value="linkedin">LinkedIn</option></select>
       <textarea dir="auto" className="field min-h-[90px]" value={text} onChange={(e) => setText(e.target.value)} placeholder="Their reply…" />
       <div className="flex gap-2">
         <ActionButton className="btn-primary btn-sm" run={() => logReplyAction(id, text, ch)} onDone={(r) => { if (r.ok) { setOpen(false); setText(''); } }}>Classify & save</ActionButton>

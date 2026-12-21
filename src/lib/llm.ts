@@ -1,5 +1,5 @@
 // LLM layer. Claude is the brain of every agent whenever ANTHROPIC_API_KEY is set (official Anthropic SDK).
-// Gemini/Groq/OpenRouter remain as optional fallbacks, and an offline "template" mode keeps the CRM usable with no key.
+// The owner can pick another model per job in Settings → AI and voice, or per chat. With no key at all, "template" mode keeps the CRM usable.
 import Anthropic from '@anthropic-ai/sdk';
 import { env, has } from './env';
 
@@ -9,9 +9,25 @@ export type Msg = { role: Role; content: string; toolCalls?: ToolCall[]; toolCal
   /** Claude's untouched content blocks. Thinking blocks must be replayed exactly, so tool turns send these back as is. */
   raw?: Anthropic.Beta.BetaContentBlock[] };
 export type ToolDef = { name: string; description: string; parameters: Record<string, unknown> };
-/** fast = classification · smart = writing and chat · code = the Builder agent */
-export type Tier = 'fast' | 'smart' | 'code';
-export type Provider = 'anthropic' | 'gemini' | 'groq' | 'openrouter' | 'custom' | 'template';
+/** fast = classification · smart = writing · chat = the assistant · code = the Builder agent */
+export type Tier = 'fast' | 'smart' | 'chat' | 'code';
+export type Provider = 'anthropic' | 'gemini' | 'openai' | 'groq' | 'openrouter' | 'custom' | 'template';
+export const PROVIDER_NAME: Record<Provider, string> = { anthropic: 'Claude', gemini: 'Gemini', openai: 'ChatGPT', groq: 'Groq', openrouter: 'OpenRouter', custom: 'Custom endpoint', template: 'No AI key' };
+
+/** 'gemini:some-model' → provider + model, only when that provider has a key. */
+export function parseChoice(choice?: string | null): { provider: Provider; model: string } | null {
+  const i = (choice ?? '').indexOf(':');
+  if (i < 1) return null;
+  const provider = choice!.slice(0, i) as Provider, id = choice!.slice(i + 1).trim();
+  return id && KEYS[provider] && (has(KEYS[provider]) || (provider === 'custom' && has('LLM_BASE_URL'))) ? { provider, model: id } : null;
+}
+
+/** Which model does a job: the one picked for this call, else the owner's pick for the job, else the default. */
+export function pick(tier: Tier, choice?: string | null): { provider: Provider; model: string } {
+  const saved = globalThis.__aiChoices ?? {};
+  const p = activeProvider();
+  return parseChoice(choice) ?? parseChoice({ fast: saved.fast, smart: saved.writing, chat: saved.chat, code: saved.code }[tier]) ?? { provider: p, model: model(p, tier) };
+}
 
 export function activeProvider(): Provider {
   const forced = env('LLM_PROVIDER') as Provider;
@@ -24,33 +40,35 @@ export function activeProvider(): Provider {
   return 'template';
 }
 
-const MODELS: Record<Exclude<Provider, 'template'>, { fast: string; smart: string; code?: string }> = {
+const MODELS: Record<Exclude<Provider, 'template'>, { fast: string; smart: string; chat?: string; code?: string }> = {
+  openai: { fast: '', smart: '' }, // no guess: used only with a model the owner picked
   custom: { fast: env('LLM_MODEL') || 'default', smart: env('LLM_MODEL') || 'default' },
   anthropic: { fast: 'claude-haiku-5-5', smart: 'claude-sonnet-5-6', code: 'claude-opus-5-6' },
-  gemini: { fast: 'gemini-2.5-flash', smart: 'gemini-2.5-flash' },
+  gemini: { fast: 'gemini-flash-latest', smart: 'gemini-flash-latest' },
   groq: { fast: 'llama-3.3-70b-versatile', smart: 'llama-3.3-70b-versatile' },
   openrouter: { fast: 'meta-llama/llama-3.3-70b-instruct:free', smart: 'meta-llama/llama-3.3-70b-instruct:free' },
 };
-const COMPAT_BASE: Record<string, string> = {
+export const COMPAT_BASE: Record<string, string> = {
+  openai: 'https://api.openai.com/v1',
   gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
   groq: 'https://api.groq.com/openai/v1',
   openrouter: 'https://openrouter.ai/api/v1',
 };
-const KEYS: Record<string, string> = { custom: 'LLM_API_KEY', gemini: 'GEMINI_API_KEY', groq: 'GROQ_API_KEY', openrouter: 'OPENROUTER_API_KEY', anthropic: 'ANTHROPIC_API_KEY' };
+export const KEYS: Record<string, string> = { custom: 'LLM_API_KEY', openai: 'OPENAI_API_KEY', gemini: 'GEMINI_API_KEY', groq: 'GROQ_API_KEY', openrouter: 'OPENROUTER_API_KEY', anthropic: 'ANTHROPIC_API_KEY' };
 
 export const model = (p: Provider, tier: Tier) =>
   p === 'template' ? 'template' : env(`LLM_MODEL_${tier.toUpperCase()}`) || (MODELS[p][tier] ?? MODELS[p].smart);
 
-export type ChatOpts = { messages: Msg[]; tools?: ToolDef[]; tier?: Tier; json?: boolean; maxTokens?: number; temperature?: number };
+export type ChatOpts = { messages: Msg[]; tools?: ToolDef[]; tier?: Tier; /** 'provider:model' picked for this call */ choice?: string | null; json?: boolean; maxTokens?: number; temperature?: number };
 export type ChatResult = { text: string; toolCalls: ToolCall[]; provider: Provider; model: string; raw?: Anthropic.Beta.BetaContentBlock[] };
 
 export class LlmUnavailable extends Error {}
 
 export async function chat(opts: ChatOpts): Promise<ChatResult> {
-  const p = activeProvider();
-  if (p === 'template') throw new LlmUnavailable('No LLM key configured (template mode).');
   const tier = opts.tier ?? 'smart';
-  return p === 'anthropic' ? anthropic(opts, tier) : compat(p, opts, tier);
+  const use = pick(tier, opts.choice);
+  if (use.provider === 'template') throw new LlmUnavailable('No LLM key configured (template mode).');
+  return use.provider === 'anthropic' ? anthropic(opts, tier, use.model) : compat(use.provider, opts, use.model);
 }
 
 async function postJson(url: string, headers: Record<string, string>, body: unknown, retries = 2) {
@@ -66,14 +84,17 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
 }
 
 // ── OpenAI-compatible (Gemini / Groq / OpenRouter) ──
-async function compat(p: Provider, o: ChatOpts, tier: Tier): Promise<ChatResult> {
+async function compat(p: Provider, o: ChatOpts, id: string): Promise<ChatResult> {
   const messages = o.messages.map((m) => {
     if (m.role === 'tool') return { role: 'tool', tool_call_id: m.toolCallId, content: m.content };
     if (m.role === 'assistant' && m.toolCalls?.length)
       return { role: 'assistant', content: m.content || null, tool_calls: m.toolCalls.map((t) => ({ id: t.id, type: 'function', function: { name: t.name, arguments: JSON.stringify(t.args) } })) };
     return { role: m.role, content: m.content };
   });
-  const body: Record<string, unknown> = { model: model(p, tier), messages, max_tokens: o.maxTokens ?? 2048, temperature: o.temperature ?? 0.7 };
+  // OpenAI's reasoning models refuse max_tokens and temperature, and their thinking counts toward the limit.
+  const body: Record<string, unknown> = p === 'openai'
+    ? { model: id, messages, max_completion_tokens: Math.max(o.maxTokens ?? 0, 16000) }
+    : { model: id, messages, max_tokens: Math.max(o.maxTokens ?? 0, 8192), temperature: o.temperature ?? 0.7 };
   if (o.tools?.length) body.tools = o.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
   if (o.json && !o.tools?.length) body.response_format = { type: 'json_object' };
   const baseUrl = p === 'custom' ? env('LLM_BASE_URL').replace(/\/$/, '') : COMPAT_BASE[p];
@@ -82,7 +103,7 @@ async function compat(p: Provider, o: ChatOpts, tier: Tier): Promise<ChatResult>
   const toolCalls: ToolCall[] = (msg.tool_calls ?? []).map((t: { id?: string; function: { name: string; arguments: string } }, i: number) => ({
     id: t.id || `call_${i}`, name: t.function.name, args: safeJson(t.function.arguments) ?? {},
   }));
-  return { text: msg.content ?? '', toolCalls, provider: p, model: model(p, tier) };
+  return { text: msg.content ?? '', toolCalls, provider: p, model: id };
 }
 
 // ── Claude (Messages API through the official SDK) ──
@@ -103,7 +124,9 @@ export function claudeError(e: unknown): Error {
   return e instanceof Error ? e : new Error(String(e));
 }
 
-const EFFORT: Record<Tier, 'low' | 'medium'> = { fast: 'low', smart: 'medium', code: 'medium' };
+const EFFORT: Record<Tier, 'low' | 'medium'> = { fast: 'low', smart: 'medium', chat: 'medium', code: 'medium' };
+/** Models that can hand a declined request to another model on the server. */
+const FALLBACK_OK = /^claude-(fable-5-\d|opus-5(-\d)?|sonnet-5-\d)$/;
 
 export function toClaudeMessages(msgs: Msg[]): Anthropic.Beta.BetaMessageParam[] {
   const out: Anthropic.Beta.BetaMessageParam[] = [];
@@ -122,8 +145,7 @@ export function toClaudeMessages(msgs: Msg[]): Anthropic.Beta.BetaMessageParam[]
   return out;
 }
 
-async function anthropic(o: ChatOpts, tier: Tier): Promise<ChatResult> {
-  const id = model('anthropic', tier);
+async function anthropic(o: ChatOpts, tier: Tier, id: string): Promise<ChatResult> {
   let r: Anthropic.Beta.BetaMessage;
   try {
     r = await claude().beta.messages.create({
@@ -136,8 +158,8 @@ async function anthropic(o: ChatOpts, tier: Tier): Promise<ChatResult> {
       thinking: { type: 'adaptive' },
       output_config: { effort: EFFORT[tier] },
       cache_control: { type: 'ephemeral' }, // tools + system + history are re-read cheaply on every step of the loop
-      // If a safety classifier declines, the API retries on the model Anthropic recommends (not offered on Haiku).
-      ...(id.includes('haiku') ? {} : { fallbacks: 'default' as const, betas: ['server-side-fallback-2026-07-01' as const] }),
+      // If a safety classifier declines, the API retries on the model Anthropic recommends.
+      ...(!FALLBACK_OK.test(id) ? {} : { fallbacks: 'default' as const, betas: ['server-side-fallback-2026-07-01' as const] }),
     });
   } catch (e) { throw claudeError(e); }
 
@@ -160,7 +182,7 @@ export function safeJson<T = Record<string, unknown>>(s: string | undefined | nu
 
 /** Ask for JSON; returns null (so callers fall back to templates) when no LLM is configured or output is unusable. */
 export async function askJson<T = Record<string, unknown>>(system: string, user: string, tier: Tier = 'fast'): Promise<T | null> {
-  if (activeProvider() === 'template') return null;
+  if (pick(tier).provider === 'template') return null;
   try {
     const r = await chat({ messages: [{ role: 'system', content: system + '\nReply with a single valid JSON object only. No prose, no markdown fences.' }, { role: 'user', content: user }], tier, json: true, temperature: 0.6 });
     return safeJson<T>(r.text);

@@ -9,8 +9,8 @@ import { DemoBeacon } from '@/components/demo-beacon';
 export const dynamic = 'force-dynamic';
 
 async function load(slug: string) {
-  const [d] = await sql`select slug, config, status from demos where slug = ${slug}`;
-  return d && d.status === 'live' ? (d.config as DemoConfig) : null;
+  const [d] = await sql`select slug, config, status, html from demos where slug = ${slug}`;
+  return d && d.status === 'live' ? { ...(d.config as DemoConfig), html: d.html as string | null } : null;
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -32,14 +32,24 @@ export default async function DemoPage({ params, searchParams }: { params: Promi
   const w = wa(c.contact.whatsapp);
   const ig = c.contact.instagram ? `https://instagram.com/${c.contact.instagram}` : undefined;
 
+  const ribbon = (
+    <div dir="ltr" className="flex shrink-0 items-center justify-center bg-[#0b0b0c] px-4 py-2 text-center text-xs text-white/80">
+      <span>Free sample website built for {c.brand.name} by <a href={s.brand.website} className="font-semibold text-white underline underline-offset-2">{s.brand.name}</a></span>
+    </div>
+  );
+  // Built by Claude Code. The sandbox keeps its scripts away from this site's cookies.
+  if (c.html) return (
+    <div className="flex h-dvh flex-col bg-white">
+      <DemoBeacon slug={slug} skip={staff} />
+      {ribbon}
+      <iframe title={c.brand.name} srcDoc={c.html} className="w-full flex-1 border-0" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-top-navigation-by-user-activation" />
+    </div>
+  );
+
   return (
     <div dir={c.dir} lang={rtl ? 'ar' : 'en'} className="min-h-screen bg-[#fafaf9] text-[#111] antialiased" style={{ ['--p' as string]: P, ['--a' as string]: A }}>
       <DemoBeacon slug={slug} skip={staff} />
-      {/* preview ribbon */}
-      <div dir="ltr" className="flex items-center justify-center gap-2 bg-[#0b0b0c] px-4 py-2 text-center text-[11px] font-medium text-white/80">
-        <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[9px] font-bold uppercase tracking-widest text-white">Demo</span>
-        Free sample website built for {c.brand.name} by <a href={s.brand.website} className="font-semibold text-blue-300 underline-offset-2 hover:underline">{s.brand.name}</a>
-      </div>
+      {ribbon}
 
       <header className="sticky top-0 z-20 border-b border-black/5 bg-white/85 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">

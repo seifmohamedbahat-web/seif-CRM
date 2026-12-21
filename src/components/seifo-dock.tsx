@@ -1,12 +1,47 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Maximize2, X } from 'lucide-react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { LogoMark } from './logo';
 import { SeifoConsole } from './seifo-console';
+import { useToast } from './toast';
+import { heardWake } from '@/lib/wake';
+
+type Rec = { start(): void; abort(): void; lang: string; continuous: boolean; interimResults: boolean; onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null };
+
+/** Keeps the microphone open for the wake word only, and lets go of it while a chat listens or speaks. */
+function useWake(on: boolean, onWake: (rest: string) => void, onBlocked: () => void) {
+  const cb = useRef({ onWake, onBlocked });
+  cb.current = { onWake, onBlocked };
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { const f = (e: Event) => setBusy(!!(e as CustomEvent).detail); window.addEventListener('seifo:mic', f); return () => window.removeEventListener('seifo:mic', f); }, []);
+  useEffect(() => {
+    if (!on || busy) return;
+    const w = window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec };
+    const C = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!C) { cb.current.onBlocked(); return; }
+    let live = true, timer: ReturnType<typeof setTimeout> | undefined;
+    const r = new C();
+    r.lang = localStorage.getItem('seifo.lang') === 'en-US' ? 'en-US' : 'ar-EG';
+    r.continuous = true; r.interimResults = false;
+    r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) { const rest = heardWake(e.results[i][0].transcript); if (rest !== null && live) { live = false; r.abort(); cb.current.onWake(rest); return; } } };
+    r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { live = false; cb.current.onBlocked(); } };
+    r.onend = () => { if (live) timer = setTimeout(() => { try { r.start(); } catch { /* already running */ } }, 400); };
+    try { r.start(); } catch { /* already running */ }
+    return () => { live = false; clearTimeout(timer); try { r.abort(); } catch { /* not running */ } };
+  }, [on, busy]);
+}
 
 export function SeifoDock({ provider }: { provider: string }) {
   const [open, setOpen] = useState(false);
+  const [wake, setWake] = useState(false);
+  const [ask, setAsk] = useState<{ text: string; n: number } | null>(null);
+  const toast = useToast();
+  const path = usePathname();
+  useEffect(() => { try { setWake(localStorage.getItem('seifo.wake') === '1'); } catch { /* storage may be blocked */ } }, []);
+  const turn = (v: boolean) => { setWake(v); try { localStorage.setItem('seifo.wake', v ? '1' : '0'); } catch { /* ignore */ } };
+  useWake(wake, (text) => { setOpen(true); setAsk((a) => ({ text, n: (a?.n ?? 0) + 1 })); }, () => { turn(false); toast('The microphone is blocked, or this browser has no speech recognition. Use Chrome or Edge.', false); });
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') { e.preventDefault(); setOpen((o) => !o); } if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', k);
@@ -16,16 +51,17 @@ export function SeifoDock({ provider }: { provider: string }) {
     <>
       {open && (
         <div className="fixed bottom-24 right-4 z-50 flex h-[min(640px,calc(100dvh-8rem))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0b0b0c] shadow-xl sm:right-6">
-          <div className="absolute right-3 top-3 z-10 flex gap-1">
-            <Link href="/seifo" className="rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Open full screen"><Maximize2 className="h-4 w-4" /></Link>
+          <div className="flex justify-end gap-1 px-3 pt-2">
+            {path !== '/seifo' && <Link href="/seifo" className="rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Open full screen"><Maximize2 className="h-4 w-4" /></Link>}
             <button onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Close"><X className="h-4 w-4" /></button>
           </div>
-          <SeifoConsole provider={provider} />
+          <div className="min-h-0 flex-1"><SeifoConsole provider={provider} ask={ask} /></div>
         </div>
       )}
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Ctrl+J" className="fixed bottom-5 right-4 z-40 flex items-center gap-2.5 rounded-lg border border-white/15 bg-[#0d0d0e] py-2 pl-2 pr-4 text-sm font-medium hover:bg-[#161617] sm:right-6">
-        <LogoMark size={28} />Ask Seifo
-      </button>
+      <div className="fixed bottom-5 right-4 z-40 flex items-stretch overflow-hidden rounded-lg border border-white/15 bg-[#0d0d0e] text-sm font-medium sm:right-6">
+        <button onClick={() => turn(!wake)} aria-pressed={wake} title="When on, the browser listens for “Hey Seifo” or «يا سيفو». Chrome sends the sound to Google to turn it into text." className="flex items-center gap-2 border-r border-white/15 px-3 text-xs text-white/70 hover:bg-[#161617]"><span className={`h-2 w-2 rounded-full ${wake ? 'bg-emerald-400' : 'bg-white/25'}`} /><span className="sr-only sm:not-sr-only">{wake ? 'Listening for “Hey Seifo”' : '“Hey Seifo” is off'}</span></button>
+        <button onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Ctrl+J" className="flex items-center gap-2.5 py-2 pl-2 pr-4 hover:bg-[#161617]"><LogoMark size={28} />Ask Seifo</button>
+      </div>
     </>
   );
 }

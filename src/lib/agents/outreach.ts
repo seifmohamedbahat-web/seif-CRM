@@ -1,20 +1,23 @@
 import { sql } from '../db';
 import { logActivity, SYSTEM, type Actor } from '../activity';
 import { getSettings } from '../settings';
-import { appUrl, env } from '../env';
+import { env } from '../env';
+import { linksArePublic, publicUrl, withPublicLinks } from '../local';
 import { sign, safeEqual } from '../crypto';
 import { sendMail, emailProvider } from '../integrations/email';
 import { ensureDemo } from './demo';
 import { draftMessage, draftReply } from './copy';
 import { classifyReply, type ReplyClass } from './classify';
 import { errMsg } from '../util';
+import { studyLead } from './study';
 
 export const unsubscribeToken = (companyId: string) => `${companyId}.${sign('unsub:' + companyId)}`;
 export function parseUnsubscribeToken(t: string): string | null {
   const [id, sig] = t.split('.');
   return id && sig && safeEqual(sig, sign('unsub:' + id)) ? id : null;
 }
-export const demoUrl = (slug: string) => `${appUrl()}/demo/${slug}`;
+const NOT_PUBLIC = 'Nothing was sent: the demo and unsubscribe links point at your own computer, so nobody else can open them. Put the CRM online and set its address in Connections → Public address.';
+export const demoUrl = (slug: string) => `${publicUrl()}/demo/${slug}`;
 
 const STEP_STATUS = ['contacted', 'followup_1', 'followup_2'] as const;
 const STOP = ['replied', 'meeting_booked', 'meeting_confirmed', 'deposit_paid', 'in_progress', 'delivered', 'paid_full', 'lost', 'unsubscribed'];
@@ -31,12 +34,14 @@ export async function createDrafts(companyId: string, actor: Actor): Promise<{ c
   const contacts = await sql`select * from contacts where company_id = ${companyId} order by is_primary desc, created_at asc`;
   const withEmail = contacts.find((x) => x.email);
   const suppressed = withEmail ? (await sql`select 1 from suppression where email = lower(${withEmail.email})`).length > 0 : false;
-  let channel: 'email' | 'instagram' | 'whatsapp' | null = null;
+  let channel: 'email' | 'instagram' | 'whatsapp' | 'linkedin' | null = null;
   if (withEmail && !suppressed) channel = 'email';
+  else if (c.source === 'linkedin' && c.linkedin) channel = 'linkedin';
   else if (c.instagram) channel = 'instagram';
   else if (c.whatsapp || c.phone) channel = 'whatsapp';
   if (!channel) throw new Error('No contact channel (no email, Instagram or phone)');
 
+  const study = await studyLead(companyId);
   const demo = await ensureDemo(companyId, actor);
   const url = demoUrl(demo.slug);
   const contact = withEmail ?? contacts[0] ?? null;
@@ -46,7 +51,7 @@ export async function createDrafts(companyId: string, actor: Actor): Promise<{ c
   for (const step of steps) {
     const d = await draftMessage({
       name: c.name, contactName: contact?.name, industry: c.industry, city: c.city, rating: c.rating ? Number(c.rating) : null, reviews: c.reviews_count,
-      source: c.source, language: c.language, channel, step, demoUrl: url,
+      source: c.source, language: c.language, channel, step, demoUrl: url, study,
     });
     await sql`insert into messages (company_id, contact_id, channel, step, subject, body, status, scheduled_at, created_by)
       values (${companyId}, ${contact?.id ?? null}, ${channel}, ${step}, ${d.subject}, ${d.body}, 'draft', ${new Date(Date.now() + delays[step] * 86400000)}, ${actor.name})`;
@@ -87,7 +92,7 @@ export async function markSentManually(id: string, actor: Actor) {
 }
 
 export function emailFooter(companyId: string, footerAddress: string) {
-  const url = `${appUrl()}/unsubscribe/${unsubscribeToken(companyId)}`;
+  const url = `${publicUrl()}/unsubscribe/${unsubscribeToken(companyId)}`;
   return { url, text: `\n\n—\n${footerAddress}\nNot interested? Unsubscribe here: ${url}` };
 }
 
@@ -101,6 +106,7 @@ export async function sentToday(): Promise<number> {
 export async function sendDueEmails(actor: Actor = SYSTEM): Promise<{ sent: number; failed: number; skipped: number; capLeft: number; note?: string }> {
   const s = await getSettings();
   if (!emailProvider()) return { sent: 0, failed: 0, skipped: 0, capLeft: 0, note: 'No email sender configured (RESEND_API_KEY or SMTP_*).' };
+  if (!linksArePublic()) return { sent: 0, failed: 0, skipped: 0, capLeft: 0, note: NOT_PUBLIC };
   let left = Math.max(0, s.outreach.dailyEmailCap - (await sentToday()));
   const due = await sql`select m.*, c.status c_status, c.unsubscribed, c.name c_name, ct.email to_email
     from messages m join companies c on c.id = m.company_id left join contacts ct on ct.id = m.contact_id
@@ -119,7 +125,7 @@ export async function sendDueEmails(actor: Actor = SYSTEM): Promise<{ sent: numb
     try {
       const f = emailFooter(m.company_id, s.outreach.footerAddress);
       const r = await sendMail({
-        to: m.to_email, subject: m.subject || `A website demo for ${m.c_name}`, text: m.body + f.text,
+        to: m.to_email, subject: m.subject || `A website demo for ${m.c_name}`, text: withPublicLinks(m.body) + f.text,
         headers: { 'List-Unsubscribe': `<${f.url}>, <mailto:${env('OUTREACH_FROM').match(/<(.+)>/)?.[1] ?? env('OUTREACH_FROM')}?subject=unsubscribe>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
       });
       await sql`update messages set status = 'sent', sent_at = now(), provider_id = ${r.id}, error = null where id = ${m.id}`;
@@ -147,7 +153,7 @@ export async function unsubscribeCompany(companyId: string, via: string) {
 }
 
 /** Inbound reply from any source (webhook, Gmail sync, manual paste). Classifies, updates the lead, stops the sequence. */
-export async function handleInbound(p: { from?: string; companyId?: string; channel?: 'email' | 'instagram' | 'whatsapp'; subject?: string; body: string }, actor: Actor = SYSTEM) {
+export async function handleInbound(p: { from?: string; companyId?: string; channel?: 'email' | 'instagram' | 'whatsapp' | 'linkedin'; subject?: string; body: string }, actor: Actor = SYSTEM) {
   let companyId = p.companyId;
   let contactId: string | null = null;
   if (!companyId && p.from) {
@@ -185,9 +191,10 @@ export async function handleInbound(p: { from?: string; companyId?: string; chan
 export async function sendReplyNow(id: string, actor: Actor) {
   const [m] = await sql`select m.*, ct.email to_email, c.name c_name from messages m join companies c on c.id = m.company_id left join contacts ct on ct.id = m.contact_id where m.id = ${id}`;
   if (!m?.to_email) throw new Error('No recipient email for this message');
+  if (!linksArePublic()) throw new Error(NOT_PUBLIC);
   const s = await getSettings();
   const f = emailFooter(m.company_id, s.outreach.footerAddress);
-  const r = await sendMail({ to: m.to_email, subject: m.subject || `Re: ${m.c_name}`, text: m.body + f.text });
+  const r = await sendMail({ to: m.to_email, subject: m.subject || `Re: ${m.c_name}`, text: withPublicLinks(m.body) + f.text });
   await sql`update messages set status = 'sent', sent_at = now(), provider_id = ${r.id} where id = ${id}`;
   await logActivity(actor, 'sent reply', 'message', id);
 }

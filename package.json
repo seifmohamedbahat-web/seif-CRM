@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "local": "tsx scripts/local.mts",
+    "desktop": "tsx scripts/desktop.mts",
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start",

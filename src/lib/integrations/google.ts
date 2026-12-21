@@ -105,3 +105,16 @@ export async function listMeetEvents(): Promise<{ id: string; title: string; sta
     guests: (e.attendees ?? []).filter((a) => !a.self).map((a) => a.email.toLowerCase()), cancelled: e.status === 'cancelled',
   }));
 }
+
+// ───── Sheets + Docs (only files this CRM creates) ─────
+/** A new Google Sheet. Values are written RAW, so text from a lead can never run as a formula. */
+export async function createSheet(title: string, rows: (string | number | null)[][]) {
+  const s = await g<{ spreadsheetId: string; spreadsheetUrl: string }>('https://sheets.googleapis.com/v4/spreadsheets', { method: 'POST', body: JSON.stringify({ properties: { title } }) });
+  await g(`https://sheets.googleapis.com/v4/spreadsheets/${s.spreadsheetId}/values/A1?valueInputOption=RAW`, { method: 'PUT', body: JSON.stringify({ values: rows.map((r) => r.map((c) => c ?? '')) }) });
+  return s.spreadsheetUrl;
+}
+export async function createDoc(title: string, text: string) {
+  const d = await g<{ documentId: string }>('https://docs.googleapis.com/v1/documents', { method: 'POST', body: JSON.stringify({ title }) });
+  if (text.trim()) await g(`https://docs.googleapis.com/v1/documents/${d.documentId}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests: [{ insertText: { location: { index: 1 }, text } }] }) });
+  return `https://docs.google.com/document/d/${d.documentId}/edit`;
+}

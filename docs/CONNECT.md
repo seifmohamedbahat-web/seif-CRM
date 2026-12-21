@@ -4,7 +4,7 @@ Everything below is pasted in the CRM under **Connections** (encrypted before it
 
 Replace `YOUR-APP` with your address. On your own computer that is `http://localhost:3000`.
 
-## 0. Claude
+## 0. AI: Claude, Gemini or ChatGPT
 Create a key at https://platform.claude.com/settings/keys, then Connections → **Claude** → Connect. The key is checked before it is saved.
 
 ## Install it as an app
@@ -49,3 +49,26 @@ On Vercel the outgoing IP changes, so Namecheap works from your computer or from
 https://supabase.com/dashboard/account/tokens → create a token → Connections → **Supabase (all your projects)**. This only fills My accounts; the CRM's own database is `DATABASE_URL`.
 
 Each row in **Connections** has a **Test** button.
+
+## 9. Claude Code (Builder and Demo builder)
+Install Claude Code, run `claude auth login` in a terminal and choose your Claude subscription (or add API credit at platform.claude.com). The CRM finds it by itself. To pay with the Claude key saved in Connections instead, turn that on in AI and voice.
+
+## 10. Gemini and ChatGPT
+Gemini key: aistudio.google.com/apikey. OpenAI key: platform.openai.com/api-keys. Paste them in Connections, then pick models in AI and voice.
+
+## 11. ElevenLabs (Seifo's voice)
+elevenlabs.io → Settings → API keys. Allow Text to Speech and Voices (read). Pick the voice in AI and voice.
+
+## 12. LinkedIn (your account)
+1. linkedin.com/developers/apps → Create app. LinkedIn asks for a company page to attach it to.
+2. Products tab: add **Sign In with LinkedIn using OpenID Connect** and **Share on LinkedIn**.
+3. Auth tab: copy the Client ID and Secret into Connections, and add the redirect URL shown at the bottom of the Connections page.
+4. Press **Connect LinkedIn**. The sign-in lasts 60 days.
+
+It can post to your profile. LinkedIn does not let apps send private messages, so those are drafts you send by hand.
+
+## 13. Shopify Partner
+Dev Dashboard → Organization settings → Users → Security → Partner API clients. Give it financial access, then paste the token and your Partner ID (the number in your partners.shopify.com address).
+
+## 14. Google Sheets and Docs
+Same Google connection as step 3. In Google Cloud also enable **Google Sheets API** and **Google Docs API**. Google Keep has no API for personal accounts, so notes are saved as Google Docs.

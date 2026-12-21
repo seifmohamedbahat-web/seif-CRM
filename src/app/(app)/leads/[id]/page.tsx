@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { sql } from '@/lib/db';
 import { pageAccess } from '@/lib/auth';
 import { can } from '@/lib/rbac';
-import { appUrl } from '@/lib/env';
+import { publicUrl } from '@/lib/local';
 import { Card, CardHead, Tag, StatusTag } from '@/components/ui';
 import { DemoLink, EditDetails, LogReply, NotesForm, QuickActions, StatusSelect } from '@/components/lead-actions';
 import { ActionButton } from '@/components/action';
@@ -12,6 +12,10 @@ import { ClientToggle, FollowupButtons } from '@/components/work-ui';
 import { CLIENT_STATUSES } from '@/lib/clients';
 import { approveMessageAction, approveSequenceAction, rejectMessageAction } from '@/actions/crm';
 import { fmtDate, money } from '@/lib/util';
+import { LeadDemoBuilder } from '@/components/ai-ui';
+import { studyLeadAction } from '@/actions/ai';
+import { claudeCodeReady } from '@/lib/claude-code';
+import type { Study } from '@/lib/agents/study';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,11 +43,13 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     sql`select id, title, channel, due_at, note, due_at < now() overdue from followups where company_id = ${id} and done_at is null order by due_at`,
   ]);
 
+  const [build] = await sql`select status, result from builds where company_id = ${id} and kind = 'demo' order by created_at desc limit 1`;
+  const study = c.study as Study | null;
   const canEdit = can(u.role, 'leads', 'edit');
   const canMsg = can(u.role, 'messages', 'edit');
   const client = c.is_client || CLIENT_STATUSES.includes(c.status);
   const add: AddKind[] = [...(canEdit ? ['followup' as const] : []), ...(canMsg ? ['meeting' as const] : []), ...(can(u.role, 'demos', 'full') ? ['project' as const] : []), ...(can(u.role, 'money', 'edit') ? ['payment' as const] : []), ...(can(u.role, 'money', 'full') ? ['request' as const] : [])];
-  const demoUrl = demo ? `${appUrl()}/demo/${demo.slug}` : null;
+  const demoUrl = demo ? `${publicUrl()}/demo/${demo.slug}` : null;
   const drafts = msgs.filter((m) => m.direction === 'out' && m.status === 'draft').sort((a, b) => a.step - b.step);
   type T = { at: Date | string; kind: string; title: string; body?: string; tone: 'blue' | 'amber' | 'green' | 'gray' | 'red' };
   const tl: T[] = [
@@ -64,7 +70,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         </div>
         <div className="flex flex-col items-start gap-3 lg:items-end">
           <div className="flex flex-wrap gap-2">{canEdit && !CLIENT_STATUSES.includes(c.status) && <ClientToggle id={id} on={c.is_client} />}{add.length > 0 && <QuickAdd kinds={add} companyId={id} />}</div>
-          <StatusSelect id={id} status={c.status} disabled={!canEdit} />
+          <StatusSelect key={c.status} id={id} status={c.status} disabled={!canEdit} />
           <QuickActions id={id} hasDemo={!!demo} canEdit={can(u.role, 'demos', 'edit')} canMsg={canMsg} />
         </div>
       </header>
@@ -79,6 +85,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               ))}
               {c.phone && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Phone</span><a href={`tel:${c.phone}`} dir="ltr" className="hover:text-blue-300">{c.phone}</a></div>}
               {c.instagram && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Instagram</span><a href={`https://instagram.com/${c.instagram}`} target="_blank" rel="noreferrer" className="hover:text-blue-300">@{c.instagram}</a>{c.followers ? <span className="text-xs text-white/60">{c.followers.toLocaleString()} followers</span> : null}</div>}
+              {c.linkedin && /^https:/.test(c.linkedin) && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">LinkedIn</span><a href={c.linkedin} target="_blank" rel="noreferrer" className="hover:text-blue-300">Open page</a></div>}
+              {c.facebook && /^https?:/.test(c.facebook) && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Facebook</span><a href={c.facebook} target="_blank" rel="noreferrer" className="hover:text-blue-300">Open page</a></div>}
               {c.maps_url && <div className="flex items-center gap-2.5"><span className="w-20 shrink-0 text-white/60">Address</span><a href={c.maps_url} target="_blank" rel="noreferrer" className="truncate hover:text-blue-300">{c.address ?? 'Google Maps'}</a></div>}
               {c.rating && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Rating</span><span>{Number(c.rating).toFixed(1)} <span className="text-white/60">({c.reviews_count ?? 0} reviews)</span></span></div>}
               <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Website</span><span className="text-white/60">{c.has_website ? c.website : 'No website'}</span></div>
@@ -86,18 +94,30 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               {c.bio && <p dir="auto" className="rounded-lg bg-white/[0.03] p-3 text-xs leading-relaxed text-white/60">{c.bio}</p>}
             </dl>
           </Card>
+          <Card>
+            <CardHead title="What the study found" right={canEdit && <ActionButton run={studyLeadAction.bind(null, id)}>{study ? 'Study again' : 'Study'}</ActionButton>} />
+            {study ? (
+              <div className="space-y-3 p-5 text-sm">
+                <p dir="auto">{study.summary}</p>
+                {study.good.length > 0 && <div><div className="text-xs text-white/60">Good</div><ul className="mt-1 list-disc space-y-0.5 pl-4 text-white/80">{study.good.map((x) => <li key={x} dir="auto">{x}</li>)}</ul></div>}
+                {study.missing.length > 0 && <div><div className="text-xs text-white/60">Missing without a website</div><ul className="mt-1 list-disc space-y-0.5 pl-4 text-white/80">{study.missing.map((x) => <li key={x} dir="auto">{x}</li>)}</ul></div>}
+                {study.hook && <div><div className="text-xs text-white/60">Opening line</div><p dir="auto" className="mt-1">{study.hook}</p></div>}
+              </div>
+            ) : <p className="p-5 text-sm text-muted">Not studied yet. It happens by itself before the messages are written.</p>}
+          </Card>
           <Card><CardHead title="Notes & ownership" /><div className="p-5"><NotesForm id={id} notes={c.notes ?? ''} assignedTo={c.assigned_to} users={users as never} canAssign={can(u.role, 'team', 'full')} /></div></Card>
         </div>
 
         <div className="space-y-4 lg:col-span-2">
           <Card>
-            <CardHead title="Demo website" sub={demo ? 'Public link you send to the lead' : 'Build one. It makes the outreach convert'} right={demo && <Tag>{demo.views} views</Tag>} />
+            <CardHead title="Demo website" sub={demo ? 'Public link you send to the lead' : 'Build one. It makes the outreach convert'} right={<div className="flex items-center gap-3">{demo && <Tag>{demo.views} views</Tag>}{can(u.role, 'demos', 'full') && claudeCodeReady() && <LeadDemoBuilder id={id} custom={!!demo?.html} running={build?.status === 'running'} />}</div>} />
             <div className="p-5">
+              {build?.status === 'failed' && <p className="mb-4 text-xs text-red-300">Claude Code: {build.result}</p>}
               {demoUrl ? (
                 <div className="space-y-4">
                   <DemoLink url={demoUrl} previewUrl={`/demo/${demo.slug}?preview=1`} />
                   <div className="h-[320px] overflow-hidden rounded-xl border border-white/10 bg-white sm:h-[380px]">
-                    <iframe src={`/demo/${demo.slug}?preview=1`} title="Demo preview" className="pointer-events-none h-[760px] w-[200%] origin-top-left scale-50" loading="lazy" />
+                    <iframe src={`/demo/${demo.slug}?preview=1`} title="Demo preview" className="pointer-events-none h-[760px] w-[200%] origin-top-left scale-50" />
                   </div>
                   {demo.views >= 3 && <p className="text-xs text-amber-300">Opened {demo.views} times. Call or message them now.</p>}
                 </div>

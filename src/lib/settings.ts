@@ -1,20 +1,26 @@
 import { sql } from './db';
 import type { PayMethod } from './payments';
 
+export type LeadMode = 'email' | 'instagram' | 'linkedin';
+export type AiChoices = { chat: string; writing: string; fast: string; code: string; codeOnKey: boolean };
+
 export type Settings = {
   brand: {
     name: string; agent: string; tagline: string; email: string; phone: string; whatsapp: string;
     instagram: string; linktree: string; bookingUrl: string; website: string; city: string; services: string;
   };
-  offer: { demoNote: string; priceNote: string; deposit: string; delivery: string };
+  offer: { demoNote: string; priceNote: string; deposit: string; delivery: string; demoTime: string; questions: string };
   outreach: {
     autoApprove: boolean; dailyEmailCap: number; senderName: string; footerAddress: string;
     followupDays: [number, number]; igDailyDraftCap: number;
   };
-  research: { dailyEnabled: boolean; presets: { mode: 'email' | 'instagram'; query: string; location: string; max: number }[] };
+  research: { dailyEnabled: boolean; presets: { mode: LeadMode; query: string; location: string; max: number }[] };
   site: { repo: string; branch: string; configPath: string };
   clients: { org: string; templateRepo: string };
-  voice: { lang: 'ar-EG' | 'en-US'; dailyCall: boolean; phone: string };
+  voice: { lang: 'ar-EG' | 'en-US'; dailyCall: boolean; phone: string; elevenVoice: string };
+  /** 'provider:model' per job. Empty = the default. */
+  ai: AiChoices;
+  computer: { enabled: boolean };
   payments: { methods: PayMethod[] };
 };
 
@@ -35,9 +41,11 @@ export const DEFAULTS: Settings = {
   },
   offer: {
     demoNote: 'Free demo website, built for your business before you pay anything.',
-    priceNote: '',
+    priceNote: 'The price depends on what the business needs, so I ask a few short questions first, then send one fixed price.',
     deposit: '30–50%',
     delivery: '5–7 days',
+    demoTime: 'up to 2–3 days',
+    questions: ['What should the website do for you: get calls, take bookings, or sell online?', 'Which pages do you need, and roughly how many services or products?', 'Do you already have a logo, photos and text?', 'Do you own a domain name?', 'One language or two?', 'When do you need it live?'].join('\n'),
   },
   outreach: {
     autoApprove: false,
@@ -56,7 +64,9 @@ export const DEFAULTS: Settings = {
   },
   site: { repo: '', branch: 'main', configPath: 'site.config.json' },
   clients: { org: '', templateRepo: '' },
-  voice: { lang: 'ar-EG', dailyCall: false, phone: '+201012648914' },
+  voice: { lang: 'ar-EG', dailyCall: false, phone: '+201012648914', elevenVoice: '' },
+  ai: { chat: '', writing: '', fast: '', code: '', codeOnKey: false },
+  computer: { enabled: true },
   payments: { methods: [] },
 };
 

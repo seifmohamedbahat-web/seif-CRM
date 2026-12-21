@@ -16,16 +16,6 @@ const config: Config = {
         sans: ['"Inter Variable"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
-      boxShadow: {
-        glow: '0 0 30px rgba(37,99,235,.35)',
-        'glow-lg': '0 0 60px rgba(37,99,235,.45)',
-      },
-      keyframes: {
-        orb: { '0%,100%': { transform: 'scale(1)' }, '50%': { transform: 'scale(1.08)' } },
-        ring: { '0%': { transform: 'scale(.9)', opacity: '.6' }, '100%': { transform: 'scale(1.7)', opacity: '0' } },
-        fadeup: { from: { opacity: '0', transform: 'translateY(8px)' }, to: { opacity: '1', transform: 'none' } },
-      },
-      animation: { orb: 'orb 2.4s ease-in-out infinite', ring: 'ring 1.8s ease-out infinite', fadeup: 'fadeup .4s ease both' },
     },
   },
   plugins: [],

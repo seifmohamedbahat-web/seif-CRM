@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { sql } from '@/lib/db';
+import { applySchema } from '@/lib/apply-schema';
+import { dbSchema } from '@/lib/db-schema';
 import { setupAction } from '@/actions/auth';
 import { AuthShell } from '@/components/auth-shell';
 import { AuthForm } from '@/components/auth-form';
@@ -11,8 +11,9 @@ export const metadata = { title: 'First-time setup' };
 export const dynamic = 'force-dynamic';
 
 async function ensureSchema() {
-  const exists = await sql`select to_regclass('public.users') as t`;
-  if (!exists[0].t) await sql.unsafe(readFileSync(join(process.cwd(), 'db/schema.sql'), 'utf8'));
+  const url = env('DATABASE_URL');
+  const [{ t }] = await sql`select to_regclass(${dbSchema(url) + '.users'}) as t`;
+  if (!t) await applySchema(sql, url);
 }
 
 export default async function SetupPage() {
@@ -26,7 +27,7 @@ export default async function SetupPage() {
     error = e instanceof Error ? e.message : String(e);
   }
   return (
-    <AuthShell eyebrow="First run" title="Create your" accent="owner account." sub="This page disappears as soon as the first account exists.">
+    <AuthShell title="Create your owner account" sub="This page disappears as soon as the first account exists.">
       {error ? (
         <p className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">Could not reach the database: {error}<br /><span className="text-red-200/60">Check DATABASE_URL in your Vercel environment variables.</span></p>
       ) : (

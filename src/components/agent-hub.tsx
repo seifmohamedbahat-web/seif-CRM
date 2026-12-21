@@ -19,7 +19,7 @@ export function ResearchForm({ presets }: { presets: Settings['research']['prese
       <div className="grid grid-cols-2 gap-2">
         {([['email', 'Email leads', Mail, 'Google Maps businesses with no website'], ['instagram', 'Instagram leads', AtSign, 'Instagram business accounts with no real site']] as const).map(([k, label, Icon, sub]) => (
           <button key={k} onClick={() => setMode(k)} className={`rounded-xl border p-3.5 text-left transition ${mode === k ? 'border-blue-500/60 bg-blue-500/10' : 'border-white/10 bg-white/[0.02] hover:border-white/20'}`}>
-            <Icon className={`mb-2 h-4 w-4 ${mode === k ? 'text-blue-300' : 'text-white/40'}`} /><div className="text-sm font-bold">{label}</div><div className="mt-0.5 text-[11px] text-white/40">{sub}</div>
+            <Icon className={`mb-2 h-4 w-4 ${mode === k ? 'text-blue-300' : 'text-white/60'}`} /><div className="text-sm font-semibold">{label}</div><div className="mt-0.5 text-xs text-white/60">{sub}</div>
           </button>
         ))}
       </div>
@@ -30,7 +30,7 @@ export function ResearchForm({ presets }: { presets: Settings['research']['prese
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <ActionButton className="btn-primary" run={() => runResearchAction(mode, query, location, max)}><Play className="h-4 w-4" />Start research</ActionButton>
-        {presets.slice(0, 3).map((p, i) => <button key={i} className="rounded-full border border-white/10 px-3 py-1.5 text-[11px] text-white/50 hover:text-white" onClick={() => { setMode(p.mode); setQuery(p.query); setLocation(p.location); setMax(p.max); }}>{p.mode === 'email' ? '✉' : '@'} {p.query} · {p.location.split(',')[0]}</button>)}
+        {presets.slice(0, 3).map((p, i) => <button key={i} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-white/60 hover:text-white" onClick={() => { setMode(p.mode); setQuery(p.query); setLocation(p.location); setMax(p.max); }}>{p.query}, {p.location.split(',')[0]}</button>)}
       </div>
     </div>
   );
@@ -44,7 +44,7 @@ export function RunPoller({ active }: { active: boolean }) {
     const t = setInterval(async () => { const r = await syncRunAction(); if (r.ok) router.refresh(); else toast(r.error, false); }, 15000);
     return () => clearInterval(t);
   }, [active, router, toast]);
-  return active ? <span className="inline-flex items-center gap-2 font-mono text-[11px] text-cyan-300"><RefreshCw className="h-3 w-3 animate-spin" />checking Apify every 15s</span> : null;
+  return active ? <span className="inline-flex items-center gap-2 font-mono text-xs text-cyan-300"><RefreshCw className="h-3 w-3 animate-spin" />checking Apify every 15s</span> : null;
 }
 
 export function StageButtons() {
@@ -65,7 +65,7 @@ export function AutomationForm({ initial }: { initial: Settings['research'] }) {
   const set = (i: number, patch: Partial<Settings['research']['presets'][number]>) => setPresets((p) => p.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   return (
     <div className="space-y-4 p-5">
-      <label className="flex cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /><span><b>Run these searches every day</b> <span className="text-muted">(via cron — see README for the schedule)</span></span></label>
+      <label className="flex cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /><span><b>Run these searches every day</b> <span className="text-muted">(via cron. See README for the schedule)</span></span></label>
       {presets.map((p, i) => (
         <div key={i} className="grid gap-2 sm:grid-cols-[110px_1fr_1fr_80px_auto]">
           <select className="field" value={p.mode} onChange={(e) => set(i, { mode: e.target.value as 'email' | 'instagram' })}><option value="email">Email</option><option value="instagram">Instagram</option></select>

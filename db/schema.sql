@@ -1,5 +1,5 @@
 -- Seifo CRM schema (idempotent). Runs on any Postgres 14+ (Supabase included).
-create extension if not exists pgcrypto;
+
 
 create table if not exists users (
   id uuid primary key default gen_random_uuid(),
@@ -228,7 +228,7 @@ create table if not exists settings (
   updated_at timestamptz not null default now()
 );
 
--- OAuth tokens only (Google). Values are AES-GCM encrypted by the app. API keys live in env vars, never here.
+-- OAuth tokens and API keys pasted in Connections. Values are AES-GCM encrypted by the app before they get here.
 create table if not exists integrations (
   provider text primary key,
   secret text,
@@ -283,3 +283,59 @@ create table if not exists change_requests (
   created_at timestamptz not null default now()
 );
 alter table change_requests enable row level security;
+
+-- ───── Clients, follow-ups, finances ─────
+alter table companies add column if not exists is_client boolean not null default false;
+alter table meetings add column if not exists ends_at timestamptz;
+alter table meetings add column if not exists notes text;
+alter table meetings add column if not exists cancelled boolean not null default false;
+alter table payments add column if not exists method text;
+
+create table if not exists followups (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid references companies(id) on delete cascade,
+  title text not null,
+  channel text not null default 'call' check (channel in ('call','whatsapp','email','instagram','meeting','other')),
+  due_at timestamptz not null,
+  done_at timestamptz,
+  note text,
+  created_by text,
+  created_at timestamptz not null default now()
+);
+create index if not exists followups_due_idx on followups(due_at) where done_at is null;
+create index if not exists followups_company_idx on followups(company_id);
+
+create table if not exists expenses (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  category text not null default 'other',
+  amount numeric not null check (amount > 0),
+  currency text not null default 'EGP',
+  spent_at timestamptz not null default now(),
+  note text,
+  logged_by text
+);
+
+-- A payment request is a private link (/pay/<token>) that shows a client how much to pay and where.
+-- The CRM never touches the money: the client pays you directly and you confirm it arrived.
+create table if not exists payment_requests (
+  id uuid primary key default gen_random_uuid(),
+  token text not null unique,
+  company_id uuid references companies(id) on delete set null,
+  title text not null,
+  amount numeric not null check (amount > 0),
+  currency text not null default 'EGP',
+  kind text not null default 'deposit' check (kind in ('deposit','balance','other')),
+  status text not null default 'open' check (status in ('open','submitted','paid','cancelled')),
+  payer_method text,
+  payer_ref text,
+  submitted_at timestamptz,
+  paid_at timestamptz,
+  created_by text,
+  created_at timestamptz not null default now()
+);
+create index if not exists payment_requests_company_idx on payment_requests(company_id);
+
+alter table followups enable row level security;
+alter table expenses enable row level security;
+alter table payment_requests enable row level security;

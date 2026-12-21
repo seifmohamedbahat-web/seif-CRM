@@ -3,7 +3,7 @@ import { chat, activeProvider, type Msg } from '../llm';
 import { getSettings } from '../settings';
 import { confirmLabel, toolsFor, runTool, type ToolUser } from './tools';
 import { ROLE_LABEL } from '../rbac';
-import { errMsg } from '../util';
+import { errMsg, TZ } from '../util';
 
 export type Step = { tool: string; args: Record<string, unknown>; ok: boolean; result: unknown; /** Set when a person has to press Confirm before the tool runs. */ confirm?: string };
 export type UiMsg = { role: 'user' | 'assistant'; content: string; steps?: Step[] };
@@ -23,7 +23,7 @@ Rules:
 - Code changes: read the relevant files first (all parts of a long file), make minimal find/replace edits, open a PR, check the preview, tell the user what changed and wait for their OK before publishing. Never write secrets or .env files.
 - Leads are never deleted. No bulk automated Instagram/WhatsApp messaging: DMs are drafted for the owner to send manually.
 - Only use tools you were given; if something is outside your permissions, say so plainly.${builder ? '\nYou are on the Builder page: focus on site and client code. Work through list → read → propose → check preview without stopping to ask between steps.' : ''}
-Today is ${new Date().toISOString().slice(0, 10)}.`;
+Now it is ${new Date().toLocaleString('en-GB', { timeZone: TZ, weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} in Cairo. Every date and time you pass to a tool is Cairo time.`;
 }
 
 /** Offline fallback (no LLM key): a few direct commands so the console is still useful at $0. */

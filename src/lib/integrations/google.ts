@@ -2,12 +2,14 @@ import { env, has, appUrl } from '../env';
 import { sql } from '../db';
 import { decrypt, encrypt } from '../crypto';
 import { jfetch } from './http';
+import { TZ } from '../util';
 
 export const googleConfigured = () => has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET');
 export const SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/gmail.send',
+  'https://www.googleapis.com/auth/calendar.events',
   'openid', 'email',
 ];
 export const redirectUri = () => `${appUrl()}/api/google/callback`;
@@ -72,4 +74,34 @@ export async function gmailRepliesFrom(emails: string[], newerThanDays = 7) {
     out.push({ id: m.id, from: h('from'), subject: h('subject'), body: part ? Buffer.from(part, 'base64url').toString('utf8') : d.snippet });
   }
   return out;
+}
+
+// ───── Calendar + Meet ─────
+type GEvent = { id: string; status: string; summary?: string; description?: string; hangoutLink?: string; htmlLink: string; start?: { dateTime?: string }; end?: { dateTime?: string }; attendees?: { email: string; self?: boolean }[] };
+const CAL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+
+/** Creates a calendar event with a Google Meet link. Google emails the guest only when invite is true. */
+export async function createMeetEvent(e: { title: string; start: string; end: string; notes?: string; guest?: string; invite: boolean }) {
+  const ev = await g<GEvent>(`${CAL}?conferenceDataVersion=1&sendUpdates=${e.invite && e.guest ? 'all' : 'none'}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      summary: e.title, description: e.notes || undefined,
+      start: { dateTime: e.start, timeZone: TZ }, end: { dateTime: e.end, timeZone: TZ },
+      attendees: e.guest ? [{ email: e.guest }] : undefined,
+      conferenceData: { createRequest: { requestId: crypto.randomUUID(), conferenceSolutionKey: { type: 'hangoutsMeet' } } },
+      reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 30 }] },
+    }),
+  });
+  return { id: ev.id, link: ev.hangoutLink ?? ev.htmlLink };
+}
+export const cancelEvent = (id: string, notify: boolean) => g(`${CAL}/${encodeURIComponent(id)}?sendUpdates=${notify ? 'all' : 'none'}`, { method: 'DELETE' });
+
+/** Video meetings from your calendar (last 7 days to next 60). Personal events without a Meet link are left alone. */
+export async function listMeetEvents(): Promise<{ id: string; title: string; start: string; end: string | null; link: string; guests: string[]; cancelled: boolean }[]> {
+  const q = new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', maxResults: '250', timeMin: new Date(Date.now() - 7 * 864e5).toISOString(), timeMax: new Date(Date.now() + 60 * 864e5).toISOString() });
+  const j = await g<{ items: GEvent[] }>(`${CAL}?${q}`);
+  return j.items.filter((e) => e.hangoutLink && e.start?.dateTime).map((e) => ({
+    id: e.id, title: e.summary ?? 'Meeting', start: e.start!.dateTime!, end: e.end?.dateTime ?? null, link: e.hangoutLink!,
+    guests: (e.attendees ?? []).filter((a) => !a.self).map((a) => a.email.toLowerCase()), cancelled: e.status === 'cancelled',
+  }));
 }

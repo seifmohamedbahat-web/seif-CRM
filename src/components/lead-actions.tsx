@@ -1,10 +1,12 @@
 'use client';
 import { useState } from 'react';
-import { Copy, ExternalLink, MessageSquareReply, Sparkles, Wand2 } from 'lucide-react';
 import { ActionButton, ActionForm } from './action';
 import { Field } from './ui';
 import { useToast } from './toast';
-import { buildDemoAction, draftOutreachAction, logReplyAction, saveLeadNotes, setLeadStatus, logPaymentAction, addMeetingAction } from '@/actions/crm';
+import { STATUS_LABEL } from './ui';
+import { buildDemoAction, draftOutreachAction, logReplyAction, saveLeadNotes, setLeadStatus} from '@/actions/crm';
+import { updateCompanyAction } from '@/actions/work';
+import { Modal } from './modal';
 import { assignLeadAction } from '@/actions/admin';
 
 export const ALL_STATUSES = ['new', 'researched', 'demo_ready', 'contacted', 'followup_1', 'followup_2', 'replied', 'meeting_booked', 'meeting_confirmed', 'deposit_paid', 'in_progress', 'delivered', 'paid_full', 'lost', 'unsubscribed'];
@@ -13,9 +15,9 @@ export function StatusSelect({ id, status, disabled }: { id: string; status: str
   const [v, setV] = useState(status);
   const toast = useToast();
   return (
-    <select className="field !w-auto !py-2 text-xs font-semibold capitalize" disabled={disabled} value={v} aria-label="Lead stage"
+    <select className="field !w-auto !py-2 text-xs" disabled={disabled} value={v} aria-label="Lead stage"
       onChange={async (e) => { setV(e.target.value); const r = await setLeadStatus(id, e.target.value); toast(r.ok ? 'Stage updated' : r.error, r.ok); }}>
-      {ALL_STATUSES.map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
+      {ALL_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL(s)}</option>)}
     </select>
   );
 }
@@ -23,8 +25,8 @@ export function StatusSelect({ id, status, disabled }: { id: string; status: str
 export function QuickActions({ id, hasDemo, canEdit, canMsg }: { id: string; hasDemo: boolean; canEdit: boolean; canMsg: boolean }) {
   return (
     <div className="flex flex-wrap gap-2">
-      {canEdit && <ActionButton className="btn-primary btn-sm" run={() => buildDemoAction(id, hasDemo)}><Wand2 className="h-3.5 w-3.5" />{hasDemo ? 'Rebuild demo' : 'Build demo'}</ActionButton>}
-      {canMsg && <ActionButton className="btn-ghost btn-sm" run={() => draftOutreachAction(id)}><Sparkles className="h-3.5 w-3.5" />Draft outreach</ActionButton>}
+      {canEdit && <ActionButton className="btn-primary btn-sm" run={() => buildDemoAction(id, hasDemo)}>{hasDemo ? 'Rebuild demo' : 'Build demo'}</ActionButton>}
+      {canMsg && <ActionButton className="btn-ghost btn-sm" run={() => draftOutreachAction(id)}>Draft outreach</ActionButton>}
     </div>
   );
 }
@@ -33,9 +35,9 @@ export function DemoLink({ url, previewUrl }: { url: string; previewUrl: string 
   const toast = useToast();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <code className="min-w-0 flex-1 truncate rounded-lg border border-white/10 bg-black/40 px-3 py-2 font-mono text-[11px] text-blue-200" dir="ltr">{url}</code>
-      <button className="btn-ghost btn-sm" onClick={() => { navigator.clipboard?.writeText(url); toast('Demo link copied'); }}><Copy className="h-3.5 w-3.5" />Copy</button>
-      <a className="btn-ghost btn-sm" href={previewUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-3.5 w-3.5" />Open</a>
+      <code className="min-w-0 flex-1 truncate rounded-lg border border-white/10 bg-black/40 px-3 py-2 font-mono text-xs text-blue-200" dir="ltr">{url}</code>
+      <button className="btn-ghost btn-sm" onClick={() => { navigator.clipboard?.writeText(url); toast('Demo link copied'); }}>Copy</button>
+      <a className="btn-ghost btn-sm" href={previewUrl} target="_blank" rel="noreferrer">Open</a>
     </div>
   );
 }
@@ -58,7 +60,7 @@ export function LogReply({ id }: { id: string }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [ch, setCh] = useState<'email' | 'instagram' | 'whatsapp'>('email');
-  if (!open) return <button className="btn-ghost btn-sm" onClick={() => setOpen(true)}><MessageSquareReply className="h-3.5 w-3.5" />Log a reply</button>;
+  if (!open) return <button className="btn-ghost btn-sm" onClick={() => setOpen(true)}>Log a reply</button>;
   return (
     <div className="w-full space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
       <p className="text-xs text-muted">Paste what they wrote (email, Instagram DM or WhatsApp). The agent classifies it, stops the sequence and drafts a reply if they&apos;re interested.</p>
@@ -72,27 +74,23 @@ export function LogReply({ id }: { id: string }) {
   );
 }
 
-export function MiniForms({ id, canMoney, canMeet }: { id: string; canMoney: boolean; canMeet: boolean }) {
+export type Editable = { name: string; industry: string | null; city: string | null; country: string | null; phone: string | null; instagram: string | null; website: string | null; address: string | null; contact: string | null; email: string | null };
+export function EditDetails({ id, c }: { id: string; c: Editable }) {
+  const [open, setOpen] = useState(false);
+  const f = (name: keyof Editable, label: string, type = 'text') => <Field label={label}><input name={name} type={type} defaultValue={c[name] ?? ''} className="field" dir={['phone', 'instagram', 'website', 'email'].includes(name) ? 'ltr' : 'auto'} required={name === 'name'} /></Field>;
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      {canMeet && (
-        <ActionForm action={addMeetingAction} className="space-y-3 rounded-xl border border-white/[0.07] p-4">
-          <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/45">Add meeting</div>
-          <input type="hidden" name="company_id" value={id} />
-          <input className="field" type="datetime-local" name="starts_at" required />
-          <input className="field" name="link" placeholder="Meeting link (Meet / Zoom)" dir="ltr" />
-          <button className="btn-ghost btn-sm">Add</button>
-        </ActionForm>
+    <>
+      <button className="btn-ghost btn-sm" onClick={() => setOpen(true)}>Edit</button>
+      {open && (
+        <Modal title="Edit details" onClose={() => setOpen(false)}>
+          <ActionForm action={(fd) => updateCompanyAction(id, fd)} resetOnSuccess={false} onDone={(r) => r.ok && setOpen(false)} className="grid gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">{f('name', 'Business name')}</div>
+            {f('contact', 'Contact person')}{f('email', 'Email', 'email')}{f('phone', 'Phone / WhatsApp')}{f('instagram', 'Instagram')}
+            {f('website', 'Website')}{f('industry', 'Industry')}{f('city', 'City')}{f('address', 'Address')}
+            <button className="btn-primary sm:col-span-2">Save</button>
+          </ActionForm>
+        </Modal>
       )}
-      {canMoney && (
-        <ActionForm action={logPaymentAction} className="space-y-3 rounded-xl border border-white/[0.07] p-4">
-          <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/45">Log payment</div>
-          <input type="hidden" name="company_id" value={id} />
-          <div className="grid grid-cols-[1fr_88px] gap-2"><input className="field" type="number" min="1" step="any" name="amount" placeholder="Amount" required /><select className="field" name="currency"><option>EGP</option><option>USD</option><option>SAR</option><option>AED</option><option>EUR</option></select></div>
-          <select className="field" name="kind"><option value="deposit">Deposit</option><option value="balance">Final balance</option><option value="other">Other</option></select>
-          <button className="btn-ghost btn-sm">Log</button>
-        </ActionForm>
-      )}
-    </div>
+    </>
   );
 }

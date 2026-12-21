@@ -16,6 +16,8 @@ const gh = <T>(s: Scope, path: string, init: RequestInit = {}) =>
 
 export const me = (s: Scope) => gh<{ login: string }>(s, '/user');
 
+export const listRepos = (s: Scope) => gh<{ full_name: string; html_url: string; private: boolean; pushed_at: string }[]>(s, '/user/repos?sort=pushed&per_page=20');
+
 export async function listFiles(s: Scope, repo: string, ref: string, dir = ''): Promise<{ path: string; type: string; size: number }[]> {
   const j = await gh<{ path: string; type: string; size: number }[] | { path: string; type: string; size: number }>(s, `/repos/${repo}/contents/${dir}?ref=${encodeURIComponent(ref)}`);
   return Array.isArray(j) ? j.map(({ path, type, size }) => ({ path, type, size })) : [j];

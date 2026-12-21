@@ -21,3 +21,6 @@ export async function latestDeployment(projectName: string) {
   const j = await vc<{ deployments: { url: string; state: string; created: number }[] }>(`/v6/deployments?projectId=${encodeURIComponent(projectName)}&limit=1`);
   return j.deployments[0] ?? null;
 }
+
+export const listProjects = async () =>
+  (await vc<{ projects: { name: string; targets?: { production?: { alias?: string[]; readyState?: string } } }[] }>('/v9/projects?limit=20')).projects;

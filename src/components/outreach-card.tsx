@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Check, Copy, ExternalLink, Pencil, Send, X } from 'lucide-react';
 import { ActionButton } from './action';
-import { Pill } from './ui';
+import { Tag } from './ui';
 import { useToast } from './toast';
 import { approveMessageAction, editMessageAction, markSentAction, rejectMessageAction, sendReplyAction } from '@/actions/crm';
 
@@ -19,11 +19,11 @@ export function OutreachCard({ m, canEdit }: { m: QMsg; canEdit: boolean }) {
   return (
     <li className="space-y-3 px-5 py-4">
       <div className="flex flex-wrap items-center gap-2">
-        <a href={`/leads/${m.company_id}`} className="text-sm font-bold hover:text-blue-300">{m.name}</a>
-        <Pill tone="blue">{m.channel}{isReply ? ' · reply' : ` · step ${m.step + 1}`}</Pill>
-        {m.status === 'approved' && <Pill tone="green">approved{m.scheduled_at && new Date(m.scheduled_at) > new Date() ? ` · due ${new Date(m.scheduled_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}</Pill>}
-        {m.status === 'failed' && <Pill tone="red">failed</Pill>}
-        {m.to_email && <span className="font-mono text-[11px] text-white/35" dir="ltr">{m.to_email}</span>}
+        <a href={`/leads/${m.company_id}`} className="text-sm font-semibold hover:text-blue-300">{m.name}</a>
+        <Tag tone="blue">{m.channel}{isReply ? ' · reply' : ` · step ${m.step + 1}`}</Tag>
+        {m.status === 'approved' && <Tag tone="green">approved{m.scheduled_at && new Date(m.scheduled_at) > new Date() ? ` · due ${new Date(m.scheduled_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}</Tag>}
+        {m.status === 'failed' && <Tag tone="red">failed</Tag>}
+        {m.to_email && <span className="font-mono text-xs text-white/60" dir="ltr">{m.to_email}</span>}
       </div>
       {m.error && <p className="text-xs text-red-300">{m.error}</p>}
       {edit ? (

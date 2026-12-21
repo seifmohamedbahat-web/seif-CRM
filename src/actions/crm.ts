@@ -173,7 +173,7 @@ export async function syncGmailAction() {
   });
 }
 
-// ───── Money & meetings ─────
+// ───── Finances & meetings ─────
 export async function logPaymentAction(fd: FormData) {
   return safe(async () => {
     const u = await requireAccess('money', 'edit');
@@ -181,25 +181,12 @@ export async function logPaymentAction(fd: FormData) {
     const amount = Number(fd.get('amount'));
     const kind = String(fd.get('kind') ?? 'deposit');
     if (!(amount > 0)) throw new Error('Enter an amount');
-    await sql`insert into payments (company_id, kind, amount, currency, note, logged_by) values (${companyId}, ${kind}, ${amount}, ${s(fd.get('currency')) ?? 'EGP'}, ${s(fd.get('note'))}, ${u.name})`;
+    await sql`insert into payments (company_id, kind, amount, currency, method, note, logged_by) values (${companyId}, ${kind}, ${amount}, ${s(fd.get('currency')) ?? 'EGP'}, ${s(fd.get('method'))}, ${s(fd.get('note'))}, ${u.name})`;
     if (companyId && kind === 'deposit') await sql`update companies set status = 'deposit_paid', updated_at = now() where id = ${companyId} and status in ('replied','meeting_booked','meeting_confirmed')`;
     if (companyId && kind === 'balance') await sql`update companies set status = 'paid_full', updated_at = now() where id = ${companyId}`;
     await logActivity(userActor(u), `logged ${kind} ${amount}`, 'payment', companyId ?? undefined);
-    rv('/money', '/dashboard', companyId ? `/leads/${companyId}` : '/leads');
+    rv('/finances', '/clients', '/dashboard', companyId ? `/leads/${companyId}` : '/leads');
   }, 'Payment logged');
-}
-
-export async function addMeetingAction(fd: FormData) {
-  return safe(async () => {
-    const u = await requireAccess('messages', 'edit');
-    const companyId = s(fd.get('company_id'));
-    const at = s(fd.get('starts_at'));
-    if (!at) throw new Error('Pick a date and time');
-    await sql`insert into meetings (company_id, title, starts_at, link, source) values (${companyId}, ${s(fd.get('title')) ?? 'Demo review'}, ${at}, ${s(fd.get('link'))}, 'manual')`;
-    if (companyId) await sql`update companies set status = 'meeting_booked', updated_at = now() where id = ${companyId} and status in ('new','researched','demo_ready','contacted','followup_1','followup_2','replied')`;
-    await logActivity(userActor(u), 'added meeting', 'meeting', companyId ?? undefined);
-    rv('/meetings', '/leads', '/dashboard');
-  }, 'Meeting added');
 }
 
 export async function meetingOutcomeAction(id: string, patch: { confirmed?: boolean; attended?: boolean; outcome?: string }) {

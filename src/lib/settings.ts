@@ -1,4 +1,5 @@
 import { sql } from './db';
+import type { PayMethod } from './payments';
 
 export type Settings = {
   brand: {
@@ -14,6 +15,7 @@ export type Settings = {
   site: { repo: string; branch: string; configPath: string };
   clients: { org: string; templateRepo: string };
   voice: { lang: 'ar-EG' | 'en-US'; dailyCall: boolean; phone: string };
+  payments: { methods: PayMethod[] };
 };
 
 export const DEFAULTS: Settings = {
@@ -55,6 +57,7 @@ export const DEFAULTS: Settings = {
   site: { repo: '', branch: 'main', configPath: 'site.config.json' },
   clients: { org: '', templateRepo: '' },
   voice: { lang: 'ar-EG', dailyCall: false, phone: '+201012648914' },
+  payments: { methods: [] },
 };
 
 function merge<T>(base: T, over: unknown): T {

@@ -1,7 +1,7 @@
 'use client';
 import { Copy } from 'lucide-react';
 import { ActionButton, ActionForm } from './action';
-import { Field, Pill } from './ui';
+import { Field, Tag } from './ui';
 import { useToast } from './toast';
 import { proposalStatusAction, writeProposalAction } from '@/actions/crm';
 
@@ -12,7 +12,7 @@ export function ProposalForm() {
       <Field label="Job text"><textarea name="job_text" required className="field min-h-[180px]" dir="auto" placeholder="Paste the full job post…" /></Field>
       <Field label="Screening questions (optional)"><textarea name="questions" className="field min-h-[70px]" dir="auto" /></Field>
       <button className="btn-primary w-full">Write proposal</button>
-      <p className="text-[11px] text-white/35">The agent only drafts. You copy it and submit it yourself — bots get banned on Upwork and Fiverr.</p>
+      <p className="text-xs text-white/60">The agent only drafts. You copy it and submit it yourself. Bots get banned on Upwork and Fiverr.</p>
     </ActionForm>
   );
 }
@@ -23,7 +23,7 @@ export function ProposalCard({ p }: { p: Prop }) {
   const copy = (t: string | null, l: string) => { navigator.clipboard?.writeText(t ?? ''); toast(`${l} copied`); };
   return (
     <li className="space-y-3 px-5 py-5">
-      <div className="flex flex-wrap items-center gap-2"><span dir="auto" className="text-sm font-bold">{p.job_title || 'Proposal'}</span><Pill tone="blue">{p.platform}</Pill><Pill tone={p.status === 'won' ? 'green' : p.status === 'lost' ? 'red' : p.status === 'sent' || p.status === 'replied' ? 'amber' : 'gray'}>{p.status}</Pill></div>
+      <div className="flex flex-wrap items-center gap-2"><span dir="auto" className="text-sm font-semibold">{p.job_title || 'Proposal'}</span><Tag tone="blue">{p.platform}</Tag><Tag tone={p.status === 'won' ? 'green' : p.status === 'lost' ? 'red' : p.status === 'sent' || p.status === 'replied' ? 'amber' : 'gray'}>{p.status}</Tag></div>
       <div className="rounded-xl border border-white/[0.07] bg-black/30 p-4"><p dir="auto" className="whitespace-pre-wrap text-sm leading-relaxed text-white/75">{p.proposal}</p></div>
       {p.fiverr_version && <details className="text-xs"><summary className="cursor-pointer font-semibold text-white/60">Short version (Fiverr)</summary><p dir="auto" className="mt-2 whitespace-pre-wrap leading-relaxed text-white/60">{p.fiverr_version}</p></details>}
       {p.screening_answers && <details className="text-xs"><summary className="cursor-pointer font-semibold text-white/60">Screening answers</summary><p dir="auto" className="mt-2 whitespace-pre-wrap leading-relaxed text-white/60">{p.screening_answers}</p></details>}

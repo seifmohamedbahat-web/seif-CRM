@@ -1,8 +1,8 @@
 'use client';
 import { useState } from 'react';
-import { Check, ExternalLink, Loader2, PlugZap, Undo2, Rocket, Eye } from 'lucide-react';
+import { Check, ExternalLink, Loader2, PlugZap, Undo2, Eye } from 'lucide-react';
 import { ActionButton, ActionForm } from './action';
-import { Pill } from './ui';
+import { Tag } from './ui';
 import { useToast } from './toast';
 import { changeRequestAction, connectMetaAction, disconnectMetaAction, forgetKeysAction, saveKeysAction, testConnectionAction, type Conn } from '@/actions/admin';
 import { syncSocialAction, updateProjectAction, weeklyReportAction } from '@/actions/crm';
@@ -12,13 +12,13 @@ export type CR = { id: string; scope: string; repo: string; pr_number: number; p
 export function ChangeRequestRow({ c, canAct }: { c: CR; canAct: boolean }) {
   return (
     <li className="space-y-2.5 px-5 py-4">
-      <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold">{c.title}</span><Pill tone={c.status === 'open' ? 'amber' : c.status === 'merged' ? 'green' : 'gray'}>{c.status}</Pill><Pill tone="gray">{c.scope === 'hq' ? 'my site' : 'client'}</Pill></div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-white/40"><span>{c.repo}#{c.pr_number}</span><span>by {c.created_by}</span></div>
+      <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold">{c.title}</span><Tag tone={c.status === 'open' ? 'amber' : c.status === 'merged' ? 'green' : 'gray'}>{c.status}</Tag><Tag tone="gray">{c.scope === 'hq' ? 'my site' : 'client'}</Tag></div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-white/60"><span>{c.repo}#{c.pr_number}</span><span>by {c.created_by}</span></div>
       <div className="flex flex-wrap gap-2">
         <a href={c.pr_url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm"><ExternalLink className="h-3.5 w-3.5" />PR</a>
         {c.preview_url && <a href={c.preview_url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm"><Eye className="h-3.5 w-3.5" />Preview</a>}
         {canAct && c.status === 'open' && <ActionButton run={() => changeRequestAction(c.id, 'preview')}><Eye className="h-3.5 w-3.5" />Refresh preview</ActionButton>}
-        {canAct && c.status === 'open' && <ActionButton className="btn-primary btn-sm" confirm="Merge to main? It goes live on Vercel in about a minute." run={() => changeRequestAction(c.id, 'publish')}><Rocket className="h-3.5 w-3.5" />Publish</ActionButton>}
+        {canAct && c.status === 'open' && <ActionButton className="btn-primary btn-sm" confirm="Merge to main? It goes live on Vercel in about a minute." run={() => changeRequestAction(c.id, 'publish')}>Publish</ActionButton>}
         {canAct && c.status === 'merged' && <ActionButton className="btn-danger btn-sm" confirm="Open a revert PR for this change?" run={() => changeRequestAction(c.id, 'revert')}><Undo2 className="h-3.5 w-3.5" />Revert</ActionButton>}
       </div>
     </li>
@@ -36,11 +36,11 @@ export function ConnRow({ c, extra }: { c: Conn; extra?: React.ReactNode }) {
     <li className="px-5 py-4">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${c.configured ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,.7)]' : 'bg-white/20'}`} aria-label={c.configured ? 'Connected' : 'Not connected'} />
+        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${c.configured ? 'bg-emerald-400' : 'bg-white/20'}`} aria-label={c.configured ? 'Connected' : 'Not connected'} />
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold">{c.name}</span>{c.free && <Pill tone="green">{c.free}</Pill>}</div>
+          <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold">{c.name}</span>{c.free && <span className="text-xs text-white/60">{c.free}</span>}</div>
           <p className="mt-0.5 text-xs text-muted">{c.detail}</p>
-          {!c.configured && <p className="mt-1.5 break-words font-mono text-[10px] text-white/35">{c.env.join(' · ')}{c.docs && <> · <a className="text-blue-300 hover:underline" target="_blank" rel="noreferrer" href={c.docs}>get key</a></>}</p>}
+          {!c.configured && <p className="mt-1.5 break-words font-mono text-xs text-white/60">{c.env.join(' · ')}{c.docs && <> · <a className="text-blue-300 hover:underline" target="_blank" rel="noreferrer" href={c.docs}>get key</a></>}</p>}
           {res && <p className={`mt-1.5 text-xs ${res.ok ? 'text-emerald-300' : 'text-red-300'}`}>{res.text}</p>}
         </div>
       </div>
@@ -54,7 +54,7 @@ export function ConnRow({ c, extra }: { c: Conn; extra?: React.ReactNode }) {
       <ActionForm action={saveKeysAction} className="mt-4 grid gap-3 sm:ml-5 sm:grid-cols-2" onDone={(r) => r.ok && setOpen(false)}>
         {editable.map((k) => (
           <label key={k.name} className="block text-xs text-white/60">
-            <span className="font-mono text-[11px]">{k.name}{k.set === 'saved' && ' · saved'}</span>
+            <span className="font-mono text-xs">{k.name}{k.set === 'saved' && ' · saved'}</span>
             <input name={k.name} type={k.secret ? 'password' : 'text'} className="field mt-1.5" dir="ltr" autoComplete="off" spellCheck={false} placeholder={k.set === 'saved' ? 'Leave empty to keep the saved value' : ''} />
           </label>
         ))}
@@ -96,7 +96,7 @@ export function MetaWizard({ connected, label }: { connected: boolean; label?: s
   return (
     <div className="space-y-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs leading-relaxed text-muted">{connected ? <>Connected: <b className="text-white">{label}</b>. The Page token saved here does not expire.</> : 'Connect Facebook + Instagram in one paste. Free — Meta developer apps cost nothing, and your own accounts never need app review.'}</p>
+        <p className="text-xs leading-relaxed text-muted">{connected ? <>Connected: <b className="text-white">{label}</b>. The Page token saved here does not expire.</> : 'Connect Facebook + Instagram in one paste. Free. Meta developer apps cost nothing, and your own accounts never need app review.'}</p>
         <div className="flex gap-2">
           <button className="btn-ghost btn-sm" onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : connected ? 'Reconnect' : 'Show steps'}</button>
           {connected && <ActionButton className="btn-danger btn-sm" confirm="Disconnect Meta?" run={disconnectMetaAction}>Disconnect</ActionButton>}
@@ -116,7 +116,7 @@ export function MetaWizard({ connected, label }: { connected: boolean; label?: s
             <input name="token" type="password" className="field" placeholder="Token from Graph API Explorer" dir="ltr" required autoComplete="off" />
             <button className="btn-primary sm:col-span-3">Connect Facebook + Instagram</button>
           </ActionForm>
-          <p className="text-[11px] text-white/35">The app secret is used once for the token swap and is not stored. Only the encrypted Page token is saved.</p>
+          <p className="text-xs text-white/60">The app secret is used once for the token swap and is not stored. Only the encrypted Page token is saved.</p>
         </>
       )}
     </div>

@@ -11,7 +11,7 @@ import type { Settings } from '@/lib/settings';
 function Section({ title, sub, children, onSave }: { title: string; sub?: string; children: React.ReactNode; onSave: () => ReturnType<typeof saveSettingsAction> }) {
   return (
     <div className="space-y-4 p-5">
-      <div><h3 className="text-sm font-bold">{title}</h3>{sub && <p className="mt-0.5 text-xs text-muted">{sub}</p>}</div>
+      <div><h3 className="text-sm font-semibold">{title}</h3>{sub && <p className="mt-0.5 text-xs text-muted">{sub}</p>}</div>
       <div className="grid gap-3 sm:grid-cols-2">{children}</div>
       <ActionButton className="btn-primary btn-sm" run={onSave}>Save {title.toLowerCase()}</ActionButton>
     </div>
@@ -72,7 +72,7 @@ export function InviteForm() {
         <Field label="Role"><select name="role" className="field" defaultValue="sales">{ROLES.filter((r) => r !== 'owner').map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></Field>
         <button className="btn-primary w-full"><UserPlus className="h-4 w-4" />Create invite</button>
       </ActionForm>
-      {link && <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] p-3"><p className="mb-2 text-xs text-emerald-200">Send this link (valid 7 days):</p><code className="block break-all font-mono text-[11px] text-emerald-100" dir="ltr">{link}</code><button className="btn-ghost btn-sm mt-2" onClick={() => { navigator.clipboard?.writeText(link); toast('Link copied'); }}><Copy className="h-3.5 w-3.5" />Copy</button></div>}
+      {link && <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] p-3"><p className="mb-2 text-xs text-emerald-200">Send this link (valid 7 days):</p><code className="block break-all font-mono text-xs text-emerald-100" dir="ltr">{link}</code><button className="btn-ghost btn-sm mt-2" onClick={() => { navigator.clipboard?.writeText(link); toast('Link copied'); }}><Copy className="h-3.5 w-3.5" />Copy</button></div>}
     </div>
   );
 }

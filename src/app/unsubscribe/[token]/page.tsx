@@ -18,16 +18,16 @@ export default async function Unsub({ params }: { params: Promise<{ token: strin
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#050505] px-4 text-center">
       <div className="max-w-sm">
-        <div className="text-[10px] font-bold uppercase tracking-[0.3em] text-blue-400">{s.brand.name}</div>
-        {!id ? <h1 className="mt-4 text-2xl font-black">This link isn&apos;t valid.</h1> : done ? (
+        <div className="text-xs text-blue-400">{s.brand.name}</div>
+        {!id ? <h1 className="mt-4 text-2xl font-semibold">This link isn&apos;t valid.</h1> : done ? (
           <>
-            <h1 className="mt-4 text-3xl font-black tracking-tight">You&apos;re unsubscribed.</h1>
-            <p className="mt-3 text-sm text-white/50">You won&apos;t receive any more messages from us. Sorry for the interruption.</p>
+            <h1 className="mt-4 text-3xl font-semibold tracking-tight">You&apos;re unsubscribed.</h1>
+            <p className="mt-3 text-sm text-white/60">You won&apos;t receive any more messages from us. Sorry for the interruption.</p>
           </>
         ) : (
           <form action={confirm}>
-            <h1 className="mt-4 text-3xl font-black tracking-tight">Stop these emails?</h1>
-            <p className="mt-3 text-sm text-white/50">One click and we&apos;ll never contact you again.</p>
+            <h1 className="mt-4 text-3xl font-semibold tracking-tight">Stop these emails?</h1>
+            <p className="mt-3 text-sm text-white/60">One click and we&apos;ll never contact you again.</p>
             <button className="mt-6 w-full rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white">Unsubscribe me</button>
           </form>
         )}

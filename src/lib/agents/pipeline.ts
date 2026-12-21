@@ -1,6 +1,8 @@
 // The daily machine: research → ingest → demos → drafts → (auto-approve) → send → social sync → brief.
 // Triggered by Vercel cron (daily) and/or GitHub Actions (several times a day) through /api/cron/daily?stage=…
 import { sql } from '../db';
+import { googleStatus } from '../integrations/google';
+import { syncCalendar } from '../meetings';
 import { getSettings } from '../settings';
 import { logActivity, SYSTEM, agentActor } from '../activity';
 import { startResearch, syncAllRunning } from './leads';
@@ -19,8 +21,9 @@ export async function dailyBrief() {
     (select count(*)::int from messages where direction = 'out' and status = 'sent' and sent_at > now() - interval '24 hours') sent,
     (select count(*)::int from messages where direction = 'in' and created_at > now() - interval '24 hours') replies,
     (select count(*)::int from meetings where created_at > now() - interval '24 hours') meetings,
-    (select count(*)::int from messages where direction = 'out' and status = 'draft') pending`;
-  const text = `آخر 24 ساعة: ${m.new_leads} ليد جديد، ${m.demos} ديمو، ${m.sent} إيميل اتبعت، ${m.replies} رد، ${m.meetings} ميتنج. وفي ${m.pending} رسالة مستنية موافقتك.`;
+    (select count(*)::int from messages where direction = 'out' and status = 'draft') pending,
+    (select count(*)::int from followups where done_at is null and due_at < now() + interval '12 hours') followups`;
+  const text = `آخر 24 ساعة: ${m.new_leads} ليد جديد، ${m.demos} ديمو، ${m.sent} إيميل اتبعت، ${m.replies} رد، ${m.meetings} ميتنج. وفي ${m.pending} رسالة مستنية موافقتك، و${m.followups} متابعة النهارده.`;
   return { ...m, text };
 }
 
@@ -41,6 +44,7 @@ export async function runStage(stage: Stage) {
   }
   if (stage === 'process' || stage === 'all') {
     await step('ingest', () => syncAllRunning());
+    await step('calendar', async () => ((await googleStatus()).connected ? syncCalendar() : 'Google not connected'));
     await step('drafts', async () => {
       // Every researched lead with a reachable channel gets a demo + a drafted sequence (cap per day to stay sane).
       const cap = 40;

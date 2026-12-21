@@ -46,6 +46,10 @@ if (!process.env.DATABASE_URL) {
   stop = async () => { await server.stop(); await db.close(); };
   console.log(`✔ local database ready (.data/pg)`);
 }
+else {
+  // Your own database (e.g. Supabase): create or update the tables first. Safe to run every time.
+  await import('./migrate.mts');
+}
 
 const next = spawn(process.execPath, ['node_modules/next/dist/bin/next', process.argv.includes('--prod') ? 'start' : 'dev', '-H', 'localhost', '-p', String(PORT)], { stdio: 'inherit' });
 let closing = false;

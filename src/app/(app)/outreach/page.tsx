@@ -5,7 +5,7 @@ import { getSettings } from '@/lib/settings';
 import { emailProvider } from '@/lib/integrations/email';
 import { sentToday } from '@/lib/agents/outreach';
 import { ActionButton } from '@/components/action';
-import { Card, CardHead, Empty, PageHeader, Pill, Stat } from '@/components/ui';
+import { Card, CardHead, Empty, PageHeader, Tag, Stat } from '@/components/ui';
 import { OutreachCard, type QMsg } from '@/components/outreach-card';
 import { sendDueNowAction, syncGmailAction } from '@/actions/crm';
 import { fmtDate } from '@/lib/util';
@@ -32,41 +32,41 @@ export default async function Outreach() {
   const email = q.filter((m) => m.channel === 'email');
   const dms = q.filter((m) => m.channel !== 'email');
   const provider = emailProvider();
-  const tone = (c?: string | null) => (c === 'interested' ? 'green' : c === 'unsubscribe' || c === 'not_interested' ? 'red' : c === 'question' ? 'violet' : 'amber') as 'green' | 'red' | 'violet' | 'amber';
+  const tone = (c?: string | null) => (c === 'interested' ? 'green' : c === 'unsubscribe' || c === 'not_interested' ? 'red' : c === 'question' ? 'blue' : 'amber') as 'green' | 'red' | 'blue' | 'amber';
 
   return (
     <>
-      <PageHeader eyebrow="Sales" title="Outreach" accent="queue." sub="Cold emails go out only after you approve them, capped per day, with a one-click unsubscribe in every message. Instagram and WhatsApp messages are drafted for you to send by hand — automated DMs get accounts banned."
+      <PageHeader title="Outreach" sub="Cold emails go out only after you approve them, capped per day, with a one-click unsubscribe in every message. Instagram and WhatsApp messages are drafted for you to send by hand. Automated DMs get accounts banned."
         actions={canEdit && <><ActionButton className="btn-primary" run={sendDueNowAction} confirm="Send all approved, due emails now (within today's cap)?">Send due emails</ActionButton>{g.connected && <ActionButton className="btn-ghost" run={syncGmailAction}>Check Gmail replies</ActionButton>}</>} />
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Sent today" value={`${today} / ${s.outreach.dailyEmailCap}`} hint="Daily cap — change in Brand & site" />
+        <Stat label="Sent today" value={`${today} / ${s.outreach.dailyEmailCap}`} hint="Daily cap. Change in Brand & site" />
         <Stat label="Need approval" value={q.filter((m) => m.status === 'draft').length} tone={q.some((m) => m.status === 'draft') ? 'warn' : 'default'} />
         <Stat label="Approved, waiting" value={q.filter((m) => m.status === 'approved').length} />
         <Stat label="Auto-approve" value={s.outreach.autoApprove ? 'ON' : 'OFF'} hint="Recommended OFF until replies look good" tone={s.outreach.autoApprove ? 'warn' : 'default'} />
       </div>
-      {!provider && <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">No email sender is configured, so approved emails will wait. Set <span className="font-mono text-xs">RESEND_API_KEY</span> (free 100/day) or <span className="font-mono text-xs">SMTP_*</span> and <span className="font-mono text-xs">OUTREACH_FROM</span> in <Link className="underline" href="/settings/connections">Connections</Link>. Use a separate lookalike domain — never your main one.</div>}
+      {!provider && <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">No email sender is configured, so approved emails will wait. Set <span className="font-mono text-xs">RESEND_API_KEY</span> (free 100/day) or <span className="font-mono text-xs">SMTP_*</span> and <span className="font-mono text-xs">OUTREACH_FROM</span> in <Link className="underline" href="/settings/connections">Connections</Link>. Use a separate lookalike domain. Never your main one.</div>}
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
-          <CardHead num="01" title="Cold email" sub={`${email.length} in queue`} />
+          <CardHead title="Cold email" sub={`${email.length} in queue`} />
           {email.length === 0 ? <Empty title="No emails queued" sub="Draft outreach from a lead page, or let the daily pipeline do it." /> : <ul className="divide-y divide-white/[0.06]">{email.map((m) => <OutreachCard key={m.id} m={m} canEdit={canEdit} />)}</ul>}
         </Card>
         <Card>
-          <CardHead num="02" title="Instagram & WhatsApp DMs" sub="Copy → open the profile → send by hand → mark sent" />
+          <CardHead title="Instagram & WhatsApp DMs" sub="Copy → open the profile → send by hand → mark sent" />
           {dms.length === 0 ? <Empty title="No DMs queued" sub="Leads without an email get a DM draft here." /> : <ul className="divide-y divide-white/[0.06]">{dms.map((m) => <OutreachCard key={m.id} m={m} canEdit={canEdit} />)}</ul>}
         </Card>
         <Card>
-          <CardHead num="03" title="Replies" sub="Classified automatically" />
+          <CardHead title="Replies" sub="Classified automatically" />
           {replies.length === 0 ? <Empty title="No replies yet" sub="Replies arrive via the webhook, Gmail sync, or when you log them on a lead." /> : (
             <ul className="divide-y divide-white/[0.06]">{replies.map((r) => (
-              <li key={r.id} className="px-5 py-3.5"><div className="flex items-center gap-2"><Link href={`/leads/${r.cid}`} className="text-sm font-bold hover:text-blue-300">{r.name}</Link><Pill tone={tone(r.reply_class)}>{(r.reply_class ?? 'reply').replace('_', ' ')}</Pill><span className="ml-auto font-mono text-[11px] text-white/35">{fmtDate(r.created_at)}</span></div><p dir="auto" className="mt-1 line-clamp-2 text-xs text-muted">{r.body}</p></li>
+              <li key={r.id} className="px-5 py-3.5"><div className="flex items-center gap-2"><Link href={`/leads/${r.cid}`} className="text-sm font-semibold hover:text-blue-300">{r.name}</Link><Tag tone={tone(r.reply_class)}>{(r.reply_class ?? 'reply').replace('_', ' ')}</Tag><span className="ml-auto font-mono text-xs text-white/60">{fmtDate(r.created_at)}</span></div><p dir="auto" className="mt-1 line-clamp-2 text-xs text-muted">{r.body}</p></li>
             ))}</ul>
           )}
         </Card>
         <Card>
-          <CardHead num="04" title="Recently sent" />
-          {sent.length === 0 ? <Empty title="Nothing sent yet" /> : <ul className="divide-y divide-white/[0.06]">{sent.map((m) => <li key={m.id} className="flex items-center gap-3 px-5 py-3 text-sm"><Link href={`/leads/${m.cid}`} className="font-semibold hover:text-blue-300">{m.name}</Link><Pill tone="blue">{m.channel} · step {m.step + 1}</Pill>{m.replied && <Pill tone="violet">replied</Pill>}<span className="ml-auto font-mono text-[11px] text-white/35">{fmtDate(m.sent_at)}</span></li>)}</ul>}
+          <CardHead title="Recently sent" />
+          {sent.length === 0 ? <Empty title="Nothing sent yet" /> : <ul className="divide-y divide-white/[0.06]">{sent.map((m) => <li key={m.id} className="flex items-center gap-3 px-5 py-3 text-sm"><Link href={`/leads/${m.cid}`} className="font-semibold hover:text-blue-300">{m.name}</Link><Tag tone="blue">{m.channel} · step {m.step + 1}</Tag>{m.replied && <Tag tone="blue">replied</Tag>}<span className="ml-auto font-mono text-xs text-white/60">{fmtDate(m.sent_at)}</span></li>)}</ul>}
         </Card>
       </div>
     </>

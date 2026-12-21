@@ -1,5 +1,6 @@
 import postgres from 'postgres';
 import { env, isProd } from './env';
+import { schemaOptions } from './db-schema';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -17,6 +18,7 @@ function connect() {
     idle_timeout: 20,
     connect_timeout: 15,
     onnotice: () => {},
+    connection: schemaOptions(url),
   });
 }
 

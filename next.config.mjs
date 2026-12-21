@@ -6,6 +6,8 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  devIndicators: false,
+  async redirects() { return [{ source: '/money', destination: '/finances', permanent: false }]; },
   outputFileTracingRoot: root,
   serverExternalPackages: ['postgres', 'nodemailer'],
   experimental: { serverActions: { bodySizeLimit: '4mb' } },

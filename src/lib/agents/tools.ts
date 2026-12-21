@@ -16,7 +16,9 @@ import { approveForCompany, approveMessage, createDrafts, sendDueEmails } from '
 import { writeProposal } from './proposals';
 import { generateCaptions } from './content';
 import { funnel, syncSocial, weeklyReport } from './analytics';
-import { errMsg } from '../util';
+import { errMsg, TZ } from '../util';
+import { createMeeting } from '../meetings';
+import { isClient } from '../clients';
 
 export type ToolUser = { id: string; name: string; email: string; role: Role };
 export type Tool = {
@@ -310,6 +312,51 @@ export const TOOLS: Tool[] = [
       return { id: r.id, captions: g.captions };
     },
   },
+  {
+    def: { name: 'list_clients', description: 'Your clients (people who paid or that you marked as clients) with what they paid and their open projects.', parameters: obj({}) },
+    needs: ['money', 'edit'],
+    run: async () => sql`select c.id, c.name, c.status, c.phone, (select coalesce(json_agg(json_build_object('amount', x.amount, 'currency', x.currency)), '[]') from (select sum(amount) amount, currency from payments where company_id = c.id group by currency) x) paid, (select count(*)::int from client_projects p where p.company_id = c.id and not p.handed_over) open_projects from companies c where ${isClient()} order by c.updated_at desc limit 50`,
+  },
+  {
+    def: { name: 'add_client', description: 'Add a client, or mark an existing lead as a client.', parameters: obj({ name: S('Client or business name'), phone: S('Phone'), email: S('Email'), instagram: S('Instagram handle'), industry: S('Category'), city: S('City') }, ['name']) },
+    needs: ['leads', 'edit'],
+    run: async (a, u) => {
+      const r = await upsertLead({ name: String(a.name), industry: str(a.industry), city: str(a.city), phone: str(a.phone), instagram: str(a.instagram), email: str(a.email), source: 'manual' });
+      await sql`update companies set is_client = true, updated_at = now() where id = ${r.id}`;
+      await logActivity({ type: 'agent', name: u.name + ' via Seifo' }, 'added client', 'company', r.id);
+      return r;
+    },
+  },
+  {
+    def: { name: 'add_followup', description: 'Plan a follow-up reminder. Time is Cairo local time.', parameters: obj({ title: S('What to do'), due_at: S('YYYY-MM-DDTHH:MM, Cairo time'), lead: S('Lead or client id/name (optional)'), channel: S('call|whatsapp|email|instagram|meeting|other') }, ['title', 'due_at']) },
+    needs: ['leads', 'edit'],
+    run: async (a, u) => {
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(a.due_at))) throw new Error('due_at must look like 2026-01-31T15:00');
+      const c = str(a.lead) ? await findLead(u, a.lead) : null;
+      const ch = ['call', 'whatsapp', 'email', 'instagram', 'meeting', 'other'].includes(String(a.channel)) ? String(a.channel) : 'call';
+      const [r] = await sql`insert into followups (company_id, title, channel, due_at, created_by) values (${c?.id ?? null}, ${String(a.title)}, ${ch}, ${String(a.due_at)}::timestamp at time zone ${TZ}, ${u.name + ' via Seifo'}) returning id`;
+      return { id: r.id };
+    },
+  },
+  {
+    def: { name: 'list_followups', description: 'Open follow-ups, most urgent first.', parameters: obj({}) },
+    needs: ['leads', 'edit'],
+    run: async () => sql`select f.id, f.title, f.channel, f.due_at, f.due_at < now() overdue, c.name from followups f left join companies c on c.id = f.company_id where f.done_at is null order by f.due_at limit 30`,
+  },
+  {
+    def: { name: 'complete_followup', description: 'Mark a follow-up as done.', parameters: obj({ id: S('Follow-up id') }, ['id']) },
+    needs: ['leads', 'edit'],
+    run: async (a) => { const r = await sql`update followups set done_at = now() where id = ${String(a.id)} and done_at is null returning title`; if (!r.length) throw new Error('No open follow-up with that id'); return { done: r[0].title }; },
+  },
+  {
+    def: { name: 'create_meeting', description: 'Book a meeting. With Google connected it creates the calendar event and a Google Meet link and emails the invite to the guest.', parameters: obj({ title: S('Meeting title'), at: S('YYYY-MM-DDTHH:MM, Cairo time'), minutes: { type: 'number', description: 'Length, default 30' }, lead: S('Lead or client id/name (optional)'), guest_email: S('Guest email (optional)'), notes: S('Agenda') }, ['title', 'at']) },
+    needs: ['messages', 'edit'],
+    run: async (a, u) => {
+      const c = str(a.lead) ? await findLead(u, a.lead) : null;
+      const on = (await google.googleStatus()).connected;
+      return createMeeting({ companyId: (c?.id as string) ?? null, title: String(a.title), at: String(a.at), minutes: num(a.minutes, 30), guest: str(a.guest_email), notes: str(a.notes), meet: on, invite: on }, { type: 'agent', name: u.name + ' via Seifo' });
+    },
+  },
   { def: { name: 'sync_social', description: 'Pull the latest Instagram/Facebook/TikTok numbers into analytics.', parameters: obj({}) }, needs: ['analytics', 'view'], run: async (_a, u) => syncSocial({ type: 'agent', name: u.name + ' via Seifo' }) },
   {
     def: { name: 'list_change_requests', description: 'Recent site/client code changes (pull requests) with their ids, status and preview links. Use it to find the id for check_preview, publish or revert.', parameters: obj({}) },
@@ -366,6 +413,7 @@ const CONFIRM: Record<string, string> = {
   approve_outreach: 'Approve these messages for sending', send_due_emails: 'Send the approved emails now',
   site_publish: 'Publish this change to your live site', client_publish: 'Publish this change to the client site',
   create_client_project: 'Create the client repo and Vercel project', call_me: 'Place a paid phone call to your number',
+  create_meeting: 'Book this meeting (the guest gets an email if Google is connected)',
 };
 export const confirmLabel = (name: string): string | null => CONFIRM[name] ?? null;
 

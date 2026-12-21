@@ -1,6 +1,6 @@
 {
-  "name": "Seifo — Agency OS",
-  "short_name": "Seifo",
+  "name": "Seifo CRM",
+  "short_name": "Seifo CRM",
   "description": "Seif Mohamed's CRM and AI agents",
   "start_url": "/dashboard",
   "scope": "/",
@@ -14,7 +14,7 @@
   ],
   "shortcuts": [
     { "name": "Leads", "url": "/leads" },
-    { "name": "Outreach queue", "url": "/outreach" },
-    { "name": "Talk to Seifo", "url": "/seifo" }
+    { "name": "Clients", "url": "/clients" },
+    { "name": "Ask Seifo", "url": "/seifo" }
   ]
 }

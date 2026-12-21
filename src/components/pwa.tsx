@@ -15,11 +15,11 @@ export function PwaRegister() {
     window.addEventListener('beforeinstallprompt', h);
     return () => window.removeEventListener('beforeinstallprompt', h);
   }, []);
-  if (!evt || hidden) return null;
+  if (!evt || hidden || /^\/(pay|demo|unsubscribe)\//.test(location.pathname)) return null; // never on pages clients see
   return (
-    <div className="fixed bottom-24 left-4 z-40 flex items-center gap-1 rounded-full border border-blue-500/30 bg-[#0b0b0c]/95 py-1 pl-4 pr-1 text-xs shadow-glow backdrop-blur sm:bottom-5 sm:left-[276px]">
-      <button className="flex items-center gap-2 font-semibold text-blue-200" onClick={async () => { await evt.prompt(); setEvt(null); }}><Download className="h-3.5 w-3.5" />Install Seifo as an app</button>
-      <button aria-label="Dismiss" className="rounded-full p-1.5 text-white/40 hover:bg-white/10" onClick={() => { setHidden(true); try { localStorage.setItem('pwa-dismissed', '1'); } catch { /* ignore */ } }}><X className="h-3.5 w-3.5" /></button>
+    <div className="fixed bottom-24 left-4 z-40 flex items-center gap-1 rounded-lg border border-white/15 bg-[#0d0d0e] py-1 pl-4 pr-1 text-xs sm:bottom-5 sm:left-[276px]">
+      <button className="flex items-center gap-2 font-semibold " onClick={async () => { await evt.prompt(); setEvt(null); }}><Download className="h-3.5 w-3.5" />Install Seifo CRM as an app</button>
+      <button aria-label="Dismiss" className="rounded-md p-1.5 text-white/60 hover:bg-white/10" onClick={() => { setHidden(true); try { localStorage.setItem('pwa-dismissed', '1'); } catch { /* ignore */ } }}><X className="h-3.5 w-3.5" /></button>
     </div>
   );
 }

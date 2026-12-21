@@ -17,6 +17,8 @@ import * as vercel from '@/lib/integrations/vercel';
 import * as meta from '@/lib/integrations/meta';
 import { creds as metaCredsFn } from '@/lib/integrations/meta';
 import * as postiz from '@/lib/integrations/postiz';
+import { listProjects } from '@/lib/integrations/supabase';
+import { listDomains } from '@/lib/integrations/namecheap';
 import { emailProvider } from '@/lib/integrations/email';
 import { googleStatus } from '@/lib/integrations/google';
 import { confirmLabel, runTool } from '@/lib/agents/tools';
@@ -39,7 +41,7 @@ export async function inviteAction(fd: FormData) {
     await logActivity(userActor(me), `invited ${email} as ${role}`, 'user');
     rv('/settings/team');
     return { link: `${appUrl()}/accept-invite/${token}` };
-  }, 'Invite created — copy the link and send it');
+  }, 'Invite created. Copy the link and send it');
 }
 
 export async function changeRoleAction(id: string, role: Role) {
@@ -100,21 +102,24 @@ export async function connectionList(): Promise<Conn[]> {
   const list: Conn[] = [
     { id: 'db', name: 'Database (Supabase / Postgres)', group: 'Core', configured: has('DATABASE_URL'), detail: 'Leads, messages, payments, team', env: ['DATABASE_URL'], free: 'Supabase free tier' },
     { id: 'llm', name: 'Claude (the brain of every agent)', group: 'Core', configured: llm === 'anthropic', detail: llm === 'anthropic' ? `Chat and writing: ${model(llm, 'smart')} · Builder: ${model(llm, 'code')} · Classifying: ${model(llm, 'fast')}` : llm === 'template' ? 'Not connected. Agents run on built-in templates until you add your key.' : `Running on ${llm}. Add a Claude key to switch every agent to Claude.`, env: ['ANTHROPIC_API_KEY'], docs: 'https://platform.claude.com/settings/keys' },
+    { id: 'ai_backup', name: 'Backup AI (Gemini, Groq, OpenRouter)', group: 'Core', configured: has('GEMINI_API_KEY') || has('GROQ_API_KEY') || has('OPENROUTER_API_KEY'), detail: 'Used only when no Claude key is set', env: ['GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY'], docs: 'https://aistudio.google.com/apikey' },
     { id: 'apify', name: 'Apify (lead scraping)', group: 'Leads', configured: has('APIFY_TOKEN'), detail: 'Google Maps + Instagram lead agents', env: ['APIFY_TOKEN'], free: '$5/month free credit', docs: 'https://console.apify.com/settings/integrations' },
-    { id: 'hunter', name: 'Hunter (email finder)', group: 'Leads', configured: has('HUNTER_API_KEY'), detail: 'Optional — finds emails for businesses with a domain', env: ['HUNTER_API_KEY'], free: '50 credits/month' },
+    { id: 'hunter', name: 'Hunter (email finder)', group: 'Leads', configured: has('HUNTER_API_KEY'), detail: 'Optional. Finds emails for businesses with a domain', env: ['HUNTER_API_KEY'], free: '50 credits/month' },
     { id: 'email', name: 'Email sending', group: 'Outreach', configured: !!emailProvider(), detail: emailProvider() ? `Sending via ${emailProvider()}` : 'Set RESEND_API_KEY or SMTP_*', env: ['RESEND_API_KEY', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS'], free: 'Resend 100/day free', docs: 'https://resend.com/api-keys' },
     { id: 'reply', name: 'Reply webhook', group: 'Outreach', configured: has('REPLY_WEBHOOK_SECRET'), detail: 'POST /api/webhooks/reply with x-webhook-secret', env: ['REPLY_WEBHOOK_SECRET'] },
     { id: 'cal', name: 'Cal.com (meetings)', group: 'Outreach', configured: has('CAL_WEBHOOK_SECRET'), detail: 'Webhook → /api/webhooks/cal marks meeting_booked', env: ['CAL_WEBHOOK_SECRET', 'CAL_BOOKING_URL'], free: 'Free plan', docs: 'https://cal.com/docs/developing/guides/automation/webhooks' },
-    { id: 'google', name: 'Google (Drive + Gmail replies)', group: 'Workspace', configured: g.connected, detail: g.connected ? `Connected as ${g.email}` : has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Ready — click Connect' : 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'], free: 'Free', docs: 'https://console.cloud.google.com/apis/credentials' },
-    { id: 'github_hq', name: 'GitHub — your repos', group: 'Builder', configured: has('GITHUB_TOKEN_HQ'), detail: 'Portfolio site + CRM (Builder agent opens PRs)', env: ['GITHUB_TOKEN_HQ'], free: 'Free', docs: 'https://github.com/settings/personal-access-tokens/new' },
-    { id: 'github_clients', name: 'GitHub — clients org', group: 'Builder', configured: has('GITHUB_TOKEN_CLIENTS'), detail: 'Client projects only (the only token Client builders can use)', env: ['GITHUB_TOKEN_CLIENTS'], free: 'Free' },
+    { id: 'google', name: 'Google (Calendar, Meet, Gmail, Drive)', group: 'Workspace', configured: g.connected, detail: g.connected ? `Connected as ${g.email}` : has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Ready. Click Connect' : 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'], free: 'Free', docs: 'https://console.cloud.google.com/apis/credentials' },
+    { id: 'supabase', name: 'Supabase (all your projects)', group: 'Workspace', configured: has('SUPABASE_ACCESS_TOKEN'), detail: 'Shows your Supabase projects and their state in My accounts', env: ['SUPABASE_ACCESS_TOKEN'], docs: 'https://supabase.com/dashboard/account/tokens' },
+    { id: 'namecheap', name: 'Namecheap (domains)', group: 'Workspace', configured: has('NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP'), detail: 'Lists your domains and renewal dates. Turn on API access in Namecheap and whitelist your IP', env: ['NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP'], docs: 'https://ap.www.namecheap.com/settings/tools/apiaccess/' },
+    { id: 'github_hq', name: 'GitHub: your repos', group: 'Builder', configured: has('GITHUB_TOKEN_HQ'), detail: 'Portfolio site + CRM (Builder agent opens PRs)', env: ['GITHUB_TOKEN_HQ'], free: 'Free', docs: 'https://github.com/settings/personal-access-tokens/new' },
+    { id: 'github_clients', name: 'GitHub: clients org', group: 'Builder', configured: has('GITHUB_TOKEN_CLIENTS'), detail: 'Client projects only (the only token Client builders can use)', env: ['GITHUB_TOKEN_CLIENTS'], free: 'Free' },
     { id: 'vercel', name: 'Vercel', group: 'Builder', configured: has('VERCEL_TOKEN'), detail: 'Creates client projects; previews come from the GitHub integration', env: ['VERCEL_TOKEN', 'VERCEL_TEAM_ID'], docs: 'https://vercel.com/account/tokens' },
-    { id: 'meta', name: 'Meta (Instagram + Facebook)', group: 'Social', configured: metaCreds ? true : false, detail: metaCreds ? `Connected: ${metaCreds.pageName ?? 'Page'}${metaCreds.igUsername ? ' · @' + metaCreds.igUsername : ''} (${metaCreds.source})` : 'Publish posts, read follower stats — use the Connect wizard below', env: ['META_ACCESS_TOKEN', 'META_IG_USER_ID', 'META_PAGE_ID'], free: 'Free', docs: 'https://developers.facebook.com/docs/instagram-platform' },
+    { id: 'meta', name: 'Meta (Instagram + Facebook)', group: 'Social', configured: metaCreds ? true : false, detail: metaCreds ? `Connected: ${metaCreds.pageName ?? 'Page'}${metaCreds.igUsername ? ' · @' + metaCreds.igUsername : ''} (${metaCreds.source})` : 'Publish posts, read follower stats. Use the Connect wizard below', env: ['META_ACCESS_TOKEN', 'META_IG_USER_ID', 'META_PAGE_ID'], free: 'Free', docs: 'https://developers.facebook.com/docs/instagram-platform' },
     { id: 'windsor', name: 'Windsor.ai (TikTok & more stats)', group: 'Social', configured: has('WINDSOR_API_KEY'), detail: 'Analytics from TikTok and other platforms', env: ['WINDSOR_API_KEY'], free: 'Free for 1 source' },
     { id: 'postiz', name: 'Postiz (scheduler)', group: 'Social', configured: has('POSTIZ_URL', 'POSTIZ_API_KEY'), detail: 'Optional: TikTok, LinkedIn, X, YouTube posting', env: ['POSTIZ_URL', 'POSTIZ_API_KEY'], free: 'Self-hosted free' },
     { id: 'bland', name: 'Phone calls (Bland)', group: 'Voice', configured: has('BLAND_API_KEY'), detail: 'Seifo can call your phone (pay-per-minute, opt-in)', env: ['BLAND_API_KEY'] },
   ];
-  const plainText = ['OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'CAL_BOOKING_URL', 'VERCEL_TEAM_ID', 'POSTIZ_URL', 'GOOGLE_CLIENT_ID'];
+  const plainText = ['NAMECHEAP_API_USER', 'NAMECHEAP_CLIENT_IP', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'CAL_BOOKING_URL', 'VERCEL_TEAM_ID', 'POSTIZ_URL', 'GOOGLE_CLIENT_ID'];
   return list.map((c) => ({ ...c, keys: c.env.filter(isStorable).map((name) => ({ name, secret: !plainText.includes(name), set: fromEnv(name) ? 'env' as const : isStored(name) ? 'saved' as const : null })) }));
 }
 
@@ -159,6 +164,8 @@ export async function testConnectionAction(id: string) {
       case 'db': { await sql`select 1`; return 'Database reachable'; }
       case 'llm': { const tiers: Tier[] = ['fast', 'smart', 'code']; const rs = await Promise.all(tiers.map((tier) => chat({ messages: [{ role: 'user', content: 'Reply with the single word OK' }], tier, maxTokens: 10 }))); return `Answered: ${rs.map((r) => r.model).join(', ')}`; }
       case 'apify': return `Apify user: ${(await apify.whoami()).data.username}`;
+      case 'supabase': return `Supabase: ${(await listProjects()).length} projects`;
+      case 'namecheap': return `Namecheap: ${(await listDomains()).length} domains`;
       case 'hunter': { await hunter.account(); return 'Hunter OK'; }
       case 'github_hq': return `GitHub: ${(await gh.me('hq')).login}`;
       case 'github_clients': return `GitHub: ${(await gh.me('clients')).login}`;
@@ -167,7 +174,7 @@ export async function testConnectionAction(id: string) {
       case 'postiz': return `Postiz channels: ${(await postiz.integrations()).length}`;
       case 'google': { const g = await googleStatus(); if (!g.connected) throw new Error('Not connected'); return `Google: ${g.email}`; }
       case 'email': { if (!emailProvider()) throw new Error('No sender configured'); return `Configured: ${emailProvider()} (no test email sent)`; }
-      default: if (!env('X')) return 'Configured (key present) — no live ping available for this one.'; return '';
+      default: if (!env('X')) return 'Configured (key present). No live ping available for this one.'; return '';
     }
   });
 }

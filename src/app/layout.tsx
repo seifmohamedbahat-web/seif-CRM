@@ -7,12 +7,12 @@ import { ToastProvider } from '@/components/toast';
 import { PwaRegister } from '@/components/pwa';
 
 export const metadata: Metadata = {
-  title: { default: 'Seifo — Agency OS', template: '%s · Seifo' },
+  title: { default: 'Seifo CRM', template: '%s · Seifo CRM' },
   description: 'Seif Mohamed’s CRM and AI agent system.',
   robots: { index: false, follow: false },
-  icons: { icon: '/favicon.svg', apple: '/icons/apple-touch-icon.png' },
+  icons: { icon: '/favicon.png', apple: '/icons/apple-touch-icon.png' },
   manifest: '/manifest.webmanifest',
-  appleWebApp: { capable: true, title: 'Seifo', statusBarStyle: 'black-translucent' },
+  appleWebApp: { capable: true, title: 'Seifo CRM', statusBarStyle: 'black-translucent' },
 };
 export const viewport: Viewport = { themeColor: '#050505', width: 'device-width', initialScale: 1 };
 

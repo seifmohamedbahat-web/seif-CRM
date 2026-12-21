@@ -2,6 +2,7 @@
 import { useTransition } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useToast } from './toast';
+import { cn } from '@/lib/util';
 import { useRouter } from 'next/navigation';
 import type { R } from '@/actions/safe';
 
@@ -40,7 +41,6 @@ export function ActionForm({ action, children, className, resetOnSuccess = true,
   const router = useRouter();
   return (
     <form
-      className={className}
       onSubmit={(e) => {
         e.preventDefault();
         const form = e.currentTarget;
@@ -53,7 +53,7 @@ export function ActionForm({ action, children, className, resetOnSuccess = true,
         });
       }}
     >
-      <fieldset disabled={pending} className="contents">{children}</fieldset>
+      <fieldset disabled={pending} className={cn('min-w-0', className)}>{children}</fieldset>
     </form>
   );
 }

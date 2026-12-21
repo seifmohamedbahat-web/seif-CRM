@@ -28,11 +28,15 @@ export function timeAgo(iso?: string | Date | null): string {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** Dates are shown in Cairo time wherever the server runs. */
+export const TZ = 'Africa/Cairo';
 export const fmtDate = (iso?: string | Date | null) =>
-  iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+  iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: TZ }) : '—';
 
 export const money = (n: number | string, cur = 'EGP') =>
-  `${Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 })} ${cur}`;
+  `${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${cur}`;
+/** Totals per currency. Different currencies are never added together. */
+export const sums = (rows?: { currency: string; total: number }[] | null, empty = '—') => (rows?.length ? rows.map((r) => money(r.total, r.currency)).join(' + ') : empty);
 
 export const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
 export const extractEmails = (t?: string | null) => Array.from(new Set((t?.match(EMAIL_RE) ?? []).map((e) => e.toLowerCase())));

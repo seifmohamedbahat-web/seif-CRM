@@ -24,21 +24,21 @@ export default async function Analytics() {
   const latest = platforms.map((p) => stats.filter((s) => s.platform === p).at(-1)).filter(Boolean);
   return (
     <>
-      <PageHeader eyebrow="Work" title="Analytics &" accent="reports." sub="Sales funnel, social growth (Instagram, Facebook, TikTok) and a weekly report in Egyptian Arabic." actions={<SyncSocial />} />
+      <PageHeader title="Analytics" sub="Sales funnel, social growth (Instagram, Facebook, TikTok) and a weekly report in Egyptian Arabic." actions={<SyncSocial />} />
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card><CardHead num="01" title="Sales funnel" /><div className="p-5"><Funnel stages={[{ label: 'Leads', value: f.leads }, { label: 'Demos', value: f.demos }, { label: 'Contacted', value: f.sent }, { label: 'Replies', value: f.replies }, { label: 'Meetings', value: f.meetings }, { label: 'Deposits', value: f.deposits }]} /></div></Card>
-        <Card><CardHead num="02" title="Followers" sub="One snapshot per day per platform" />
+        <Card><CardHead title="Sales funnel" /><div className="p-5"><Funnel stages={[{ label: 'Leads', value: f.leads }, { label: 'Demos', value: f.demos }, { label: 'Contacted', value: f.sent }, { label: 'Replies', value: f.replies }, { label: 'Meetings', value: f.meetings }, { label: 'Deposits', value: f.deposits }]} /></div></Card>
+        <Card><CardHead title="Followers" sub="One snapshot per day per platform" />
           <div className="p-5">{series.length ? <Lines series={series} /> : <Empty title="No social data yet" sub={metaOn || has('WINDSOR_API_KEY') ? 'Press “Sync now”. History builds daily.' : 'Add META_ACCESS_TOKEN (Instagram/Facebook) or WINDSOR_API_KEY (TikTok) in Connections.'} />}</div></Card>
       </div>
       {latest.length > 0 && <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">{latest.map((l) => <Stat key={l!.platform} label={`${l!.platform} followers`} value={Number(l!.followers ?? 0).toLocaleString()} hint={l!.reach ? `${Number(l!.reach).toLocaleString()} reach` : undefined} />)}</div>}
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Card><CardHead num="03" title="Which industries respond" />
+        <Card><CardHead title="Which industries respond" />
           <div className="overflow-x-auto"><table className="w-full"><thead><tr className="border-b border-white/[0.07]"><th className="th">Industry</th><th className="th text-right">Leads</th><th className="th text-right">Replied+</th></tr></thead><tbody className="divide-y divide-white/[0.05]">{byIndustry.map((r) => <tr key={r.industry}><td className="td">{r.industry}</td><td className="td text-right font-mono">{r.leads}</td><td className="td text-right font-mono">{r.won}</td></tr>)}{!byIndustry.length && <tr><td colSpan={3}><Empty title="No data yet" /></td></tr>}</tbody></table></div>
         </Card>
-        <Card><CardHead num="04" title="Subject lines" sub="First emails, by replies" />
+        <Card><CardHead title="Subject lines" sub="First emails, by replies" />
           <div className="overflow-x-auto"><table className="w-full"><thead><tr className="border-b border-white/[0.07]"><th className="th">Subject</th><th className="th text-right">Sent</th><th className="th text-right">Replies</th></tr></thead><tbody className="divide-y divide-white/[0.05]">{subjects.map((r) => <tr key={r.subject}><td dir="auto" className="td">{r.subject}</td><td className="td text-right font-mono">{r.sent}</td><td className="td text-right font-mono">{r.replies}</td></tr>)}{!subjects.length && <tr><td colSpan={3}><Empty title="No sends yet" /></td></tr>}</tbody></table></div>
         </Card>
-        <Card className="lg:col-span-2"><CardHead num="05" title="Weekly report" sub="Egyptian Arabic · what improved, what dropped, what to change" /><WeeklyReport /></Card>
+        <Card className="lg:col-span-2"><CardHead title="Weekly report" sub="Egyptian Arabic · what improved, what dropped, what to change" /><WeeklyReport /></Card>
       </div>
     </>
   );

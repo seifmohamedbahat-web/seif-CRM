@@ -14,7 +14,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (n === 0) redirect('/setup');
   const { next } = await searchParams;
   return (
-    <AuthShell eyebrow="Agency OS" title="Welcome back," accent="Seif." sub="Your leads, agents and sites in one place.">
+    <AuthShell title="Log in to Seifo CRM">
       <AuthForm action={loginAction} submit="Log in" hidden={{ next: next ?? '/dashboard' }}
         fields={[{ name: 'email', label: 'Email', type: 'email', autoComplete: 'email', placeholder: 'you@domain.com' }, { name: 'password', label: 'Password', type: 'password', autoComplete: 'current-password' }]} />
     </AuthShell>

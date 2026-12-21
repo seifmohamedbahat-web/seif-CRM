@@ -17,7 +17,7 @@ export function Funnel({ stages }: { stages: { label: string; value: number }[] 
             <span className="h-3.5 rounded-md bg-white/[0.04]" title={`${s.label}: ${s.value}`}>
               <span className="block h-full rounded-md bg-[#3987e5]" style={{ width: `${Math.max(s.value ? 2 : 0, (s.value / max) * 100)}%` }} />
             </span>
-            <span className="min-w-[68px] text-right font-mono tabular-nums"><span className="font-semibold text-white">{s.value}</span>{conv !== null && <span className="ml-1.5 text-white/35">{conv}%</span>}</span>
+            <span className="min-w-[68px] text-right font-mono tabular-nums"><span className="font-semibold text-white">{s.value}</span>{conv !== null && <span className="ml-1.5 text-white/60">{conv}%</span>}</span>
           </li>
         );
       })}
@@ -48,7 +48,7 @@ export function Bars({ data, unit = '' }: { data: { label: string; value: number
       </svg>
       {hover !== null && (
         <div className="pointer-events-none absolute top-0 -translate-x-1/2 rounded-lg border border-white/10 bg-[#111] px-2.5 py-1.5 text-xs shadow-xl" style={{ left: `${((pad + hover * bw + bw / 2) / W) * 100}%` }}>
-          <div className="text-white/50">{data[hover].label}</div>
+          <div className="text-white/60">{data[hover].label}</div>
           <div className="font-semibold tabular-nums">{data[hover].value}{unit}</div>
         </div>
       )}
@@ -82,7 +82,7 @@ export function Lines({ series }: { series: LineSeries[] }) {
         </svg>
         {hover !== null && (
           <div className="pointer-events-none absolute top-0 -translate-x-1/2 rounded-lg border border-white/10 bg-[#111] px-2.5 py-1.5 text-xs shadow-xl" style={{ left: `${(X(hover) / W) * 100}%` }}>
-            <div className="text-white/50">{xs[hover]}</div>
+            <div className="text-white/60">{xs[hover]}</div>
             {series.map((s, si) => { const p = s.points.find((q) => q.x === xs[hover]); return p ? <div key={s.name} className="flex items-center gap-2 tabular-nums"><span className="h-2 w-2 rounded-full" style={{ background: SERIES[si % 3] }} />{s.name}: <b>{p.y.toLocaleString()}</b></div> : null; })}
           </div>
         )}

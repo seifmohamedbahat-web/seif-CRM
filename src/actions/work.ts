@@ -13,6 +13,7 @@ import { cancelMeeting, createMeeting, syncCalendar } from '@/lib/meetings';
 import { checkPayValue, PAY_TYPES, type PayMethod, type PayType } from '@/lib/payments';
 import { upsertLead } from '@/lib/agents/leads';
 import { isRealWebsite, TZ } from '@/lib/util';
+import { cleanCategory } from '@/lib/profit';
 import { safe } from './safe';
 import { markClient } from '@/lib/clients';
 import { notify } from '@/lib/notify';
@@ -133,16 +134,52 @@ export async function addProjectAction(fd: FormData) {
 }
 
 // ───── Finances ─────
+function expenseOf(fd: FormData) {
+  const title = s(fd.get('title')), date = s(fd.get('date'));
+  if (!title) throw new Error('What was it for?');
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Choose a date');
+  // Noon UTC is the same calendar day in Cairo all year.
+  const at = date ? new Date(`${date}T12:00:00Z`) : new Date();
+  if (Number.isNaN(at.getTime())) throw new Error('Choose a date');
+  return { title: title.slice(0, 200), category: cleanCategory(s(fd.get('category'))), amount: amountOf(fd), currency: currencyOf(fd), spent_at: at, note: s(fd.get('note')), direct: fd.get('direct') === '1' };
+}
 export async function addExpenseAction(fd: FormData) {
   return safe(async () => {
     const u = await requireAccess('money', 'full');
-    const title = s(fd.get('title'));
-    if (!title) throw new Error('What was it for?');
-    const amount = amountOf(fd), currency = currencyOf(fd);
-    await sql`insert into expenses (title, category, amount, currency, note, logged_by) values (${title}, ${s(fd.get('category')) ?? 'other'}, ${amount}, ${currency}, ${s(fd.get('note'))}, ${u.name})`;
-    await logActivity(userActor(u), `logged expense: ${title}`, 'expense');
+    const e = expenseOf(fd);
+    await sql`insert into expenses ${sql({ ...e, logged_by: u.name })}`;
+    await logActivity(userActor(u), `logged expense: ${e.title}`, 'expense');
     refresh();
   }, 'Expense added');
+}
+export async function updateExpenseAction(fd: FormData) {
+  return safe(async () => {
+    const u = await requireAccess('money', 'full');
+    const id = s(fd.get('id')), e = expenseOf(fd);
+    if (!id || !UUID.test(id)) throw new Error('Unknown expense');
+    const [r] = await sql`update expenses set ${sql(e)} where id = ${id} returning id`;
+    if (!r) throw new Error('This expense was deleted');
+    await logActivity(userActor(u), `edited expense: ${e.title}`, 'expense');
+    refresh();
+  }, 'Saved');
+}
+export async function deleteExpenseAction(id: string) {
+  return safe(async () => {
+    const u = await requireAccess('money', 'full');
+    if (!UUID.test(String(id))) throw new Error('Unknown expense');
+    const [r] = await sql`delete from expenses where id = ${id} returning title, amount, currency`;
+    if (r) await logActivity(userActor(u), `deleted expense: ${r.title}, ${r.amount} ${r.currency}`, 'expense');
+    refresh();
+  }, 'Deleted');
+}
+export async function saveRatesAction(fd: FormData) {
+  return safe(async () => {
+    await requireAccess('money', 'full');
+    const rates = { ...(await getSettings()).finance.rates };
+    for (const c of CUR) { if (!fd.has(c)) continue; const n = Number(fd.get(c)); if (n > 0 && n < 1e6) rates[c] = n; else delete rates[c]; }
+    await saveSetting('finance', { rates });
+    refresh();
+  }, 'Rates saved');
 }
 
 export async function savePayMethodsAction(list: PayMethod[]) {

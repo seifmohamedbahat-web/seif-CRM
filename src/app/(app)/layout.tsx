@@ -26,6 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ] },
     { title: 'Business', items: [
       ...(can(r, 'money') ? [{ href: '/finances', label: 'Finances' }] : []),
+      ...(can(r, 'money', 'full') ? [{ href: '/expenses', label: 'Expenses' }] : []),
       ...(can(r, 'demos') ? [{ href: '/projects', label: 'Projects' }] : []),
       ...(can(r, 'proposals') ? [{ href: '/proposals', label: 'Proposals' }] : []),
       ...(can(r, 'content') ? [{ href: '/content', label: 'Content' }] : []),

@@ -1,5 +1,7 @@
 // Tools the Seifo agent can call (text chat, voice, Builder). Every tool declares the permission it needs;
 // the chat engine only *offers* tools the user's role allows, and run() re-checks server-side before executing.
+import { CATEGORIES, cleanCategory } from '../profit';
+import { profit } from '../money';
 import * as impact from '../integrations/impact';
 import { sql } from '../db';
 import { can, type Level, type Resource, type Role } from '../rbac';
@@ -331,6 +333,25 @@ export const TOOLS: Tool[] = [
       if (kind !== 'other') await markClient(c.id);
       return { ok: true };
     },
+  },
+  {
+    def: { name: 'add_expense', description: 'Write down money the owner spent. Set project_cost to true only when it was paid to deliver a client project (freelancer, theme or app for a client).', parameters: obj({ title: S('What it was for'), amount: { type: 'number' }, currency: S('EGP default. EGP, USD, EUR, SAR, AED or USDT'), category: S(`One of: ${CATEGORIES.map((c) => c.name).join(', ')}. Or your own word`), project_cost: { type: 'boolean' }, date: S('YYYY-MM-DD. Default today') }, ['title', 'amount']) },
+    needs: ['money', 'full'],
+    run: async (a, u) => {
+      const amount = Number(a.amount), currency = (str(a.currency) ?? 'EGP').toUpperCase(), date = str(a.date);
+      if (!(amount > 0) || amount > 1e9) throw new Error('Give an amount above zero');
+      if (!['EGP', 'USD', 'EUR', 'SAR', 'AED', 'USDT'].includes(currency)) throw new Error('Unknown currency');
+      if (date && !(/^\d{4}-\d{2}-\d{2}$/.test(date) && Date.parse(date))) throw new Error('Give the date as YYYY-MM-DD');
+      const category = cleanCategory(str(a.category) ?? null), direct = typeof a.project_cost === 'boolean' ? a.project_cost : !!CATEGORIES.find((c) => c.name === category)?.direct;
+      await sql`insert into expenses (title, category, amount, currency, direct, spent_at, logged_by) values (${String(a.title).slice(0, 200)}, ${category}, ${amount}, ${currency}, ${direct}, ${date ? new Date(`${date}T12:00:00Z`) : new Date()}, ${u.name})`;
+      await logActivity({ type: 'agent', name: u.name + ' via Seifo' }, `logged expense: ${a.title}`, 'expense');
+      return { ok: true, category, kind: direct ? 'project cost' : 'running cost' };
+    },
+  },
+  {
+    def: { name: 'get_profit', description: 'Money in, project costs, gross profit, running costs and net profit for a month, a year or all time, per currency. "total" joins the currencies in EGP with the rates the owner typed; it is null when a rate is missing.', parameters: obj({ period: S('2026-12, 2026 or all. Default this month') }) },
+    needs: ['money', 'full'],
+    run: async (a) => profit(str(a.period) || undefined),
   },
   {
     def: { name: 'write_proposal', description: 'Write an Upwork/Fiverr proposal from pasted job text. Draft only — it is never submitted automatically.', parameters: obj({ platform: S('upwork|fiverr'), job_text: S('The job post text'), screening_questions: S('Optional'), budget: S('Optional') }, ['job_text']) },

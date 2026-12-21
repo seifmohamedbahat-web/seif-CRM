@@ -103,3 +103,28 @@ test('Namecheap answers are read, and its errors are shown', () => {
   assert.deepEqual(parseDomains(ok), [{ name: 'seif.dev', expires: '2027-03-09', expired: false, autoRenew: true }]);
   assert.throws(() => parseDomains('<ApiResponse Status="ERROR"><Errors><Error Number="1">Invalid request IP</Error></Errors></ApiResponse>'), /Invalid request IP/);
 });
+
+test('gross and net profit: project costs, running costs, months in Cairo time, and currencies only joined at typed rates', async () => {
+  const { profit } = await import('../src/lib/money');
+  const { cleanCategory, statements } = await import('../src/lib/profit');
+  const { saveSetting } = await import('../src/lib/settings');
+  await sql`insert into payments (kind, amount, currency, paid_at) values ('deposit', 10000, 'EGP', '2026-03-10T10:00:00Z'), ('balance', 5000, 'EGP', '2026-03-31T22:30:00Z'), ('balance', 100, 'USD', '2026-03-12T10:00:00Z')`;
+  const add = (a: Record<string, unknown>) => runTool('add_expense', { date: '2026-03-15', ...a }, owner);
+  assert.deepEqual((await add({ title: 'Theme', amount: 2500, category: 'freelancers' })).result, { ok: true, category: 'Freelancers', kind: 'project cost' });
+  assert.deepEqual((await add({ title: 'Ads', amount: 1500.5, category: 'ADS' })).result, { ok: true, category: 'Ads', kind: 'running cost' });
+  await add({ title: 'Vercel', amount: 20, currency: 'usd', category: 'قهوة' });
+  for (const bad of [{ title: 'x', amount: -5 }, { title: 'x', amount: 5, currency: 'XXX' }, { title: 'x', amount: 5, date: '2026-13-45' }]) assert.equal((await add(bad)).ok, false);
+  assert.equal((await runTool('add_expense', { title: 'x', amount: 1 }, { ...owner, role: 'sales' })).ok, false);
+  const march = await profit('2026-03');
+  // The payment at 22:30 UTC on 31 March arrived on 1 April in Cairo.
+  assert.deepEqual(march.each[0], { currency: 'EGP', revenue: 10000, direct: 2500, gross: 7500, running: 1500.5, net: 5999.5, grossMargin: 75, netMargin: 60 });
+  assert.deepEqual([march.each[1].currency, march.each[1].net], ['USD', 80]);
+  assert.equal(march.total, null);
+  await saveSetting('finance', { rates: { USD: 50 } });
+  const { total } = await profit('2026-03');
+  assert.deepEqual([total!.revenue, total!.gross, total!.net], [15000, 12500, 9999.5]);
+  assert.equal((await profit('2026-04')).each[0].revenue, 5000);
+  assert.deepEqual(statements([], [{ currency: 'EGP', amount: 10 }])[0], { currency: 'EGP', revenue: 0, direct: 0, gross: 0, running: 10, net: -10, grossMargin: null, netMargin: null });
+  assert.equal(cleanCategory('  '), 'Other'); assert.equal(cleanCategory('قهوة'), 'قهوة');
+  await assert.rejects(profit("2026' or 1=1"), /month like/);
+});

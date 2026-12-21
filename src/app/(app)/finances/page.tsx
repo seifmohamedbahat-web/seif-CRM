@@ -7,6 +7,7 @@ import { getSettings } from '@/lib/settings';
 import { Card, CardHead, Empty, PageHeader, Stat, Tag } from '@/components/ui';
 import { QuickAdd } from '@/components/quick-add';
 import { PayMethods, RequestButtons } from '@/components/work-ui';
+import { categoryLabel } from '@/lib/profit';
 import { fmtDate, money, sums } from '@/lib/util';
 
 export const metadata = { title: 'Finances' };
@@ -25,7 +26,7 @@ export default async function Finances() {
     (select json_agg(x) from (select currency, sum(amount)::float total from payments group by 1) x) in_all,
     (select json_agg(x) from (select currency, sum(amount)::float total from payment_requests where status in ('open','submitted') group by 1) x) waiting` : [];
   const requests = full ? await sql`select r.*, c.name from payment_requests r left join companies c on c.id = r.company_id where r.status in ('open','submitted') order by (r.status = 'submitted') desc, r.created_at desc` : [];
-  const expenses = full ? await sql`select * from expenses order by spent_at desc limit 50` : [];
+  const expenses = full ? await sql`select * from expenses order by spent_at desc limit 5` : [];
   const { methods } = (await getSettings()).payments;
   return (
     <>
@@ -63,8 +64,8 @@ export default async function Finances() {
       {full && (
         <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
           <Card>
-            <CardHead title="Expenses" right={<QuickAdd kinds={['expense']} label="Add expense" className="btn-ghost btn-sm" />} />
-            {expenses.length === 0 ? <Empty title="No expenses yet" /> : <ul className="divide-y divide-white/[0.06]">{expenses.map((e) => <li key={e.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><div className="min-w-0"><div dir="auto" className="truncate">{e.title}</div><div className="text-xs capitalize text-white/60">{e.category}, {fmtDate(e.spent_at)}</div></div><span className="shrink-0 tabular-nums">{money(e.amount, e.currency)}</span></li>)}</ul>}
+            <CardHead title="Expenses" sub="The latest five" right={<Link href="/expenses" className="btn-ghost btn-sm">All expenses and profit</Link>} />
+            {expenses.length === 0 ? <Empty title="No expenses yet" /> : <ul className="divide-y divide-white/[0.06]">{expenses.map((e) => <li key={e.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><div className="min-w-0"><div dir="auto" className="truncate">{e.title}</div><div className="text-xs text-white/60">{categoryLabel(e.category)}, {fmtDate(e.spent_at)}</div></div><span className="shrink-0 tabular-nums">{money(e.amount, e.currency)}</span></li>)}</ul>}
           </Card>
           <Card><CardHead title="How clients pay you" sub="Shown on your payment links. The CRM never logs in to these accounts." /><PayMethods initial={methods} /></Card>
         </div>

@@ -41,6 +41,7 @@ On Supabase the tables live in their own schema, `crm`, so they never touch tabl
 | Finances | Payments, expenses, payment links for InstaPay, Vodafone Cash, Telda, crypto or bank |
 | Content | Give it a video by name or drop it in. It checks the sound, size and cuts, says what to fix and at which second, writes the captions, and publishes after you approve. It also reads your accounts and tells you what does well |
 | Notifications | The bell, email and phone alerts for access requests, new leads, new clients, replies, payments and finished agent work. Choose which ones are emailed |
+| Expenses | Write down what you spend, choose a category or write your own, and see gross and net profit per month, year or all time |
 | Projects, Proposals, Analytics | Client work, Upwork and Fiverr drafts, numbers |
 | Ask Seifo | Chat and voice (Arabic or English), with any model you connected. Say “Hey Seifo” or «يا سيفو» and it answers out loud. On your own computer it can open apps, sites and files. Anything that sends, books, merges or costs money waits for your Confirm |
 | Builder | Claude Code builds new sites on your computer; live sites change through GitHub pull requests and Vercel previews |

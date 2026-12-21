@@ -437,3 +437,6 @@ create table if not exists social_posts (
   primary key (platform, external_id)
 );
 alter table social_posts enable row level security;
+
+-- A project cost (direct) comes off gross profit; everything else comes off net profit.
+alter table expenses add column if not exists direct boolean not null default false;

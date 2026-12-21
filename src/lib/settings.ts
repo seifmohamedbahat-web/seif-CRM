@@ -24,6 +24,8 @@ export type Settings = {
   /** The bell always shows everything. These choose what else is sent, and where. */
   notify: { to: string; push: boolean; email: Record<'access' | 'lead' | 'client' | 'agent' | 'reply' | 'payment', boolean> };
   payments: { methods: PayMethod[] };
+  /** How much one unit of a currency is worth in EGP, typed by the owner. */
+  finance: { rates: Record<string, number> };
 };
 
 export const DEFAULTS: Settings = {
@@ -71,6 +73,7 @@ export const DEFAULTS: Settings = {
   computer: { enabled: true },
   notify: { to: '', push: true, email: { access: true, lead: true, client: true, agent: true, reply: true, payment: true } },
   payments: { methods: [] },
+  finance: { rates: {} },
 };
 
 function merge<T>(base: T, over: unknown): T {

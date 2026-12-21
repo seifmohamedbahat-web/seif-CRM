@@ -5,6 +5,7 @@ import { ActionForm } from './action';
 import { Field } from './ui';
 import { Modal } from './modal';
 import { createLead, logPaymentAction } from '@/actions/crm';
+import { ExpenseFields } from './expense-ui';
 import { addClientAction, addExpenseAction, addFollowupAction, addFormData, addProjectAction, createPaymentRequestAction, newMeetingAction } from '@/actions/work';
 import type { R } from '@/actions/safe';
 
@@ -116,15 +117,7 @@ function Fields({ kind, data, companyId }: { kind: AddKind; data: Data | null; c
           <Money /><Kind />
         </>
       );
-    case 'expense':
-      return (
-        <>
-          <div className="sm:col-span-2"><Field label="What was it for"><input name="title" className="field" required dir="auto" autoFocus /></Field></div>
-          <Money />
-          <Field label="Category"><select name="category" className="field"><option value="tools">Tools and subscriptions</option><option value="domains">Domains and hosting</option><option value="ads">Ads</option><option value="people">People</option><option value="other">Other</option></select></Field>
-          <Field label="Note"><input name="note" className="field" dir="auto" /></Field>
-        </>
-      );
+    case 'expense': return <ExpenseFields />;
     case 'project':
       return (
         <>

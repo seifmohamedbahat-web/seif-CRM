@@ -27,6 +27,7 @@ import { emailProvider } from '@/lib/integrations/email';
 import { googleStatus } from '@/lib/integrations/google';
 import { isLocal, linksArePublic, publicUrl } from '@/lib/local';
 import { linkedinConfigured, linkedinStatus } from '@/lib/integrations/linkedin';
+import * as impact from '@/lib/integrations/impact';
 import { tiktokConfigured, tiktokStats, tiktokStatus } from '@/lib/integrations/tiktok';
 import { confirmLabel, runTool } from '@/lib/agents/tools';
 
@@ -133,6 +134,7 @@ export async function connectionList(): Promise<Conn[]> {
     { id: 'reply', name: 'Reply webhook', group: 'Outreach', configured: has('REPLY_WEBHOOK_SECRET'), detail: 'POST /api/webhooks/reply with x-webhook-secret', env: ['REPLY_WEBHOOK_SECRET'] },
     { id: 'cal', name: 'Cal.com (meetings)', group: 'Outreach', configured: has('CAL_WEBHOOK_SECRET'), detail: 'Webhook → /api/webhooks/cal marks meeting_booked', env: ['CAL_WEBHOOK_SECRET', 'CAL_BOOKING_URL'], free: 'Free plan', docs: 'https://cal.com/docs/developing/guides/automation/webhooks' },
     { id: 'shopify', name: 'Shopify Partner', group: 'Workspace', configured: has('SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN'), detail: 'Your Partner earnings in My accounts. The ID is the number in your partners.shopify.com address; the token comes from Dev Dashboard → Organization settings → Users → Security → Partner API clients', env: ['SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN'], docs: 'https://dev.shopify.com/dashboard/' },
+    { id: 'impact', name: 'impact.com (affiliate)', group: 'Workspace', configured: has('IMPACT_ACCOUNT_SID', 'IMPACT_AUTH_TOKEN'), detail: 'Your programs, commissions and affiliate links. In impact.com: your profile → Settings → Technical → API → Create Access Token, with read access to Actions and Programs, and write access to Tracking Links', env: ['IMPACT_ACCOUNT_SID', 'IMPACT_AUTH_TOKEN'], docs: 'https://app.impact.com' },
     { id: 'google', name: 'Google (Calendar, Meet, Gmail, Drive, Sheets, Docs, YouTube)', group: 'Workspace', configured: g.connected, detail: g.connected ? `Connected as ${g.email}` : has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Ready. Click Connect' : 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'], free: 'Free', docs: 'https://console.cloud.google.com/apis/credentials' },
     { id: 'supabase', name: 'Supabase (all your projects)', group: 'Workspace', configured: has('SUPABASE_ACCESS_TOKEN'), detail: 'Shows your Supabase projects and their state in My accounts', env: ['SUPABASE_ACCESS_TOKEN'], docs: 'https://supabase.com/dashboard/account/tokens' },
     { id: 'namecheap', name: 'Namecheap (domains)', group: 'Workspace', configured: has('NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP'), detail: 'Lists your domains and renewal dates. Turn on API access in Namecheap and whitelist your IP', env: ['NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP'], docs: 'https://ap.www.namecheap.com/settings/tools/apiaccess/' },
@@ -147,7 +149,7 @@ export async function connectionList(): Promise<Conn[]> {
     { id: 'elevenlabs', name: 'ElevenLabs (Seifo\'s voice)', group: 'Voice', configured: has('ELEVENLABS_API_KEY'), detail: 'Natural Arabic and English speech. Without it Seifo uses the browser voice. Choose the voice in AI and voice', env: ['ELEVENLABS_API_KEY'], docs: 'https://elevenlabs.io/app/settings/api-keys' },
     { id: 'bland', name: 'Phone calls (Bland)', group: 'Voice', configured: has('BLAND_API_KEY'), detail: 'Seifo can call your phone (pay-per-minute, opt-in)', env: ['BLAND_API_KEY'] },
   ];
-  const plainText = ['PUBLIC_URL', 'NAMECHEAP_API_USER', 'NAMECHEAP_CLIENT_IP', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'CAL_BOOKING_URL', 'VERCEL_TEAM_ID', 'SHOPIFY_PARTNER_ID', 'POSTIZ_URL', 'GOOGLE_CLIENT_ID', 'LINKEDIN_CLIENT_ID', 'TIKTOK_CLIENT_KEY'];
+  const plainText = ['PUBLIC_URL', 'NAMECHEAP_API_USER', 'NAMECHEAP_CLIENT_IP', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'CAL_BOOKING_URL', 'VERCEL_TEAM_ID', 'SHOPIFY_PARTNER_ID', 'IMPACT_ACCOUNT_SID', 'POSTIZ_URL', 'GOOGLE_CLIENT_ID', 'LINKEDIN_CLIENT_ID', 'TIKTOK_CLIENT_KEY'];
   return list.map((c) => ({ ...c, keys: c.env.filter(isStorable).map((name) => ({ name, secret: !plainText.includes(name), set: fromEnv(name) ? 'env' as const : isStored(name) ? 'saved' as const : null })) }));
 }
 
@@ -160,6 +162,7 @@ export async function saveKeysAction(fd: FormData) {
     if (!Object.keys(values).length) throw new Error('Paste at least one value');
     if (values.PUBLIC_URL && !/^https:\/\/[^\s/]+\/?$/.test(values.PUBLIC_URL)) throw new Error('Paste the address like https://crm.example.com');
     if (values.ANTHROPIC_API_KEY) await claude(values.ANTHROPIC_API_KEY).models.list({ limit: 1 }).catch((e) => { throw claudeError(e); });
+    if (values.IMPACT_ACCOUNT_SID || values.IMPACT_AUTH_TOKEN) await impact.programs({ sid: values.IMPACT_ACCOUNT_SID ?? env('IMPACT_ACCOUNT_SID') ?? '', token: values.IMPACT_AUTH_TOKEN ?? env('IMPACT_AUTH_TOKEN') ?? '' });
     await storeKeys(values);
     await logActivity(userActor(me), `connected ${Object.keys(values).join(', ')}`, 'integration');
     revalidatePath('/', 'layout');
@@ -199,6 +202,7 @@ export async function testConnectionAction(id: string) {
       }
       case 'elevenlabs': return `ElevenLabs: ${(await listVoices()).length} voices`;
       case 'shopify': return `Shopify: ${(await transactions()).length} recent transactions`;
+      case 'impact': { const p = await impact.programs(); return `impact.com: ${p.filter((x) => /^active$/i.test(x.status)).length} active programs`; }
       case 'apify': return `Apify user: ${(await apify.whoami()).data.username}`;
       case 'supabase': return `Supabase: ${(await listProjects()).length} projects`;
       case 'namecheap': return `Namecheap: ${(await listDomains()).length} domains`;

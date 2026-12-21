@@ -86,3 +86,10 @@ Dev Dashboard → Organization settings → Users → Security → Partner API c
 
 ## 14. Google Sheets and Docs
 Same Google connection as step 3. In Google Cloud also enable **Google Sheets API** and **Google Docs API**. Google Keep has no API for personal accounts, so notes are saved as Google Docs.
+
+## 15. impact.com (affiliate)
+1. app.impact.com → your profile picture → **Settings → Technical → API** → **Create Access Token**.
+2. Give it read access to **Actions** and **Programs**, and write access to **Tracking Links** if Seifo should make links for you. Leave everything else off.
+3. Copy the **Account SID** and **Auth Token** into Connections → **impact.com**. They are checked before they are saved.
+
+My accounts then shows your commissions and programs. Ask Seifo “how much did I make from impact.com?” or “give me my Shopify affiliate link”.

@@ -44,7 +44,7 @@ On Supabase the tables live in their own schema, `crm`, so they never touch tabl
 | Projects, Proposals, Analytics | Client work, Upwork and Fiverr drafts, numbers |
 | Ask Seifo | Chat and voice (Arabic or English), with any model you connected. Say “Hey Seifo” or «يا سيفو» and it answers out loud. On your own computer it can open apps, sites and files. Anything that sends, books, merges or costs money waits for your Confirm |
 | Builder | Claude Code builds new sites on your computer; live sites change through GitHub pull requests and Vercel previews |
-| My accounts | Live lists from GitHub, Vercel, Supabase, Namecheap, Shopify Partner, LinkedIn and Google Drive |
+| My accounts | Live lists from GitHub, Vercel, Supabase, Namecheap, Shopify Partner, impact.com, LinkedIn and Google Drive |
 | Connections | Paste keys here. They are encrypted before they are saved. Each row has a Test button |
 
 The **Add** button at the top adds a lead, client, follow-up, meeting, project, payment, payment link or expense from any page.

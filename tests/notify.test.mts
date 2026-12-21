@@ -196,3 +196,25 @@ test('the accounts report reads every account, and one broken account does not h
   assert.deepEqual([t.posts, t.typical, t.unit, t.length], [6, 550, 'views', 'up to 15 s']);
   assert.equal(r.accounts.find((a) => a.platform === 'instagram')!.unit, 'likes and comments');
 });
+
+test('impact.com: commissions are read in 45-day steps, never mixed between currencies, and links stay with joined programs', async () => {
+  const { earnings, trackingLink, programs } = await import('../src/lib/integrations/impact');
+  Object.assign(process.env, { IMPACT_ACCOUNT_SID: 'IRx', IMPACT_AUTH_TOKEN: 'tok' });
+  sent.length = 0;
+  const act = (Id: string, State: string, Payout: string, Currency: string) => ({ Id, CampaignName: 'Shopify', State, Payout, Currency, EventDate: '2026-12-01T10:00:00Z' });
+  answer = (u) => u.includes('/Actions?') ? Response.json(u.includes('page2') ? { Actions: [act('3', 'APPROVED', '5.10', 'EUR')] } : { Actions: [act('1', 'APPROVED', '0.1', 'USD'), act('2', 'APPROVED', '0.2', 'USD'), act('4', 'REVERSED', '9', 'USD')], '@nextpageuri': '/Mediapartners/IRx/Actions?page2' })
+    : u.endsWith('/Campaigns') ? Response.json({ Campaigns: [{ CampaignId: 1, CampaignName: 'Shopify', ContractStatus: 'Active', TrackingLink: 'https://shopify.pxf.io/c/1', AllowsDeeplinking: 'true' }, { CampaignId: 2, CampaignName: 'Old', ContractStatus: 'Expired' }], '@nextpageuri': 'https://evil.test/' })
+    : u.includes('/TrackingLinks') ? Response.json({ TrackingURL: 'https://shopify.pxf.io/deep' }) : undefined;
+  const e = await earnings(90);
+  assert.deepEqual(e.totals, [{ state: 'approved', currency: 'USD', total: 0.3, count: 2 }, { state: 'reversed', currency: 'USD', total: 9, count: 1 }, { state: 'approved', currency: 'EUR', total: 5.1, count: 1 }]);
+  const spans = sent.filter((s) => s.url.includes('StartDate')).map((s) => { const q = new URL(s.url).searchParams; return (Date.parse(q.get('EndDate')!) - Date.parse(q.get('StartDate')!)) / 86_400_000; });
+  assert.deepEqual(spans, [45, 45]);
+  assert.equal(sent[0].headers.get('authorization'), 'Basic ' + Buffer.from('IRx:tok').toString('base64'));
+  assert.equal((await trackingLink('shop')).link, 'https://shopify.pxf.io/c/1');
+  assert.equal((await trackingLink('Shopify', 'https://www.shopify.com/pricing')).link, 'https://shopify.pxf.io/deep');
+  await assert.rejects(trackingLink('Old'), /No active program/);
+  assert.ok(sent.every((s) => s.url.startsWith('https://api.impact.com/')), 'the token is only ever sent to impact.com');
+  answer = () => new Response('no', { status: 401 });
+  await assert.rejects(programs({ sid: 'a', token: 'b' }), /refused the Account SID/);
+  answer = () => undefined;
+});

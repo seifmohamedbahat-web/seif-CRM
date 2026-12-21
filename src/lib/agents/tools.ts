@@ -1,5 +1,6 @@
 // Tools the Seifo agent can call (text chat, voice, Builder). Every tool declares the permission it needs;
 // the chat engine only *offers* tools the user's role allows, and run() re-checks server-side before executing.
+import * as impact from '../integrations/impact';
 import { sql } from '../db';
 import { can, type Level, type Resource, type Role } from '../rbac';
 import { agentActor, logActivity } from '../activity';
@@ -464,6 +465,16 @@ export const TOOLS: Tool[] = [
     def: { name: 'analyze_my_accounts', description: 'Read the latest posts on the owner\'s Instagram, Facebook, TikTok and YouTube and report what works: typical results, best post, best day, hour and length, and what to post next.', parameters: obj({}) },
     needs: ['content', 'full'],
     run: async () => socialReport(),
+  },
+  {
+    def: { name: 'affiliate_earnings', description: 'Commissions from impact.com: totals per state (pending, approved, reversed) and currency, and the latest ones. Never add different currencies together.', parameters: obj({ days: { type: 'number', description: 'How many days back, 1 to 365. Default 90' } }) },
+    needs: ['team', 'full'],
+    run: async (a) => impact.earnings(Math.min(365, Math.max(1, Math.round(Number(a.days) || 90)))),
+  },
+  {
+    def: { name: 'affiliate_link', description: "The owner's own impact.com tracking link for a program they joined, for example Shopify. Put it in posts and tell readers it is an affiliate link.", parameters: obj({ program: S('Program or brand name'), page: S('Optional: full address of the page the link should open') }, ['program']) },
+    needs: ['team', 'full'],
+    run: async (a) => impact.trackingLink(String(a.program), a.page ? String(a.page) : undefined),
   },
   {
     def: { name: 'get_news', description: 'Everything new in the CRM since yesterday, and what needs the owner today: access requests, leads, clients, replies, finished agent work, payments, meetings, follow-ups. Use it when the user asks for the news or what is new.', parameters: obj({}) },

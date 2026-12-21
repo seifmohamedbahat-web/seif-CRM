@@ -10,6 +10,7 @@ import * as namecheap from '@/lib/integrations/namecheap';
 import { googleStatus, listDrive } from '@/lib/integrations/google';
 import { linkedinStatus } from '@/lib/integrations/linkedin';
 import { transactions } from '@/lib/integrations/shopify';
+import * as impact from '@/lib/integrations/impact';
 import { errMsg, money, timeAgo } from '@/lib/util';
 
 export const metadata = { title: 'My accounts' };
@@ -22,6 +23,8 @@ const ACCOUNTS: { title: string; connected: () => boolean | Promise<boolean>; lo
   { title: 'Supabase projects', connected: () => has('SUPABASE_ACCESS_TOKEN'), load: async () => (await supabase.listProjects()).map((p) => ({ name: p.name, url: `https://supabase.com/dashboard/project/${p.id}`, info: p.status.toLowerCase().replace(/_/g, ' ') })) },
   { title: 'Domains (Namecheap)', connected: () => namecheap.namecheapConfigured(), load: async () => (await namecheap.listDomains()).map((d) => ({ name: d.name, url: `https://${d.name}`, info: `${d.expired ? 'Expired' : 'Renews'} ${d.expires}${d.autoRenew ? '' : ', auto-renew is off'}` })) },
   { title: 'Shopify Partner earnings', connected: () => has('SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN'), load: async () => (await transactions()).map((t) => ({ name: `${t.shop ?? 'Shopify'}, ${t.kind}`, url: t.domain ? `https://${t.domain}` : undefined, info: `${t.money ? money(t.money.amount, t.money.currencyCode) : ''} ${timeAgo(t.at)}` })) },
+  { title: 'impact.com commissions, last 90 days', connected: () => has('IMPACT_ACCOUNT_SID', 'IMPACT_AUTH_TOKEN'), load: async () => { const e = await impact.earnings(); return [...e.totals.map((t) => ({ name: `Total ${t.state}`, info: `${money(t.total, t.currency)}, ${t.count} ${t.count === 1 ? 'action' : 'actions'}` })), ...e.latest.map((a) => ({ name: `${a.program}, ${a.kind}, ${a.at.slice(0, 10)}`, info: `${money(a.amount, a.currency)}, ${a.state}` }))]; } },
+  { title: 'impact.com programs', connected: () => has('IMPACT_ACCOUNT_SID', 'IMPACT_AUTH_TOKEN'), load: async () => (await impact.programs()).map((p) => ({ name: p.name, url: p.link ?? undefined, info: p.status })) },
   { title: 'LinkedIn', connected: async () => (await linkedinStatus()).connected, load: async () => { const l = await linkedinStatus(); return [{ name: l.name ?? 'LinkedIn', url: 'https://www.linkedin.com/in/me/', info: `Sign-in valid until ${l.expires?.slice(0, 10)}` }]; } },
   { title: 'Google Drive files made by the CRM', connected: async () => (await googleStatus()).connected, load: async () => (await listDrive()).slice(0, 15).map((f) => ({ name: f.name, url: f.webViewLink, info: `Changed ${timeAgo(f.modifiedTime)}` })) },
 ];

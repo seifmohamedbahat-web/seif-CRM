@@ -48,7 +48,7 @@ Sign as "${'Seif'}". Return JSON: {"subject": string${channel === 'email' ? '' :
 export async function draftMessage(c: CopyCtx): Promise<Draft> {
   const s = await getSettings();
   const sender = s.outreach.senderName;
-  const ai = await askJson<Draft>(SYSTEM(c.language, c.channel, c.step), JSON.stringify({ business: c.name, contact_first_name: c.contactName?.split(' ')[0] ?? null, category: c.industry, city: c.city, rating: c.rating, reviews: c.reviews, found_on: c.source, demo_link: c.demoUrl }), 'fast');
+  const ai = await askJson<Draft>(SYSTEM(c.language, c.channel, c.step), JSON.stringify({ business: c.name, contact_first_name: c.contactName?.split(' ')[0] ?? null, category: c.industry, city: c.city, rating: c.rating, reviews: c.reviews, found_on: c.source, demo_link: c.demoUrl }), 'smart');
   const limit = c.channel === 'email' ? 110 : 70;
   if (ai?.body && wordCount(ai.body) <= limit && ai.body.includes(c.demoUrl)) return { subject: c.channel === 'email' ? ai.subject || `A website demo for ${c.name}` : null, body: ai.body.trim() };
   return c.channel === 'email' ? template(c, sender, s.brand.bookingUrl) : dmTemplate(c, sender);
@@ -57,7 +57,7 @@ export async function draftMessage(c: CopyCtx): Promise<Draft> {
 export async function draftReply(opts: { lang: 'ar-eg' | 'ar-gulf' | 'en'; name: string; theirMessage: string; bookingUrl: string; demoUrl?: string }): Promise<string> {
   const ai = await askJson<{ body: string }>(
     `You are Seif, a web developer. Write a short warm reply (under 70 words) to a business owner who responded to your demo outreach. Answer their message directly, then invite them to book a 20-minute demo review: ${opts.bookingUrl || '(ask for a good time)'}. Language: ${opts.lang === 'en' ? 'English' : 'Egyptian Arabic'}. Never invent prices. Return {"body": string}.`,
-    JSON.stringify({ business: opts.name, their_message: opts.theirMessage, demo: opts.demoUrl }), 'fast');
+    JSON.stringify({ business: opts.name, their_message: opts.theirMessage, demo: opts.demoUrl }), 'smart');
   if (ai?.body) return ai.body;
   const link = opts.bookingUrl ? `\n${opts.bookingUrl}` : '';
   return opts.lang === 'en'

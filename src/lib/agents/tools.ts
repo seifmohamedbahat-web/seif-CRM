@@ -58,6 +58,34 @@ async function repoFor(scope: 'hq' | 'clients', repoArg: unknown) {
   return { repo, branch: s.site.branch || 'main' };
 }
 
+export type FileEdit = { path: string; edits?: { find: string; replace: string }[]; content?: string; delete?: boolean };
+const READ_CHUNK = 60_000;
+
+/** Turns the agent's edits into final file contents. Refuses anything that could silently wipe or garble a file. */
+export async function resolveEdits(files: FileEdit[], read: (path: string) => Promise<string | null>): Promise<gh.FileChange[]> {
+  const out: gh.FileChange[] = [];
+  for (const f of files) {
+    const current = await read(f.path);
+    if (f.delete === true) {
+      if (current === null) throw new Error(`${f.path} does not exist`);
+      out.push({ path: f.path, content: null });
+    } else if (f.edits?.length) {
+      if (current === null) throw new Error(`${f.path} does not exist. Send content to create it.`);
+      let next = current;
+      for (const e of f.edits) {
+        const hits = e.find ? next.split(e.find).length - 1 : 0;
+        if (hits !== 1) throw new Error(`${f.path}: the text to replace was found ${hits} times, it must be found exactly once: "${String(e.find).slice(0, 80)}"`);
+        next = next.replace(e.find, () => e.replace);
+      }
+      out.push({ path: f.path, content: next });
+    } else if (typeof f.content === 'string' && f.content.length) {
+      if (current !== null) throw new Error(`${f.path} already exists. Use edits so the rest of the file is kept.`);
+      out.push({ path: f.path, content: f.content });
+    } else throw new Error(`${f.path}: give edits, content or delete`);
+  }
+  return out;
+}
+
 async function savePr(scope: 'hq' | 'clients', repo: string, pr: { number: number; url: string; branch: string; sha: string }, title: string, summary: string, u: ToolUser, revertOf?: string) {
   const [r] = await sql`insert into change_requests (scope, repo, pr_number, pr_url, branch, head_sha, title, summary, created_by, revert_of)
     values (${scope}, ${repo}, ${pr.number}, ${pr.url}, ${pr.branch}, ${pr.sha}, ${title}, ${summary}, ${u.name}, ${revertOf ?? null}) returning id`;
@@ -76,28 +104,37 @@ const codeTools = (scope: 'hq' | 'clients'): Tool[] => {
       run: async (a, u) => { const { repo, branch } = await repoFor(scopeFor(u, scope), a.repo); return gh.listFiles(scope, repo, branch, str(a.dir) ?? ''); },
     },
     {
-      def: { name: `${prefix}_read_file`, description: 'Read a text file from the repo.', parameters: obj({ ...repoProp, path: S('File path') }, ['path']) },
+      def: { name: `${prefix}_read_file`, description: 'Read a text file from the repo. Long files come in parts: if next_offset is set, call again with it to read the rest.', parameters: obj({ ...repoProp, path: S('File path'), offset: { type: 'number', description: 'Character offset to start from (default 0)' } }, ['path']) },
       needs,
-      run: async (a, u) => { const { repo, branch } = await repoFor(scopeFor(u, scope), a.repo); const f = await gh.readFile(scope, repo, branch, String(a.path)); return { path: a.path, content: f.content.slice(0, 40000) }; },
+      run: async (a, u) => { const { repo, branch } = await repoFor(scopeFor(u, scope), a.repo); const f = await gh.readFile(scope, repo, branch, String(a.path)); const from = Math.max(0, num(a.offset, 0)); const end = from + READ_CHUNK; return { path: a.path, content: f.content.slice(from, end), total_chars: f.content.length, next_offset: end < f.content.length ? end : null }; },
     },
     {
       def: {
         name: `${prefix}_propose_changes`,
-        description: `Open a pull request with file changes (full new file contents). Never edits ${'main'} directly; Vercel builds a preview. Tell the user to review the preview and confirm before publishing.`,
+        description: 'Open a pull request with file changes. Never edits main directly; Vercel builds a preview. For a file that already exists send edits (exact find/replace); send content only for a new file. Tell the user to review the preview before publishing.',
         parameters: obj({
           ...repoProp, title: S('Short PR title'), summary: S('What changed and why'),
-          files: { type: 'array', description: 'Files to write', items: obj({ path: S('File path'), content: S('Complete new file content; omit/empty string to delete the file') }, ['path']) },
+          files: {
+            type: 'array', description: 'Files to change',
+            items: obj({
+              path: S('File path'),
+              edits: { type: 'array', description: 'For an existing file: replacements applied in order', items: obj({ find: S('Exact text to replace, copied from the file. Must occur exactly once.'), replace: S('New text') }, ['find', 'replace']) },
+              content: S('For a NEW file only: its complete content'),
+              delete: { type: 'boolean', description: 'true to delete the file. Only when the user asked for it.' },
+            }, ['path']),
+          },
         }, ['title', 'files']),
       },
       needs,
       run: async (a, u) => {
         const sc = scopeFor(u, scope);
         const { repo, branch } = await repoFor(sc, a.repo);
-        const files = (Array.isArray(a.files) ? a.files : []) as { path: string; content?: string }[];
+        const files = (Array.isArray(a.files) ? a.files : []) as FileEdit[];
         if (!files.length) throw new Error('No files given');
         if (files.some((f) => /(^|\/)\.env|secrets?|\.pem$/i.test(f.path))) throw new Error('Refusing to write secret/env files.');
         const title = String(a.title);
-        const pr = await gh.proposeChanges(sc, repo, branch, title, str(a.summary) ?? '', files.map((f) => ({ path: f.path, content: f.content ? f.content : null })));
+        const changes = await resolveEdits(files, async (path) => { try { return (await gh.readFile(sc, repo, branch, path)).content; } catch (e) { if (/^404 /.test(errMsg(e))) return null; throw e; } });
+        const pr = await gh.proposeChanges(sc, repo, branch, title, str(a.summary) ?? '', changes);
         const id = await savePr(sc, repo, pr, title, str(a.summary) ?? '', u);
         return { change_request: id, pr_url: pr.url, note: 'PR opened. Preview builds on Vercel in ~1 minute — use *_check_preview, then ask the owner to Publish.' };
       },
@@ -274,6 +311,11 @@ export const TOOLS: Tool[] = [
     },
   },
   { def: { name: 'sync_social', description: 'Pull the latest Instagram/Facebook/TikTok numbers into analytics.', parameters: obj({}) }, needs: ['analytics', 'view'], run: async (_a, u) => syncSocial({ type: 'agent', name: u.name + ' via Seifo' }) },
+  {
+    def: { name: 'list_change_requests', description: 'Recent site/client code changes (pull requests) with their ids, status and preview links. Use it to find the id for check_preview, publish or revert.', parameters: obj({}) },
+    needs: ['demos', 'edit'],
+    run: async (_a, u) => sql`select id, scope, repo, pr_number, pr_url, title, status, preview_url, created_at from change_requests where ${can(u.role, 'site', 'edit')} or scope = 'clients' order by created_at desc limit 10`,
+  },
   { def: { name: 'weekly_report', description: 'Weekly business report in Egyptian Arabic.', parameters: obj({}) }, needs: ['analytics', 'view'], run: async () => ({ report: await weeklyReport() }) },
   ...codeTools('hq'),
   ...codeTools('clients'),
@@ -319,11 +361,34 @@ export const TOOLS: Tool[] = [
   },
 ];
 
+/** Tools that send, publish, spend or merge. The chat agent can only *ask* for them; a person presses Confirm. */
+const CONFIRM: Record<string, string> = {
+  approve_outreach: 'Approve these messages for sending', send_due_emails: 'Send the approved emails now',
+  site_publish: 'Publish this change to your live site', client_publish: 'Publish this change to the client site',
+  create_client_project: 'Create the client repo and Vercel project', call_me: 'Place a paid phone call to your number',
+};
+export const confirmLabel = (name: string): string | null => CONFIRM[name] ?? null;
+
+/** Checks the model's arguments against the tool's own schema before anything runs. */
+export function badArgs(def: ToolDef, args: Record<string, unknown>): string | null {
+  const p = def.parameters as { properties: Record<string, { type?: string }>; required?: string[] };
+  for (const k of p.required ?? []) if (args[k] === undefined || args[k] === null || args[k] === '') return `Missing "${k}"`;
+  for (const [k, v] of Object.entries(args)) {
+    const want = p.properties[k]?.type;
+    if (!want || v === null || v === undefined) continue;
+    const got = Array.isArray(v) ? 'array' : typeof v;
+    if (got !== want) return `"${k}" must be ${want}, got ${got}`;
+  }
+  return null;
+}
+
 export const toolsFor = (role: Role) => TOOLS.filter((t) => can(role, t.needs[0], t.needs[1]));
 
 export async function runTool(name: string, args: Record<string, unknown>, u: ToolUser): Promise<{ ok: boolean; result: unknown }> {
   const t = TOOLS.find((x) => x.def.name === name);
   if (!t) return { ok: false, result: `Unknown tool ${name}` };
   if (!can(u.role, t.needs[0], t.needs[1])) return { ok: false, result: `Forbidden: role ${u.role} cannot use ${name}` };
+  const bad = badArgs(t.def, args);
+  if (bad) return { ok: false, result: `${name}: ${bad}` };
   try { return { ok: true, result: await t.run(args, u) }; } catch (e) { return { ok: false, result: errMsg(e) }; }
 }

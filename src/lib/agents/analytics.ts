@@ -51,7 +51,7 @@ export async function weeklyReport(): Promise<string> {
   const social = await sql`select platform, followers, date from social_stats where date > now() - interval '8 days' order by date`;
   const ai = await askJson<{ report: string }>(
     'Write a weekly business report in Egyptian Arabic (tech terms in English) for Seif, a freelance web developer. Sections: what improved, what dropped, one concrete thing to change next week. Max 140 words. Use only the numbers given. Return {"report": string}.',
-    JSON.stringify({ metrics: m, social }), 'fast');
+    JSON.stringify({ metrics: m, social }), 'smart');
   if (ai?.report) return ai.report;
   return `This week: ${m.new_leads} new leads, ${m.sent} emails sent, ${m.replies} replies, ${m.meetings} meetings booked, revenue ${m.revenue} EGP. Demo views (all-time): ${m.demo_views}.`;
 }

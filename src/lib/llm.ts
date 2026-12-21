@@ -1,28 +1,32 @@
-// Provider-agnostic LLM layer. $0 by default: Gemini/Groq/OpenRouter free tiers via the OpenAI-compatible API,
-// Anthropic when a key is present, and an offline "template" mode so every agent still works with no key at all.
+// LLM layer. Claude is the brain of every agent whenever ANTHROPIC_API_KEY is set (official Anthropic SDK).
+// Gemini/Groq/OpenRouter remain as optional fallbacks, and an offline "template" mode keeps the CRM usable with no key.
+import Anthropic from '@anthropic-ai/sdk';
 import { env, has } from './env';
 
 export type Role = 'system' | 'user' | 'assistant' | 'tool';
 export type ToolCall = { id: string; name: string; args: Record<string, unknown> };
-export type Msg = { role: Role; content: string; toolCalls?: ToolCall[]; toolCallId?: string; toolName?: string };
+export type Msg = { role: Role; content: string; toolCalls?: ToolCall[]; toolCallId?: string; toolName?: string; isError?: boolean;
+  /** Claude's untouched content blocks. Thinking blocks must be replayed exactly, so tool turns send these back as is. */
+  raw?: Anthropic.Beta.BetaContentBlock[] };
 export type ToolDef = { name: string; description: string; parameters: Record<string, unknown> };
-export type Tier = 'fast' | 'smart';
+/** fast = classification · smart = writing and chat · code = the Builder agent */
+export type Tier = 'fast' | 'smart' | 'code';
 export type Provider = 'anthropic' | 'gemini' | 'groq' | 'openrouter' | 'custom' | 'template';
 
 export function activeProvider(): Provider {
   const forced = env('LLM_PROVIDER') as Provider;
   if (forced) return forced;
+  if (has('ANTHROPIC_API_KEY')) return 'anthropic';
   if (has('LLM_BASE_URL')) return 'custom'; // any OpenAI-compatible endpoint (Ollama, LM Studio, vLLM, a gateway…)
   if (has('GEMINI_API_KEY')) return 'gemini';
   if (has('GROQ_API_KEY')) return 'groq';
   if (has('OPENROUTER_API_KEY')) return 'openrouter';
-  if (has('ANTHROPIC_API_KEY')) return 'anthropic';
   return 'template';
 }
 
-const MODELS: Record<Exclude<Provider, 'template'>, Record<Tier, string>> = {
+const MODELS: Record<Exclude<Provider, 'template'>, { fast: string; smart: string; code?: string }> = {
   custom: { fast: env('LLM_MODEL') || 'default', smart: env('LLM_MODEL') || 'default' },
-  anthropic: { fast: 'claude-haiku-5-5', smart: 'claude-sonnet-5-5' },
+  anthropic: { fast: 'claude-haiku-5-5', smart: 'claude-sonnet-5-6', code: 'claude-opus-5-6' },
   gemini: { fast: 'gemini-2.5-flash', smart: 'gemini-2.5-flash' },
   groq: { fast: 'llama-3.3-70b-versatile', smart: 'llama-3.3-70b-versatile' },
   openrouter: { fast: 'meta-llama/llama-3.3-70b-instruct:free', smart: 'meta-llama/llama-3.3-70b-instruct:free' },
@@ -35,10 +39,10 @@ const COMPAT_BASE: Record<string, string> = {
 const KEYS: Record<string, string> = { custom: 'LLM_API_KEY', gemini: 'GEMINI_API_KEY', groq: 'GROQ_API_KEY', openrouter: 'OPENROUTER_API_KEY', anthropic: 'ANTHROPIC_API_KEY' };
 
 export const model = (p: Provider, tier: Tier) =>
-  p === 'template' ? 'template' : env(tier === 'fast' ? 'LLM_MODEL_FAST' : 'LLM_MODEL_SMART') || MODELS[p][tier];
+  p === 'template' ? 'template' : env(`LLM_MODEL_${tier.toUpperCase()}`) || (MODELS[p][tier] ?? MODELS[p].smart);
 
 export type ChatOpts = { messages: Msg[]; tools?: ToolDef[]; tier?: Tier; json?: boolean; maxTokens?: number; temperature?: number };
-export type ChatResult = { text: string; toolCalls: ToolCall[]; provider: Provider };
+export type ChatResult = { text: string; toolCalls: ToolCall[]; provider: Provider; model: string; raw?: Anthropic.Beta.BetaContentBlock[] };
 
 export class LlmUnavailable extends Error {}
 
@@ -78,34 +82,71 @@ async function compat(p: Provider, o: ChatOpts, tier: Tier): Promise<ChatResult>
   const toolCalls: ToolCall[] = (msg.tool_calls ?? []).map((t: { id?: string; function: { name: string; arguments: string } }, i: number) => ({
     id: t.id || `call_${i}`, name: t.function.name, args: safeJson(t.function.arguments) ?? {},
   }));
-  return { text: msg.content ?? '', toolCalls, provider: p };
+  return { text: msg.content ?? '', toolCalls, provider: p, model: model(p, tier) };
 }
 
-// ── Anthropic Messages API ──
-async function anthropic(o: ChatOpts, tier: Tier): Promise<ChatResult> {
-  const system = o.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
-  const messages: { role: string; content: unknown }[] = [];
-  for (const m of o.messages) {
+// ── Claude (Messages API through the official SDK) ──
+let client: { key: string; sdk: Anthropic } | undefined;
+export function claude(key = env('ANTHROPIC_API_KEY')): Anthropic {
+  if (!key) throw new LlmUnavailable('No Claude API key. Add it in Settings → Connections.');
+  if (client?.key !== key) client = { key, sdk: new Anthropic({ apiKey: key, authToken: null }) };
+  return client.sdk;
+}
+
+/** Turns SDK errors into something the owner can act on. */
+export function claudeError(e: unknown): Error {
+  if (e instanceof Anthropic.AuthenticationError) return new Error('Claude rejected the API key. Check it in Settings → Connections.');
+  if (e instanceof Anthropic.PermissionDeniedError) return new Error('This Claude key has no access to the requested model.');
+  if (e instanceof Anthropic.RateLimitError) return new Error('Claude rate limit reached. Wait a minute and try again.');
+  if (e instanceof Anthropic.BadRequestError && /credit balance/i.test(e.message)) return new Error('Your Claude account is out of credit. Top it up at platform.claude.com → Billing.');
+  if (e instanceof Anthropic.APIConnectionError) return new Error('Could not reach the Claude API. Check the internet connection.');
+  return e instanceof Error ? e : new Error(String(e));
+}
+
+const EFFORT: Record<Tier, 'low' | 'medium'> = { fast: 'low', smart: 'medium', code: 'medium' };
+
+export function toClaudeMessages(msgs: Msg[]): Anthropic.Beta.BetaMessageParam[] {
+  const out: Anthropic.Beta.BetaMessageParam[] = [];
+  for (const m of msgs) {
     if (m.role === 'system') continue;
     if (m.role === 'tool') {
-      const block = { type: 'tool_result', tool_use_id: m.toolCallId, content: m.content };
-      const last = messages[messages.length - 1];
-      if (last?.role === 'user' && Array.isArray(last.content)) (last.content as unknown[]).push(block);
-      else messages.push({ role: 'user', content: [block] });
-    } else if (m.role === 'assistant' && m.toolCalls?.length) {
-      messages.push({ role: 'assistant', content: [...(m.content ? [{ type: 'text', text: m.content }] : []), ...m.toolCalls.map((t) => ({ type: 'tool_use', id: t.id, name: t.name, input: t.args }))] });
-    } else messages.push({ role: m.role, content: m.content });
+      // Every result of one turn goes in a single user message.
+      const block: Anthropic.Beta.BetaToolResultBlockParam = { type: 'tool_result', tool_use_id: m.toolCallId!, content: m.content, ...(m.isError ? { is_error: true } : {}) };
+      const last = out[out.length - 1];
+      if (last?.role === 'user' && Array.isArray(last.content)) last.content.push(block);
+      else out.push({ role: 'user', content: [block] });
+    } else if (m.role === 'assistant' && m.raw) {
+      out.push({ role: 'assistant', content: m.raw as Anthropic.Beta.BetaContentBlockParam[] });
+    } else if (m.content) out.push({ role: m.role, content: m.content });
   }
-  const body: Record<string, unknown> = { model: model('anthropic', tier), max_tokens: o.maxTokens ?? 2048, system, messages, temperature: o.temperature ?? 0.7 };
-  if (o.tools?.length) body.tools = o.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }));
-  const j = await postJson('https://api.anthropic.com/v1/messages', { 'x-api-key': env('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01' }, body);
-  let text = '';
-  const toolCalls: ToolCall[] = [];
-  for (const b of j.content ?? []) {
-    if (b.type === 'text') text += b.text;
-    if (b.type === 'tool_use') toolCalls.push({ id: b.id, name: b.name, args: b.input ?? {} });
-  }
-  return { text, toolCalls, provider: 'anthropic' };
+  return out;
+}
+
+async function anthropic(o: ChatOpts, tier: Tier): Promise<ChatResult> {
+  const id = model('anthropic', tier);
+  let r: Anthropic.Beta.BetaMessage;
+  try {
+    r = await claude().beta.messages.create({
+      model: id,
+      // Thinking counts toward max_tokens, so length is steered by the prompt and effort, not by a tight cap.
+      max_tokens: Math.max(o.maxTokens ?? 0, tier === 'fast' ? 4096 : 16000),
+      system: o.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n') || undefined,
+      messages: toClaudeMessages(o.messages),
+      tools: o.tools?.length ? o.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters as Anthropic.Beta.BetaTool.InputSchema })) : undefined,
+      thinking: { type: 'adaptive' },
+      output_config: { effort: EFFORT[tier] },
+      cache_control: { type: 'ephemeral' }, // tools + system + history are re-read cheaply on every step of the loop
+      // If a safety classifier declines, the API retries on the model Anthropic recommends (not offered on Haiku).
+      ...(id.includes('haiku') ? {} : { fallbacks: 'default' as const, betas: ['server-side-fallback-2026-07-01' as const] }),
+    });
+  } catch (e) { throw claudeError(e); }
+
+  if (r.stop_reason === 'refusal') throw new Error('Claude declined this request. Try rephrasing it.');
+  const text = r.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
+  const toolCalls = r.content.flatMap((b) => (b.type === 'tool_use' ? [{ id: b.id, name: b.name, args: (b.input ?? {}) as Record<string, unknown> }] : []));
+  // A cut-off reply can hold half-written tool input: never run it.
+  if (r.stop_reason !== 'tool_use' && toolCalls.length) throw new Error('Claude ran out of room mid-step. Ask for a smaller change.');
+  return { text, toolCalls, provider: 'anthropic', model: r.model, raw: r.content };
 }
 
 export function safeJson<T = Record<string, unknown>>(s: string | undefined | null): T | null {

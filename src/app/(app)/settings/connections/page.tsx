@@ -17,7 +17,7 @@ export default async function Connections({ searchParams }: { searchParams: Prom
   const done = list.filter((c) => c.configured).length;
   return (
     <>
-      <PageHeader eyebrow="Admin" title="Connections &" accent="integrations." sub={`${done} of ${list.length} connected. Keys live in Vercel → Settings → Environment Variables (never in the database). Redeploy after changing them.`} />
+      <PageHeader eyebrow="Admin" title="Connections &" accent="integrations." sub={`${done} of ${list.length} connected. Paste a key here and it is encrypted before it is saved, or set it as an environment variable (that one wins).`} />
       {sp.connected && <div className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">Connected: {sp.connected}</div>}
       {sp.error && <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{sp.error}</div>}
       <div className="space-y-4">
@@ -30,7 +30,7 @@ export default async function Connections({ searchParams }: { searchParams: Prom
           </Card>
         ))}
         <Card>
-          <CardHead title="Connect Facebook + Instagram" sub="No env vars needed — paste once" />
+          <CardHead title="Connect Facebook + Instagram" sub="Paste once" />
           <MetaWizard connected={!!list.find((c) => c.id === 'meta')?.configured} label={list.find((c) => c.id === 'meta')?.detail} />
         </Card>
         <Card>

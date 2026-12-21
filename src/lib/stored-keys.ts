@@ -1,0 +1,49 @@
+// API keys pasted in Settings → Connections. Encrypted at rest (AES-256-GCM, key derived from AUTH_SECRET) in the
+// `integrations` table as provider = 'key:<NAME>'. They are never sent back to the browser.
+import { sql } from './db';
+import { decrypt, encrypt } from './crypto';
+import { storedKeys } from './env';
+
+/** Only these may be stored from the UI. Core secrets (DATABASE_URL, AUTH_SECRET, CRON_SECRET, SETUP_TOKEN) stay env-only. */
+export const STORABLE = [
+  'ANTHROPIC_API_KEY',
+  'APIFY_TOKEN', 'HUNTER_API_KEY',
+  'RESEND_API_KEY', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'REPLY_WEBHOOK_SECRET',
+  'CAL_WEBHOOK_SECRET', 'CAL_BOOKING_URL',
+  'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET',
+  'GITHUB_TOKEN_HQ', 'GITHUB_TOKEN_CLIENTS', 'VERCEL_TOKEN', 'VERCEL_TEAM_ID',
+  'WINDSOR_API_KEY', 'POSTIZ_URL', 'POSTIZ_API_KEY', 'BLAND_API_KEY',
+] as const;
+export const isStorable = (k: string) => (STORABLE as readonly string[]).includes(k);
+
+const TTL = 15_000; // other server instances pick up a change within this window
+let loadedAt = 0;
+
+export async function loadStoredKeys(force = false) {
+  if (!force && Date.now() - loadedAt < TTL) return;
+  const rows = await sql`select provider, secret from integrations where provider like 'key:%' and secret is not null`;
+  const next: Record<string, string> = {};
+  for (const r of rows) {
+    const name = String(r.provider).slice(4);
+    if (!isStorable(name)) continue;
+    try { next[name] = decrypt(r.secret); } catch { console.warn(`Stored key ${name} cannot be decrypted (AUTH_SECRET changed?). Paste it again.`); }
+  }
+  globalThis.__storedKeys = next;
+  loadedAt = Date.now();
+}
+
+export async function storeKeys(values: Record<string, string>) {
+  for (const [name, value] of Object.entries(values)) {
+    if (!isStorable(name)) throw new Error(`${name} cannot be stored here`);
+    await sql`insert into integrations (provider, secret, status) values (${'key:' + name}, ${encrypt(value)}, 'connected')
+      on conflict (provider) do update set secret = excluded.secret, status = 'connected', last_error = null, updated_at = now()`;
+  }
+  await loadStoredKeys(true);
+}
+
+export async function forgetKeys(names: string[]) {
+  await sql`update integrations set secret = null, status = 'disconnected', updated_at = now() where provider in ${sql(names.filter(isStorable).map((n) => 'key:' + n))}`;
+  await loadStoredKeys(true);
+}
+
+export const isStored = (k: string) => !!storedKeys()[k];

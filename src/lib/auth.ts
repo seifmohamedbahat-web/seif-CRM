@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { env, isProd } from './env';
 import { sql } from './db';
+import { loadStoredKeys } from './stored-keys';
 import { can, type Level, type Resource, type Role } from './rbac';
 
 export const COOKIE = 'seifo_session';
@@ -42,6 +43,7 @@ export async function getUser(): Promise<SessionUser | null> {
     const { payload } = await jwtVerify(token, secret());
     const [row] = await sql`select id, email, name, role, status from users where id = ${payload.sub as string}`;
     if (!row || row.status !== 'active') return null;
+    await loadStoredKeys();
     return { id: row.id, email: row.email, name: row.name, role: row.role as Role };
   } catch {
     return null;

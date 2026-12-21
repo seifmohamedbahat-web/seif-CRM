@@ -27,10 +27,10 @@ export default async function Agents() {
     { icon: Radar, name: 'Lead agent · Email', desc: 'Google Maps → businesses with no website → contact info', ok: has('APIFY_TOKEN'), need: 'APIFY_TOKEN' },
     { icon: Radar, name: 'Lead agent · Instagram', desc: 'Instagram business accounts without a real website', ok: has('APIFY_TOKEN'), need: 'APIFY_TOKEN' },
     { icon: Wand2, name: 'Demo builder', desc: 'Per-lead demo website at /demo/slug, tracks opens', ok: true },
-    { icon: PenLine, name: 'Copywriter', desc: 'Email + DM + follow-ups in Egyptian / Gulf Arabic or English', ok: true, note: p === 'template' ? 'template mode' : p },
+    { icon: PenLine, name: 'Copywriter', desc: 'Email + DM + follow-ups in Egyptian / Gulf Arabic or English', ok: true, note: p === 'template' ? 'template mode' : model(p, 'smart') },
     { icon: Mail, name: 'Cold email outreach', desc: 'Sends approved emails daily, capped, with unsubscribe', ok: !!emailProvider(), need: 'RESEND_API_KEY or SMTP_*' },
     { icon: Send, name: 'Instagram DM outreach', desc: 'Drafts DMs you send by hand (no bulk automation)', ok: true },
-    { icon: Reply, name: 'Reply classifier', desc: 'Interested / not now / unsubscribe → stops sequence, drafts reply', ok: true, note: p === 'template' ? 'keyword rules' : p },
+    { icon: Reply, name: 'Reply classifier', desc: 'Interested / not now / unsubscribe → stops sequence, drafts reply', ok: true, note: p === 'template' ? 'keyword rules' : model(p, 'fast') },
     { icon: Hammer, name: 'Builder', desc: 'Edits your site via GitHub PR + Vercel preview; builds client sites', ok: has('GITHUB_TOKEN_HQ') || has('GITHUB_TOKEN_CLIENTS'), need: 'GITHUB_TOKEN_HQ' },
   ];
   return (
@@ -50,7 +50,7 @@ export default async function Agents() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         {edit && <Card><CardHead num="01" title="Find leads now" sub="Starts an Apify run; results are imported automatically" /><ResearchForm presets={s.research.presets} /></Card>}
-        {full && <Card><CardHead num="02" title="Daily pipeline" sub="Research → ingest → demos → drafts → send → brief" /><StageButtons /><div className="border-t border-white/[0.07] px-5 py-3 font-mono text-[11px] text-white/35">LLM: {p === 'template' ? 'template mode (no key)' : `${p} · ${model(p, 'fast')}`}</div></Card>}
+        {full && <Card><CardHead num="02" title="Daily pipeline" sub="Research → ingest → demos → drafts → send → brief" /><StageButtons /><div className="border-t border-white/[0.07] px-5 py-3 font-mono text-[11px] text-white/35">LLM: {p === 'template' ? 'template mode (no key)' : `${model(p, 'smart')} · ${model(p, 'code')} · ${model(p, 'fast')}`}</div></Card>}
         {full && <Card className="lg:col-span-2"><CardHead num="03" title="Daily automation" sub="Searches the agents run every day without you" /><AutomationForm initial={s.research} /></Card>}
         <Card className="lg:col-span-2">
           <CardHead num={full ? '04' : '01'} title="Recent runs" right={edit && <ActionButton run={syncRunAction.bind(null, undefined)}>Check now</ActionButton>} />

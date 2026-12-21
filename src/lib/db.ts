@@ -11,7 +11,7 @@ function connect() {
   if (!url) throw new Error('DATABASE_URL is not set');
   const remote = /supabase\.(co|com)|pooler\.|neon\.tech|sslmode=require/.test(url) || env('DATABASE_SSL') === 'true';
   return postgres(url, {
-    max: isProd() ? 3 : 8,
+    max: Number(env('DATABASE_POOL_MAX')) || (isProd() ? 3 : 8),
     prepare: false, // required for Supabase transaction pooler (port 6543)
     ssl: remote ? 'require' : false,
     idle_timeout: 20,

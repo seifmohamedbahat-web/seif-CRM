@@ -3,15 +3,18 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "local": "tsx scripts/local.mts",
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.mts",
     "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed.mts",
-    "db:setup": "npm run db:migrate && npm run db:seed"
+    "db:setup": "npm run db:migrate && npm run db:seed",
+    "test": "tsx --test tests/*.test.mts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "bcryptjs": "^3.0.3",
@@ -28,6 +31,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite-socket": "^0.3.4",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^26.6.6",
     "@types/nodemailer": "^8.0.2",
@@ -38,5 +43,8 @@
     "tailwindcss": "3.4",
     "tsx": "^4.23.15",
     "typescript": "5.9"
+  },
+  "overrides": {
+    "postcss": "$postcss"
   }
 }

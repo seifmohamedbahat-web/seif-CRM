@@ -3,8 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUp, ExternalLink, Loader2, Mic, MicOff, Square, Volume2, VolumeX, Wrench, Check, AlertTriangle, Repeat } from 'lucide-react';
 import { cn } from '@/lib/util';
+import { confirmToolAction } from '@/actions/admin';
 
-type Step = { tool: string; args: Record<string, unknown>; ok: boolean; result: unknown };
+type Step = { tool: string; args: Record<string, unknown>; ok: boolean; result: unknown; confirm?: string };
 type Msg = { role: 'user' | 'assistant'; content: string; steps?: Step[] };
 type SR = { start(): void; stop(): void; abort(): void; lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null };
 
@@ -27,7 +28,7 @@ function links(step: Step): { href: string; label: string }[] {
   return out;
 }
 
-export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider }: { mode?: 'dock' | 'page'; name?: string; provider?: string }) {
+export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, builder = false }: { mode?: 'dock' | 'page'; name?: string; provider?: string; builder?: boolean }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -72,7 +73,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider }: { mode
     const next: Msg[] = [...msgs, { role: 'user', content: t }];
     setMsgs(next); setInput(''); setInterim(''); setBusy(true);
     try {
-      const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: next.map(({ role, content }) => ({ role, content })), sessionId: sessionId.current, voice }) });
+      const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: next.map(({ role, content }) => ({ role, content })), sessionId: sessionId.current, voice, builder }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? 'Request failed');
       sessionId.current = j.sessionId ?? sessionId.current;
@@ -82,7 +83,19 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider }: { mode
       setMsgs((m) => [...m, { role: 'assistant', content: `⚠️ ${e instanceof Error ? e.message : 'Something went wrong'}` }]);
     } finally { setBusy(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [msgs, busy, say]);
+  }, [msgs, busy, say, builder]);
+
+  /** Runs a step the agent asked for, then records the outcome in the conversation so the next turn knows about it. */
+  const confirmStep = useCallback(async (i: number, j: number, s: Step) => {
+    setBusy(true);
+    const r = await confirmToolAction(s.tool, s.args);
+    setMsgs((m) => [
+      ...m.map((x, k) => (k === i ? { ...x, steps: x.steps?.map((y, n) => (n === j ? { ...y, confirm: undefined, ok: r.ok, result: r.ok ? r.data ?? null : r.error } : y)) } : x)),
+      { role: 'assistant' as const, content: r.ok ? `✓ ${s.confirm}: done.` : `⚠️ ${s.confirm}: ${r.error}` },
+    ]);
+    setBusy(false);
+  }, []);
+  const dismissStep = (i: number, j: number) => setMsgs((m) => m.map((x, k) => (k === i ? { ...x, steps: x.steps?.map((y, n) => (n === j ? { ...y, confirm: undefined, ok: false, result: 'Cancelled by you' } : y)) } : x)));
 
   const stopListening = useCallback(() => { try { rec.current?.abort(); } catch { /* noop */ } setListening(false); setInterim(''); }, []);
 
@@ -128,7 +141,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider }: { mode
           <span className={cn('h-2 w-2 rounded-full', orbActive ? 'animate-pulse bg-cyan-400' : 'bg-emerald-400')} />
           <div>
             <div className="text-sm font-bold leading-none">{name}</div>
-            <div className="mt-1 font-mono text-[10px] text-white/40">{state}{provider ? ` · ${provider}` : ''}</div>
+            <div className="mt-1 font-mono text-[10px] text-white/40">{state}{provider ? ` · ${provider === 'anthropic' ? 'Claude' : provider === 'template' ? 'no AI key' : provider}` : ''}</div>
           </div>
         </div>
         <div className="flex items-center gap-1">
@@ -161,8 +174,18 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider }: { mode
                   <div className="flex items-center gap-2 font-mono text-[11px]">
                     <Wrench className="h-3 w-3 text-blue-400" />
                     <span className="text-white/80">{s.tool}</span>
-                    {s.ok ? <Check className="ml-auto h-3.5 w-3.5 text-emerald-400" /> : <AlertTriangle className="ml-auto h-3.5 w-3.5 text-amber-400" />}
+                    {s.confirm ? <span className="ml-auto text-amber-300">needs you</span> : s.ok ? <Check className="ml-auto h-3.5 w-3.5 text-emerald-400" /> : <AlertTriangle className="ml-auto h-3.5 w-3.5 text-amber-400" />}
                   </div>
+                  {s.confirm && (
+                    <div className="mt-2 space-y-2">
+                      <div className="text-xs font-semibold text-white/90">{s.confirm}?</div>
+                      {Object.entries(s.args).filter(([k]) => k !== 'user_confirmed').map(([k, v]) => <div key={k} dir="auto" className="break-words font-mono text-[11px] text-white/50">{k}: {typeof v === 'string' ? v : JSON.stringify(v)}</div>)}
+                      <div className="flex gap-2">
+                        <button className="btn-primary btn-sm" disabled={busy} onClick={() => confirmStep(i, j, s)}>Confirm</button>
+                        <button className="btn-ghost btn-sm" disabled={busy} onClick={() => dismissStep(i, j)}>Cancel</button>
+                      </div>
+                    </div>
+                  )}
                   {!s.ok && <div className="mt-1 text-[11px] text-amber-200/80">{String(s.result)}</div>}
                   {links(s).map((l) => <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="mt-1.5 mr-3 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-300 hover:underline">{l.label} <ExternalLink className="h-3 w-3" /></a>)}
                 </div>

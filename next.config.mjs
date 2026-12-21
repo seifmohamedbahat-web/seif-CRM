@@ -6,6 +6,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  outputFileTracingRoot: root,
   serverExternalPackages: ['postgres', 'nodemailer'],
   experimental: { serverActions: { bodySizeLimit: '4mb' } },
   // /setup applies db/schema.sql on first run — make sure the file ships with the serverless function.

@@ -14,7 +14,7 @@ export async function generateCaptions(idea: string, type: string, platforms: st
   const ai = await askJson<{ captions: Record<string, string>; script?: string }>(
     `You are the social copywriter for ${s.brand.name} (${s.brand.services}). Brand voice: confident, clear, builder-minded, no hype. Language: ${lang === 'ar-eg' ? 'Egyptian Arabic' : 'English'} (keep tech terms in English).
 Return {"captions": { "<platform>": string }, "script": string}. One caption per requested platform, tuned to it (Instagram: hook line + short body + 5-8 hashtags; LinkedIn: professional, no hashtag spam; X: <270 chars; TikTok/YouTube: short + hook). If type is reel, "script" = a 20-30s reel script with beats; otherwise "".`,
-    JSON.stringify({ idea, type, platforms }), 'fast');
+    JSON.stringify({ idea, type, platforms }), 'smart');
   if (ai?.captions) return { captions: ai.captions, script: ai.script ?? '' };
   const base = `${idea}\n\n— ${s.brand.name}`;
   return {

@@ -1,4 +1,12 @@
-export const env = (k: string) => (process.env[k] ?? '').trim();
+declare global {
+  // eslint-disable-next-line no-var
+  var __storedKeys: Record<string, string> | undefined;
+}
+/** Keys pasted in Connections, decrypted into memory by loadStoredKeys(). Real env vars always win. */
+export const storedKeys = () => (globalThis.__storedKeys ??= {});
+
+export const env = (k: string) => (process.env[k] ?? '').trim() || (storedKeys()[k] ?? '');
+export const fromEnv = (k: string) => (process.env[k] ?? '').trim().length > 0;
 export const has = (...keys: string[]) => keys.every((k) => env(k).length > 0);
 export const appUrl = () => (env('APP_URL') || 'http://localhost:3000').replace(/\/$/, '');
 export const isProd = () => process.env.NODE_ENV === 'production';

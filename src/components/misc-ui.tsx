@@ -4,7 +4,7 @@ import { Check, ExternalLink, Loader2, PlugZap, Undo2, Rocket, Eye } from 'lucid
 import { ActionButton, ActionForm } from './action';
 import { Pill } from './ui';
 import { useToast } from './toast';
-import { changeRequestAction, connectMetaAction, disconnectMetaAction, testConnectionAction, type Conn } from '@/actions/admin';
+import { changeRequestAction, connectMetaAction, disconnectMetaAction, forgetKeysAction, saveKeysAction, testConnectionAction, type Conn } from '@/actions/admin';
 import { syncSocialAction, updateProjectAction, weeklyReportAction } from '@/actions/crm';
 
 export type CR = { id: string; scope: string; repo: string; pr_number: number; pr_url: string; title: string; status: string; preview_url: string | null; created_by: string | null; created_at: string };
@@ -28,22 +28,42 @@ export function ChangeRequestRow({ c, canAct }: { c: CR; canAct: boolean }) {
 export function ConnRow({ c, extra }: { c: Conn; extra?: React.ReactNode }) {
   const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const toast = useToast();
+  const editable = (c.keys ?? []).filter((k) => k.set !== 'env');
+  const saved = editable.filter((k) => k.set === 'saved').map((k) => k.name);
   return (
-    <li className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
+    <li className="px-5 py-4">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${c.configured ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,.7)]' : 'bg-white/20'}`} aria-label={c.configured ? 'Connected' : 'Not connected'} />
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold">{c.name}</span>{c.free && <Pill tone="green">{c.free}</Pill>}</div>
           <p className="mt-0.5 text-xs text-muted">{c.detail}</p>
-          {!c.configured && <p className="mt-1.5 break-words font-mono text-[10px] text-white/35">Vercel env: {c.env.join(' · ')}{c.docs && <> · <a className="text-blue-300 hover:underline" target="_blank" rel="noreferrer" href={c.docs}>get key</a></>}</p>}
+          {!c.configured && <p className="mt-1.5 break-words font-mono text-[10px] text-white/35">{c.env.join(' · ')}{c.docs && <> · <a className="text-blue-300 hover:underline" target="_blank" rel="noreferrer" href={c.docs}>get key</a></>}</p>}
           {res && <p className={`mt-1.5 text-xs ${res.ok ? 'text-emerald-300' : 'text-red-300'}`}>{res.text}</p>}
         </div>
       </div>
       <div className="flex shrink-0 gap-2">
         {extra}
+        {editable.length > 0 && <button className={c.configured ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} onClick={() => setOpen((o) => !o)} aria-expanded={open}>{open ? 'Close' : c.configured ? 'Edit' : 'Connect'}</button>}
         {c.configured && <button className="btn-ghost btn-sm" disabled={busy} onClick={async () => { setBusy(true); const r = await testConnectionAction(c.id); setBusy(false); const text = r.ok ? String(r.data ?? 'OK') : r.error; setRes({ ok: r.ok, text }); if (!r.ok) toast(text, false); }}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlugZap className="h-3.5 w-3.5" />}Test</button>}
       </div>
+    </div>
+    {open && (
+      <ActionForm action={saveKeysAction} className="mt-4 grid gap-3 sm:ml-5 sm:grid-cols-2" onDone={(r) => r.ok && setOpen(false)}>
+        {editable.map((k) => (
+          <label key={k.name} className="block text-xs text-white/60">
+            <span className="font-mono text-[11px]">{k.name}{k.set === 'saved' && ' · saved'}</span>
+            <input name={k.name} type={k.secret ? 'password' : 'text'} className="field mt-1.5" dir="ltr" autoComplete="off" spellCheck={false} placeholder={k.set === 'saved' ? 'Leave empty to keep the saved value' : ''} />
+          </label>
+        ))}
+        <div className="flex gap-2 sm:col-span-2">
+          <button className="btn-primary btn-sm">Save</button>
+          {saved.length > 0 && <ActionButton className="btn-danger btn-sm" confirm={`Remove the saved ${saved.join(', ')}?`} run={() => forgetKeysAction(saved)}>Remove saved keys</ActionButton>}
+        </div>
+      </ActionForm>
+    )}
     </li>
   );
 }

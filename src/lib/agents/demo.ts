@@ -76,7 +76,7 @@ export async function buildConfig(c: Co): Promise<DemoConfig> {
   const ai = await askJson<{ tagline?: string; hero?: DemoConfig['hero']; about?: DemoConfig['about']; services?: DemoConfig['services']; why?: DemoConfig['why'] }>(
     SYSTEM,
     JSON.stringify({ language: c.language, name: c.name, category: c.industry, city: c.city, address: c.address, rating: c.rating, instagram_bio: c.bio }),
-    'fast',
+    'smart',
   );
   if (!ai) return base;
   return {

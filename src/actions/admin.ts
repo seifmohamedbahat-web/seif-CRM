@@ -5,10 +5,11 @@ import { checkPassword, hashPassword, requireAccess, requireUser } from '@/lib/a
 import { logActivity, userActor } from '@/lib/activity';
 import { ROLES, type Role } from '@/lib/rbac';
 import { randomToken } from '@/lib/crypto';
-import { appUrl, env, has } from '@/lib/env';
+import { appUrl, env, fromEnv, has } from '@/lib/env';
 import { getSettings, saveSetting, type Settings } from '@/lib/settings';
 import { safe } from './safe';
-import { activeProvider, chat } from '@/lib/llm';
+import { activeProvider, chat, claude, claudeError, model, type Tier } from '@/lib/llm';
+import { forgetKeys, isStorable, isStored, storeKeys } from '@/lib/stored-keys';
 import * as apify from '@/lib/integrations/apify';
 import * as hunter from '@/lib/integrations/hunter';
 import * as gh from '@/lib/integrations/github';
@@ -18,7 +19,7 @@ import { creds as metaCredsFn } from '@/lib/integrations/meta';
 import * as postiz from '@/lib/integrations/postiz';
 import { emailProvider } from '@/lib/integrations/email';
 import { googleStatus } from '@/lib/integrations/google';
-import { runTool } from '@/lib/agents/tools';
+import { confirmLabel, runTool } from '@/lib/agents/tools';
 
 const rv = (...p: string[]) => p.forEach((x) => revalidatePath(x));
 
@@ -90,18 +91,18 @@ export async function saveSettingsAction<K extends keyof Settings>(key: K, value
 }
 
 // ───── Connections ─────
-export type Conn = { id: string; name: string; group: string; configured: boolean; detail: string; env: string[]; docs?: string; free?: string };
+export type Conn = { id: string; name: string; group: string; configured: boolean; detail: string; env: string[]; docs?: string; free?: string; /** Keys this row accepts in the Connect form. */ keys?: { name: string; secret: boolean; set: 'env' | 'saved' | null }[] };
 
 export async function connectionList(): Promise<Conn[]> {
   const g = await googleStatus().catch(() => ({ connected: false } as { connected: boolean; email?: string }));
   const llm = activeProvider();
   const metaCreds = await metaCredsFn().catch(() => null);
-  return [
+  const list: Conn[] = [
     { id: 'db', name: 'Database (Supabase / Postgres)', group: 'Core', configured: has('DATABASE_URL'), detail: 'Leads, messages, payments, team', env: ['DATABASE_URL'], free: 'Supabase free tier' },
-    { id: 'llm', name: 'AI brain', group: 'Core', configured: llm !== 'template', detail: llm === 'template' ? 'Template mode (no key) — agents use built-in templates' : `Provider: ${llm}`, env: ['GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY', 'ANTHROPIC_API_KEY'], free: 'Gemini / Groq free tiers', docs: 'https://aistudio.google.com/apikey' },
+    { id: 'llm', name: 'Claude (the brain of every agent)', group: 'Core', configured: llm === 'anthropic', detail: llm === 'anthropic' ? `Chat and writing: ${model(llm, 'smart')} · Builder: ${model(llm, 'code')} · Classifying: ${model(llm, 'fast')}` : llm === 'template' ? 'Not connected. Agents run on built-in templates until you add your key.' : `Running on ${llm}. Add a Claude key to switch every agent to Claude.`, env: ['ANTHROPIC_API_KEY'], docs: 'https://platform.claude.com/settings/keys' },
     { id: 'apify', name: 'Apify (lead scraping)', group: 'Leads', configured: has('APIFY_TOKEN'), detail: 'Google Maps + Instagram lead agents', env: ['APIFY_TOKEN'], free: '$5/month free credit', docs: 'https://console.apify.com/settings/integrations' },
     { id: 'hunter', name: 'Hunter (email finder)', group: 'Leads', configured: has('HUNTER_API_KEY'), detail: 'Optional — finds emails for businesses with a domain', env: ['HUNTER_API_KEY'], free: '50 credits/month' },
-    { id: 'email', name: 'Email sending', group: 'Outreach', configured: !!emailProvider(), detail: emailProvider() ? `Sending via ${emailProvider()}` : 'Set RESEND_API_KEY or SMTP_*', env: ['RESEND_API_KEY', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'], free: 'Resend 100/day free', docs: 'https://resend.com/api-keys' },
+    { id: 'email', name: 'Email sending', group: 'Outreach', configured: !!emailProvider(), detail: emailProvider() ? `Sending via ${emailProvider()}` : 'Set RESEND_API_KEY or SMTP_*', env: ['RESEND_API_KEY', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS'], free: 'Resend 100/day free', docs: 'https://resend.com/api-keys' },
     { id: 'reply', name: 'Reply webhook', group: 'Outreach', configured: has('REPLY_WEBHOOK_SECRET'), detail: 'POST /api/webhooks/reply with x-webhook-secret', env: ['REPLY_WEBHOOK_SECRET'] },
     { id: 'cal', name: 'Cal.com (meetings)', group: 'Outreach', configured: has('CAL_WEBHOOK_SECRET'), detail: 'Webhook → /api/webhooks/cal marks meeting_booked', env: ['CAL_WEBHOOK_SECRET', 'CAL_BOOKING_URL'], free: 'Free plan', docs: 'https://cal.com/docs/developing/guides/automation/webhooks' },
     { id: 'google', name: 'Google (Drive + Gmail replies)', group: 'Workspace', configured: g.connected, detail: g.connected ? `Connected as ${g.email}` : has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Ready — click Connect' : 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'], free: 'Free', docs: 'https://console.cloud.google.com/apis/credentials' },
@@ -113,6 +114,42 @@ export async function connectionList(): Promise<Conn[]> {
     { id: 'postiz', name: 'Postiz (scheduler)', group: 'Social', configured: has('POSTIZ_URL', 'POSTIZ_API_KEY'), detail: 'Optional: TikTok, LinkedIn, X, YouTube posting', env: ['POSTIZ_URL', 'POSTIZ_API_KEY'], free: 'Self-hosted free' },
     { id: 'bland', name: 'Phone calls (Bland)', group: 'Voice', configured: has('BLAND_API_KEY'), detail: 'Seifo can call your phone (pay-per-minute, opt-in)', env: ['BLAND_API_KEY'] },
   ];
+  const plainText = ['OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'CAL_BOOKING_URL', 'VERCEL_TEAM_ID', 'POSTIZ_URL', 'GOOGLE_CLIENT_ID'];
+  return list.map((c) => ({ ...c, keys: c.env.filter(isStorable).map((name) => ({ name, secret: !plainText.includes(name), set: fromEnv(name) ? 'env' as const : isStored(name) ? 'saved' as const : null })) }));
+}
+
+/** Saves keys pasted in a Connections row (owner only). A Claude key is checked with Anthropic before it is stored. */
+export async function saveKeysAction(fd: FormData) {
+  return safe(async () => {
+    const me = await requireAccess('team', 'full');
+    const values: Record<string, string> = {};
+    for (const [k, v] of fd.entries()) if (isStorable(k) && typeof v === 'string' && v.trim()) values[k] = v.trim();
+    if (!Object.keys(values).length) throw new Error('Paste at least one value');
+    if (values.ANTHROPIC_API_KEY) await claude(values.ANTHROPIC_API_KEY).models.list({ limit: 1 }).catch((e) => { throw claudeError(e); });
+    await storeKeys(values);
+    await logActivity(userActor(me), `connected ${Object.keys(values).join(', ')}`, 'integration');
+    revalidatePath('/', 'layout');
+  }, 'Saved and encrypted');
+}
+export async function forgetKeysAction(names: string[]) {
+  return safe(async () => {
+    const me = await requireAccess('team', 'full');
+    await forgetKeys(names);
+    await logActivity(userActor(me), `removed ${names.join(', ')}`, 'integration');
+    revalidatePath('/', 'layout');
+  }, 'Removed');
+}
+
+/** Runs a step the agent asked for, after a person pressed Confirm. The role is re-checked inside runTool. */
+export async function confirmToolAction(name: string, args: Record<string, unknown>) {
+  return safe(async () => {
+    const me = await requireUser();
+    if (!confirmLabel(name)) throw new Error('Not a confirmable step');
+    const r = await runTool(name, { ...args, user_confirmed: true }, me);
+    if (!r.ok) throw new Error(String(r.result));
+    revalidatePath('/', 'layout');
+    return r.result;
+  }, 'Done');
 }
 
 export async function testConnectionAction(id: string) {
@@ -120,7 +157,7 @@ export async function testConnectionAction(id: string) {
     await requireAccess('team', 'full');
     switch (id) {
       case 'db': { await sql`select 1`; return 'Database reachable'; }
-      case 'llm': { if (activeProvider() === 'template') throw new Error('No LLM key set'); const r = await chat({ messages: [{ role: 'user', content: 'Reply with the single word OK' }], tier: 'fast', maxTokens: 10 }); return `${r.provider}: ${r.text.trim().slice(0, 40)}`; }
+      case 'llm': { const tiers: Tier[] = ['fast', 'smart', 'code']; const rs = await Promise.all(tiers.map((tier) => chat({ messages: [{ role: 'user', content: 'Reply with the single word OK' }], tier, maxTokens: 10 }))); return `Answered: ${rs.map((r) => r.model).join(', ')}`; }
       case 'apify': return `Apify user: ${(await apify.whoami()).data.username}`;
       case 'hunter': { await hunter.account(); return 'Hunter OK'; }
       case 'github_hq': return `GitHub: ${(await gh.me('hq')).login}`;

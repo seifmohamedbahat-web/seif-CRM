@@ -37,7 +37,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       {denied && <div className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">Your role ({r.replace('_', ' ')}) can&apos;t open that page.</div>}
       {provider === 'template' && can(r, 'team', 'full') && (
         <Link href="/settings/connections" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-blue-500/25 bg-blue-500/[0.07] px-4 py-3 text-sm text-blue-100 transition hover:bg-blue-500/10">
-          <span><b>AI is in template mode.</b> Agents still work with built-in copy. Add a free <span className="font-mono text-xs">GEMINI_API_KEY</span> to unlock real writing, voice intelligence and code editing.</span>
+          <span><b>Claude is not connected yet.</b> Agents are using built-in templates. Paste your Claude API key in Connections to turn on real writing, chat, voice and code editing.</span>
           <ArrowRight className="h-4 w-4 shrink-0" />
         </Link>
       )}

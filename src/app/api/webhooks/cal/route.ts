@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createHmac } from 'node:crypto';
 import { env } from '@/lib/env';
+import { loadStoredKeys } from '@/lib/stored-keys';
 import { safeEqual } from '@/lib/crypto';
 import { sql } from '@/lib/db';
 import { logActivity, SYSTEM } from '@/lib/activity';
@@ -10,6 +11,7 @@ type CalPayload = { triggerEvent: string; payload: { uid?: string; title?: strin
 /** Cal.com webhook: booking created → lead becomes meeting_booked (+ meetings row). Verifies x-cal-signature-256 (HMAC-SHA256). */
 export async function POST(req: Request) {
   const raw = await req.text();
+  await loadStoredKeys();
   const secret = env('CAL_WEBHOOK_SECRET');
   if (!secret) return NextResponse.json({ error: 'CAL_WEBHOOK_SECRET not set' }, { status: 503 });
   const sig = req.headers.get('x-cal-signature-256') ?? '';

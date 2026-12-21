@@ -1,0 +1,71 @@
+// The daily machine: research → ingest → demos → drafts → (auto-approve) → send → social sync → brief.
+// Triggered by Vercel cron (daily) and/or GitHub Actions (several times a day) through /api/cron/daily?stage=…
+import { sql } from '../db';
+import { getSettings } from '../settings';
+import { logActivity, SYSTEM, agentActor } from '../activity';
+import { startResearch, syncAllRunning } from './leads';
+import { createDrafts, sendDueEmails, sentToday } from './outreach';
+import { syncSocial } from './analytics';
+import { callOwner } from '../integrations/bland';
+import { has } from '../env';
+import { errMsg } from '../util';
+
+export type Stage = 'research' | 'process' | 'send' | 'brief' | 'all';
+
+export async function dailyBrief() {
+  const [m] = await sql`select
+    (select count(*)::int from companies where created_at > now() - interval '24 hours') new_leads,
+    (select count(*)::int from demos where created_at > now() - interval '24 hours') demos,
+    (select count(*)::int from messages where direction = 'out' and status = 'sent' and sent_at > now() - interval '24 hours') sent,
+    (select count(*)::int from messages where direction = 'in' and created_at > now() - interval '24 hours') replies,
+    (select count(*)::int from meetings where created_at > now() - interval '24 hours') meetings,
+    (select count(*)::int from messages where direction = 'out' and status = 'draft') pending`;
+  const text = `آخر 24 ساعة: ${m.new_leads} ليد جديد، ${m.demos} ديمو، ${m.sent} إيميل اتبعت، ${m.replies} رد، ${m.meetings} ميتنج. وفي ${m.pending} رسالة مستنية موافقتك.`;
+  return { ...m, text };
+}
+
+export async function runStage(stage: Stage) {
+  const s = await getSettings();
+  const out: Record<string, unknown> = {};
+  const [run] = await sql`insert into agent_runs (agent, status, input, created_by) values ('pipeline', 'running', ${sql.json({ stage } as never)}, 'cron') returning id`;
+  const step = async (name: string, fn: () => Promise<unknown>) => { try { out[name] = await fn(); } catch (e) { out[name] = { error: errMsg(e) }; } };
+
+  if (stage === 'research' || stage === 'all') {
+    await step('research', async () => {
+      if (!s.research.dailyEnabled) return 'disabled (enable in Agents → Daily automation)';
+      if (!has('APIFY_TOKEN')) return 'APIFY_TOKEN not set';
+      const started = [];
+      for (const p of s.research.presets) started.push(await startResearch(p, agentActor('lead-research')));
+      return { started: started.length };
+    });
+  }
+  if (stage === 'process' || stage === 'all') {
+    await step('ingest', () => syncAllRunning());
+    await step('drafts', async () => {
+      // Every researched lead with a reachable channel gets a demo + a drafted sequence (cap per day to stay sane).
+      const cap = 40;
+      const leads = await sql`select c.id from companies c where c.status in ('new','researched') and c.unsubscribed = false
+        and not exists (select 1 from messages m where m.company_id = c.id and m.direction = 'out')
+        and (exists (select 1 from contacts ct where ct.company_id = c.id and ct.email is not null) or c.instagram is not null or c.phone is not null)
+        order by c.score desc, c.created_at asc limit ${cap}`;
+      let ok = 0, failed = 0;
+      for (const l of leads) { try { await createDrafts(l.id, agentActor('outreach')); ok++; } catch { failed++; } }
+      return { drafted: ok, failed };
+    });
+  }
+  if (stage === 'send' || stage === 'all') {
+    await step('send', () => sendDueEmails(agentActor('outreach')));
+    await step('sent_today', () => sentToday());
+  }
+  if (stage === 'all') await step('social', () => syncSocial(agentActor('analytics')));
+  if (stage === 'brief' || stage === 'all') {
+    await step('brief', async () => {
+      const b = await dailyBrief();
+      if (s.voice.dailyCall && has('BLAND_API_KEY')) { await callOwner(s.voice.phone, `Deliver this daily brief in Egyptian Arabic: ${b.text}`, 'صباح الخير يا سيف، معاك سيفو.'); return { ...b, called: true }; }
+      return b;
+    });
+  }
+  await sql`update agent_runs set status = 'succeeded', output = ${sql.json(out as never)}, finished_at = now() where id = ${run.id}`;
+  await logActivity(SYSTEM, `pipeline stage "${stage}" finished`, 'agent_run', run.id);
+  return out;
+}

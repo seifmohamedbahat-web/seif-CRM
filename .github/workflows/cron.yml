@@ -1,0 +1,30 @@
+# Free, more-frequent automation than Vercel Hobby cron (which is limited to once a day).
+# Repo → Settings → Secrets: APP_URL (https://crm.yourdomain.com) and CRON_SECRET (same value as in Vercel).
+name: Seifo daily pipeline
+on:
+  schedule:
+    - cron: '0 4 * * *'   # 06:00 Cairo — start research runs
+    - cron: '30 4 * * *'  # 06:30 — ingest finished runs, build demos, draft outreach
+    - cron: '0 7 * * *'   # 09:00 — send approved emails (within the daily cap)
+    - cron: '0 11 * * *'  # 13:00 — send the rest of the cap / follow-ups due
+    - cron: '30 17 * * *' # 19:30 — daily brief
+  workflow_dispatch:
+    inputs:
+      stage: { description: 'research | process | send | brief | all', default: 'all' }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pick stage
+        id: s
+        run: |
+          if [ -n "${{ github.event.inputs.stage }}" ]; then echo "stage=${{ github.event.inputs.stage }}" >> $GITHUB_OUTPUT; exit 0; fi
+          case "${{ github.event.schedule }}" in
+            "0 4 * * *") echo "stage=research" >> $GITHUB_OUTPUT ;;
+            "30 4 * * *") echo "stage=process" >> $GITHUB_OUTPUT ;;
+            "0 7 * * *"|"0 11 * * *") echo "stage=send" >> $GITHUB_OUTPUT ;;
+            *) echo "stage=brief" >> $GITHUB_OUTPUT ;;
+          esac
+      - name: Call the CRM
+        run: |
+          curl --fail-with-body -sS -X POST -m 280 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ secrets.APP_URL }}/api/cron/daily?stage=${{ steps.s.outputs.stage }}"

@@ -1,0 +1,79 @@
+import { sql } from './db';
+
+export type Settings = {
+  brand: {
+    name: string; agent: string; tagline: string; email: string; phone: string; whatsapp: string;
+    instagram: string; linktree: string; bookingUrl: string; website: string; city: string; services: string;
+  };
+  offer: { demoNote: string; priceNote: string; deposit: string; delivery: string };
+  outreach: {
+    autoApprove: boolean; dailyEmailCap: number; senderName: string; footerAddress: string;
+    followupDays: [number, number]; igDailyDraftCap: number;
+  };
+  research: { dailyEnabled: boolean; presets: { mode: 'email' | 'instagram'; query: string; location: string; max: number }[] };
+  site: { repo: string; branch: string; configPath: string };
+  clients: { org: string; templateRepo: string };
+  voice: { lang: 'ar-EG' | 'en-US'; dailyCall: boolean; phone: string };
+};
+
+export const DEFAULTS: Settings = {
+  brand: {
+    name: 'Seif Mohamed',
+    agent: 'Seifo',
+    tagline: 'Shopify stores, custom websites, dashboards and booking systems for businesses in Egypt and abroad.',
+    email: 'seifmohamedbahat@gmail.com',
+    phone: '+201012648914',
+    whatsapp: '+201012648914',
+    instagram: 'seifo.2012',
+    linktree: 'https://linktr.ee/Seif0.2012',
+    bookingUrl: '',
+    website: 'https://seifo-portfolio.vercel.app',
+    city: 'Alexandria, Egypt',
+    services: 'Shopify stores, custom websites, dashboards, booking systems',
+  },
+  offer: {
+    demoNote: 'Free demo website, built for your business before you pay anything.',
+    priceNote: '',
+    deposit: '30–50%',
+    delivery: '5–7 days',
+  },
+  outreach: {
+    autoApprove: false,
+    dailyEmailCap: 30,
+    senderName: 'Seif Mohamed',
+    footerAddress: 'Seif Mohamed · Web developer · Alexandria, Egypt',
+    followupDays: [3, 7],
+    igDailyDraftCap: 30,
+  },
+  research: {
+    dailyEnabled: false,
+    presets: [
+      { mode: 'email', query: 'dental clinic', location: 'Alexandria, Egypt', max: 20 },
+      { mode: 'instagram', query: 'interior design', location: 'Alexandria', max: 20 },
+    ],
+  },
+  site: { repo: '', branch: 'main', configPath: 'site.config.json' },
+  clients: { org: '', templateRepo: '' },
+  voice: { lang: 'ar-EG', dailyCall: false, phone: '+201012648914' },
+};
+
+function merge<T>(base: T, over: unknown): T {
+  if (over && typeof over === 'object' && !Array.isArray(over) && base && typeof base === 'object' && !Array.isArray(base)) {
+    const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+    for (const [k, v] of Object.entries(over as Record<string, unknown>)) out[k] = merge((base as Record<string, unknown>)[k], v);
+    return out as T;
+  }
+  return (over === undefined ? base : over) as T;
+}
+
+export async function getSettings(): Promise<Settings> {
+  const rows = await sql`select key, value from settings`;
+  let s: Settings = structuredClone(DEFAULTS);
+  for (const r of rows) s = { ...s, [r.key]: merge((s as never)[r.key], r.value) } as Settings;
+  return s;
+}
+
+export async function saveSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
+  await sql`insert into settings (key, value) values (${key}, ${sql.json(value as never)})
+    on conflict (key) do update set value = excluded.value, updated_at = now()`;
+}

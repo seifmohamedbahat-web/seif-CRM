@@ -1,0 +1,41 @@
+import postgres from 'postgres';
+import { env, isProd } from './env';
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __sql: ReturnType<typeof postgres> | undefined;
+}
+
+function connect() {
+  const url = env('DATABASE_URL');
+  if (!url) throw new Error('DATABASE_URL is not set');
+  const remote = /supabase\.(co|com)|pooler\.|neon\.tech|sslmode=require/.test(url) || env('DATABASE_SSL') === 'true';
+  return postgres(url, {
+    max: isProd() ? 3 : 8,
+    prepare: false, // required for Supabase transaction pooler (port 6543)
+    ssl: remote ? 'require' : false,
+    idle_timeout: 20,
+    connect_timeout: 15,
+    onnotice: () => {},
+  });
+}
+
+// Lazy singleton so `next build` never needs a DB connection.
+export const sql: ReturnType<typeof postgres> = new Proxy((() => {}) as unknown as ReturnType<typeof postgres>, {
+  apply(_t, _this, args) {
+    globalThis.__sql ??= connect();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return (globalThis.__sql as any)(...args);
+  },
+  get(_t, prop) {
+    globalThis.__sql ??= connect();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const v = (globalThis.__sql as any)[prop];
+    return typeof v === 'function' ? v.bind(globalThis.__sql) : v;
+  },
+});
+
+/** Plain-JSON copy of DB rows (Dates → ISO strings, bigint/numeric → string) for passing to client components. */
+export function plain<T>(rows: T): T {
+  return JSON.parse(JSON.stringify(rows));
+}

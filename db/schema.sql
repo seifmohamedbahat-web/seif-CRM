@@ -1,0 +1,285 @@
+-- Seifo CRM schema (idempotent). Runs on any Postgres 14+ (Supabase included).
+create extension if not exists pgcrypto;
+
+create table if not exists users (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique,
+  name text not null default '',
+  password_hash text,
+  role text not null default 'sales' check (role in ('owner','sales','leads','content','client_builder')),
+  status text not null default 'active' check (status in ('invited','active','disabled')),
+  invite_token text unique,
+  invite_expires timestamptz,
+  created_at timestamptz not null default now(),
+  last_login_at timestamptz
+);
+
+create table if not exists companies (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  industry text,
+  country text,
+  city text,
+  address text,
+  phone text,
+  whatsapp text,
+  website text,
+  has_website boolean not null default false,
+  instagram text,
+  facebook text,
+  tiktok text,
+  linkedin text,
+  maps_url text,
+  source text not null default 'manual' check (source in ('google_maps','instagram','manual','csv','other')),
+  source_ref text,
+  status text not null default 'new' check (status in (
+    'new','researched','demo_ready','contacted','followup_1','followup_2','replied',
+    'meeting_booked','meeting_confirmed','deposit_paid','in_progress','delivered','paid_full','lost','unsubscribed')),
+  channel_pref text not null default 'email' check (channel_pref in ('email','instagram','whatsapp')),
+  language text not null default 'ar-eg' check (language in ('ar-eg','ar-gulf','en')),
+  rating numeric,
+  reviews_count int,
+  followers int,
+  bio text,
+  score int not null default 0,
+  notes text,
+  assigned_to uuid references users(id) on delete set null,
+  unsubscribed boolean not null default false,
+  last_contacted_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists companies_source_ref_uq on companies(source, source_ref) where source_ref is not null;
+create index if not exists companies_status_idx on companies(status);
+create index if not exists companies_created_idx on companies(created_at desc);
+
+create table if not exists contacts (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id) on delete cascade,
+  name text,
+  role text,
+  email text,
+  phone text,
+  linkedin text,
+  instagram text,
+  email_status text not null default 'unknown' check (email_status in ('unknown','valid','risky','invalid')),
+  is_primary boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create index if not exists contacts_company_idx on contacts(company_id);
+create index if not exists contacts_email_idx on contacts(lower(email));
+
+create table if not exists demos (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id) on delete cascade,
+  slug text not null unique,
+  config jsonb not null default '{}'::jsonb,
+  status text not null default 'live' check (status in ('live','archived')),
+  views int not null default 0,
+  first_viewed_at timestamptz,
+  last_viewed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists demos_company_idx on demos(company_id);
+
+create table if not exists messages (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id) on delete cascade,
+  contact_id uuid references contacts(id) on delete set null,
+  channel text not null check (channel in ('email','instagram','whatsapp')),
+  direction text not null default 'out' check (direction in ('out','in')),
+  step int not null default 0,
+  subject text,
+  body text not null default '',
+  status text not null default 'draft' check (status in ('draft','approved','sent','failed','received','skipped')),
+  scheduled_at timestamptz,
+  sent_at timestamptz,
+  opened boolean not null default false,
+  replied boolean not null default false,
+  reply_class text,
+  provider_id text,
+  error text,
+  created_by text,
+  created_at timestamptz not null default now()
+);
+create index if not exists messages_company_idx on messages(company_id, created_at);
+create index if not exists messages_due_idx on messages(status, scheduled_at);
+
+create table if not exists meetings (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid references companies(id) on delete set null,
+  title text,
+  starts_at timestamptz,
+  link text,
+  attendee_email text,
+  confirmed boolean not null default false,
+  attended boolean,
+  outcome text,
+  source text not null default 'manual',
+  external_id text unique,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists client_projects (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid references companies(id) on delete set null,
+  name text not null,
+  repo text,
+  repo_url text,
+  vercel_project text,
+  vercel_url text,
+  supabase_project text,
+  drive_folder_url text,
+  status text not null default 'in_progress' check (status in ('in_progress','review','delivered','handed_over')),
+  handed_over boolean not null default false,
+  notes text,
+  created_by text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists payments (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid references companies(id) on delete set null,
+  project_id uuid references client_projects(id) on delete set null,
+  kind text not null default 'deposit' check (kind in ('deposit','balance','other')),
+  amount numeric not null,
+  currency text not null default 'EGP',
+  paid_at timestamptz not null default now(),
+  note text,
+  logged_by text
+);
+
+create table if not exists proposals (
+  id uuid primary key default gen_random_uuid(),
+  platform text not null default 'upwork' check (platform in ('upwork','fiverr','other')),
+  job_title text,
+  job_text text not null,
+  screening_questions text,
+  budget text,
+  extracted jsonb,
+  proposal text,
+  fiverr_version text,
+  screening_answers text,
+  portfolio_picks jsonb,
+  status text not null default 'draft' check (status in ('draft','sent','replied','won','lost')),
+  created_by text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists posts (
+  id uuid primary key default gen_random_uuid(),
+  type text not null default 'post' check (type in ('post','carousel','story','reel')),
+  idea text not null,
+  captions jsonb not null default '{}'::jsonb,
+  script text,
+  media_urls jsonb not null default '[]'::jsonb,
+  platforms text[] not null default '{instagram}',
+  status text not null default 'idea' check (status in ('idea','written','designed','approved','published','rejected')),
+  note text,
+  scheduled_at timestamptz,
+  published_at timestamptz,
+  publish_result jsonb,
+  created_by text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists social_stats (
+  id uuid primary key default gen_random_uuid(),
+  platform text not null,
+  date date not null,
+  followers int,
+  reach int,
+  impressions int,
+  engagement numeric,
+  posts_count int,
+  raw jsonb,
+  unique (platform, date)
+);
+
+create table if not exists agent_runs (
+  id uuid primary key default gen_random_uuid(),
+  agent text not null,
+  status text not null default 'running' check (status in ('running','succeeded','failed')),
+  input jsonb,
+  output jsonb,
+  external_id text,
+  error text,
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  created_by text
+);
+create index if not exists agent_runs_started_idx on agent_runs(started_at desc);
+
+create table if not exists activity_log (
+  id bigserial primary key,
+  actor_type text not null default 'user' check (actor_type in ('user','agent','system')),
+  actor text,
+  action text not null,
+  entity text,
+  entity_id text,
+  meta jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists activity_created_idx on activity_log(created_at desc);
+
+create table if not exists settings (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+-- OAuth tokens only (Google). Values are AES-GCM encrypted by the app. API keys live in env vars, never here.
+create table if not exists integrations (
+  provider text primary key,
+  secret text,
+  meta jsonb,
+  status text not null default 'disconnected',
+  last_error text,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists chat_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references users(id) on delete cascade,
+  title text,
+  messages jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists suppression (
+  email text primary key,
+  reason text,
+  created_at timestamptz not null default now()
+);
+
+-- Defense in depth: the app connects with the owner role (bypasses RLS), but enabling RLS with no policies
+-- means Supabase's public REST/anon key can never read or write any of these tables.
+do $$
+declare t text;
+begin
+  for t in select unnest(array['users','companies','contacts','demos','messages','meetings','client_projects','payments',
+    'proposals','posts','social_stats','agent_runs','activity_log','settings','integrations','chat_sessions','suppression'])
+  loop
+    execute format('alter table %I enable row level security', t);
+  end loop;
+end $$;
+
+-- Builder agent: every code change is a pull request (preview first, then Publish / Revert).
+create table if not exists change_requests (
+  id uuid primary key default gen_random_uuid(),
+  scope text not null default 'hq' check (scope in ('hq','clients')),
+  repo text not null,
+  pr_number int not null,
+  pr_url text not null,
+  branch text,
+  head_sha text,
+  title text not null,
+  summary text,
+  status text not null default 'open' check (status in ('open','merged','reverted','closed')),
+  preview_url text,
+  revert_of uuid references change_requests(id) on delete set null,
+  created_by text,
+  created_at timestamptz not null default now()
+);
+alter table change_requests enable row level security;

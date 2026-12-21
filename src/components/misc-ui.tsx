@@ -1,0 +1,104 @@
+'use client';
+import { useState } from 'react';
+import { Check, ExternalLink, Loader2, PlugZap, Undo2, Rocket, Eye } from 'lucide-react';
+import { ActionButton, ActionForm } from './action';
+import { Pill } from './ui';
+import { useToast } from './toast';
+import { changeRequestAction, connectMetaAction, disconnectMetaAction, testConnectionAction, type Conn } from '@/actions/admin';
+import { syncSocialAction, updateProjectAction, weeklyReportAction } from '@/actions/crm';
+
+export type CR = { id: string; scope: string; repo: string; pr_number: number; pr_url: string; title: string; status: string; preview_url: string | null; created_by: string | null; created_at: string };
+
+export function ChangeRequestRow({ c, canAct }: { c: CR; canAct: boolean }) {
+  return (
+    <li className="space-y-2.5 px-5 py-4">
+      <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold">{c.title}</span><Pill tone={c.status === 'open' ? 'amber' : c.status === 'merged' ? 'green' : 'gray'}>{c.status}</Pill><Pill tone="gray">{c.scope === 'hq' ? 'my site' : 'client'}</Pill></div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-white/40"><span>{c.repo}#{c.pr_number}</span><span>by {c.created_by}</span></div>
+      <div className="flex flex-wrap gap-2">
+        <a href={c.pr_url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm"><ExternalLink className="h-3.5 w-3.5" />PR</a>
+        {c.preview_url && <a href={c.preview_url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm"><Eye className="h-3.5 w-3.5" />Preview</a>}
+        {canAct && c.status === 'open' && <ActionButton run={() => changeRequestAction(c.id, 'preview')}><Eye className="h-3.5 w-3.5" />Refresh preview</ActionButton>}
+        {canAct && c.status === 'open' && <ActionButton className="btn-primary btn-sm" confirm="Merge to main? It goes live on Vercel in about a minute." run={() => changeRequestAction(c.id, 'publish')}><Rocket className="h-3.5 w-3.5" />Publish</ActionButton>}
+        {canAct && c.status === 'merged' && <ActionButton className="btn-danger btn-sm" confirm="Open a revert PR for this change?" run={() => changeRequestAction(c.id, 'revert')}><Undo2 className="h-3.5 w-3.5" />Revert</ActionButton>}
+      </div>
+    </li>
+  );
+}
+
+export function ConnRow({ c, extra }: { c: Conn; extra?: React.ReactNode }) {
+  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  return (
+    <li className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${c.configured ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,.7)]' : 'bg-white/20'}`} aria-label={c.configured ? 'Connected' : 'Not connected'} />
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-bold">{c.name}</span>{c.free && <Pill tone="green">{c.free}</Pill>}</div>
+          <p className="mt-0.5 text-xs text-muted">{c.detail}</p>
+          {!c.configured && <p className="mt-1.5 break-words font-mono text-[10px] text-white/35">Vercel env: {c.env.join(' · ')}{c.docs && <> · <a className="text-blue-300 hover:underline" target="_blank" rel="noreferrer" href={c.docs}>get key</a></>}</p>}
+          {res && <p className={`mt-1.5 text-xs ${res.ok ? 'text-emerald-300' : 'text-red-300'}`}>{res.text}</p>}
+        </div>
+      </div>
+      <div className="flex shrink-0 gap-2">
+        {extra}
+        {c.configured && <button className="btn-ghost btn-sm" disabled={busy} onClick={async () => { setBusy(true); const r = await testConnectionAction(c.id); setBusy(false); const text = r.ok ? String(r.data ?? 'OK') : r.error; setRes({ ok: r.ok, text }); if (!r.ok) toast(text, false); }}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlugZap className="h-3.5 w-3.5" />}Test</button>}
+      </div>
+    </li>
+  );
+}
+
+export function SyncSocial() {
+  return <ActionButton className="btn-ghost" run={syncSocialAction}>Sync now</ActionButton>;
+}
+
+export function WeeklyReport() {
+  const [text, setText] = useState('');
+  return (
+    <div className="space-y-3 p-5">
+      <ActionButton className="btn-ghost btn-sm" run={weeklyReportAction} onDone={(r) => r.ok && setText((r.data as { report: string }).report)}><Check className="h-3.5 w-3.5" />Generate this week&apos;s report</ActionButton>
+      {text && <p dir="auto" className="whitespace-pre-wrap rounded-xl border border-white/[0.08] bg-black/30 p-4 text-sm leading-relaxed text-white/80">{text}</p>}
+    </div>
+  );
+}
+
+export function ProjectControls({ id, status, handedOver }: { id: string; status: string; handedOver: boolean }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {['in_progress', 'review', 'delivered'].filter((s) => s !== status).map((s) => <ActionButton key={s} run={() => updateProjectAction(id, { status: s })}>{s.replace('_', ' ')}</ActionButton>)}
+      {!handedOver && <ActionButton className="btn-ghost btn-sm" confirm="Mark as handed over to the client's own accounts (repo + Vercel transferred)?" run={() => updateProjectAction(id, { handed_over: true, status: 'handed_over' })}>Mark handed over</ActionButton>}
+    </div>
+  );
+}
+
+export function MetaWizard({ connected, label }: { connected: boolean; label?: string }) {
+  const [open, setOpen] = useState(!connected);
+  return (
+    <div className="space-y-4 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs leading-relaxed text-muted">{connected ? <>Connected: <b className="text-white">{label}</b>. The Page token saved here does not expire.</> : 'Connect Facebook + Instagram in one paste. Free — Meta developer apps cost nothing, and your own accounts never need app review.'}</p>
+        <div className="flex gap-2">
+          <button className="btn-ghost btn-sm" onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : connected ? 'Reconnect' : 'Show steps'}</button>
+          {connected && <ActionButton className="btn-danger btn-sm" confirm="Disconnect Meta?" run={disconnectMetaAction}>Disconnect</ActionButton>}
+        </div>
+      </div>
+      {open && (
+        <>
+          <ol className="list-decimal space-y-1.5 pl-5 text-xs leading-relaxed text-white/60">
+            <li>Open <a className="text-blue-300 underline" target="_blank" rel="noreferrer" href="https://developers.facebook.com/apps/creation/">developers.facebook.com → Create app</a> → use case <b>Other</b> → type <b>Business</b>. Copy <b>App ID</b> and <b>App secret</b> (Settings → Basic).</li>
+            <li>Your Instagram must be a <b>Business/Creator</b> account linked to a Facebook <b>Page</b> (Instagram → Settings → Account type, then Page → Linked accounts).</li>
+            <li>Open <a className="text-blue-300 underline" target="_blank" rel="noreferrer" href="https://developers.facebook.com/tools/explorer/">Graph API Explorer</a> → pick your app → <b>Generate Access Token</b> → tick: <span className="font-mono text-white/70">pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish, instagram_manage_insights, business_management</span> → approve your Page + Instagram.</li>
+            <li>Paste the three values below. The CRM swaps it for a long-lived token and finds your Page and Instagram IDs by itself.</li>
+          </ol>
+          <ActionForm action={connectMetaAction} className="grid gap-3 sm:grid-cols-3" onDone={(r) => r.ok && setOpen(false)}>
+            <input name="app_id" className="field" placeholder="App ID" dir="ltr" required autoComplete="off" />
+            <input name="app_secret" type="password" className="field" placeholder="App secret" dir="ltr" required autoComplete="off" />
+            <input name="token" type="password" className="field" placeholder="Token from Graph API Explorer" dir="ltr" required autoComplete="off" />
+            <button className="btn-primary sm:col-span-3">Connect Facebook + Instagram</button>
+          </ActionForm>
+          <p className="text-[11px] text-white/35">The app secret is used once for the token swap and is not stored. Only the encrypted Page token is saved.</p>
+        </>
+      )}
+    </div>
+  );
+}

@@ -20,7 +20,7 @@ const launch = (exe: string, args: string[]) => new Promise<void>((ok, no) => {
 const explorer = join(process.env.SystemRoot ?? 'C:\\Windows', 'explorer.exe');
 
 const FIXED: Record<string, [string, string[]]> = { explorer: [explorer, []], files: [explorer, []], notepad: ['notepad.exe', []], calculator: ['calc.exe', []] };
-const ROOTS = () => ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Seifo Sites'].flatMap((d) => [join(homedir(), d), join(homedir(), 'OneDrive', d)]).filter((p) => existsSync(p));
+const ROOTS = () => ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Videos', 'Seifo Sites'].flatMap((d) => [join(homedir(), d), join(homedir(), 'OneDrive', d)]).filter((p) => existsSync(p));
 
 function walk(dir: string, depth: number, hit: (path: string, isDir: boolean) => boolean): boolean {
   let list; try { list = readdirSync(dir, { withFileTypes: true }); } catch { return true; }
@@ -32,6 +32,9 @@ function walk(dir: string, depth: number, hit: (path: string, isDir: boolean) =>
   }
   return true;
 }
+
+/** Visits the owner's own folders until `hit` returns false. */
+export const walkOwn = (depth: number, hit: (path: string, isDir: boolean) => boolean) => { for (const r of ROOTS()) if (!walk(r, depth, hit)) return; };
 
 /** Every app in the Start menu, by name. Uninstallers and setup tools are left out. */
 export function startMenuApps(): { name: string; path: string }[] {
@@ -81,7 +84,7 @@ const RUNS_CODE = /\.(exe|msi|msix|bat|cmd|com|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|h
 export function ownPath(p: string): string {
   if (!existsSync(p)) throw new Error('That file or folder does not exist');
   const full = realpathSync(resolve(p));
-  if (!ROOTS().some((r) => full === realpathSync(r) || full.startsWith(realpathSync(r) + sep))) throw new Error('Only Desktop, Documents, Downloads, Pictures and Seifo Sites are allowed');
+  if (!ROOTS().some((r) => full === realpathSync(r) || full.startsWith(realpathSync(r) + sep))) throw new Error('Only Desktop, Documents, Downloads, Pictures, Videos and Seifo Sites are allowed');
   return full;
 }
 export async function openPath(p: string) {

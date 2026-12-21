@@ -10,6 +10,8 @@ export const SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/gmail.send',
   'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/youtube.readonly',
+  'https://www.googleapis.com/auth/youtube.upload',
   'openid', 'email',
 ];
 export const redirectUri = () => `${appUrl()}/api/google/callback`;
@@ -37,7 +39,7 @@ export async function googleStatus(): Promise<{ connected: boolean; email?: stri
   return r?.status === 'connected' ? { connected: true, email: (r.meta as { email?: string })?.email } : { connected: false };
 }
 
-async function accessToken(): Promise<string> {
+export async function accessToken(): Promise<string> {
   const [r] = await sql`select secret from integrations where provider = 'google' and status = 'connected'`;
   if (!r?.secret) throw new Error('Google is not connected (Settings → Connections).');
   const j = await jfetch<{ access_token: string }>('https://oauth2.googleapis.com/token', {
@@ -59,6 +61,13 @@ export async function createDriveFolder(name: string, parent?: string) {
 export const listDrive = async (q = "trashed = false") =>
   (await g<{ files: { id: string; name: string; mimeType: string; webViewLink?: string; modifiedTime: string }[] }>(
     `https://www.googleapis.com/drive/v3/files?pageSize=50&orderBy=modifiedTime desc&fields=files(id,name,mimeType,webViewLink,modifiedTime)&q=${encodeURIComponent(q)}`)).files;
+
+/** Sends one plain text email from the connected Gmail account. */
+export async function sendGmail(m: { to: string; subject: string; text: string }) {
+  if (/[\r\n]/.test(m.to)) throw new Error('Bad address');
+  const raw = [`To: ${m.to}`, `Subject: =?UTF-8?B?${Buffer.from(m.subject).toString('base64')}?=`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', Buffer.from(m.text).toString('base64')].join('\r\n');
+  return g<{ id: string }>('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', body: JSON.stringify({ raw: Buffer.from(raw).toString('base64url') }) });
+}
 
 /** Replies from known lead emails (read-only Gmail). */
 export async function gmailRepliesFrom(emails: string[], newerThanDays = 7) {

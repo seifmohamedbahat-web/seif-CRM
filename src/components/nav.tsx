@@ -5,12 +5,13 @@ import { useState } from 'react';
 import { LogOut, Menu, X } from 'lucide-react';
 import { LogoMark, Wordmark } from './logo';
 import { QuickAdd, type AddKind } from './quick-add';
+import { Bell } from './bell';
 import { cn } from '@/lib/util';
 
 export type NavItem = { href: string; label: string; badge?: number };
 export type NavGroup = { title: string; items: NavItem[] };
 
-export function Sidebar({ groups, user, add, logout }: { groups: NavGroup[]; user: { name: string; email: string; role: string }; add: AddKind[]; logout: () => Promise<void> }) {
+export function Sidebar({ groups, user, add, logout, bell }: { /** Owners see notifications. */ bell: boolean; groups: NavGroup[]; user: { name: string; email: string; role: string }; add: AddKind[]; logout: () => Promise<void> }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const active = (h: string) => (h === '/leads' ? path === '/leads' || (path.startsWith('/leads/') && !path.startsWith('/leads/pipeline')) : path === h || path.startsWith(h + '/'));
@@ -55,6 +56,7 @@ export function Sidebar({ groups, user, add, logout }: { groups: NavGroup[]; use
         <div className="lg:hidden"><Wordmark /></div>
         <div className="flex items-center gap-2">
           {add.length > 0 && <QuickAdd kinds={add} />}
+          {bell && <Bell />}
           <button onClick={() => setOpen(true)} className="rounded-lg p-2 text-white/70 hover:bg-white/10 lg:hidden" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
         </div>
       </div>

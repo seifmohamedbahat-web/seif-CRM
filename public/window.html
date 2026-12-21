@@ -1,0 +1,7 @@
+<!doctype html>
+<meta charset="utf-8"><title>Seifo CRM</title><style>body{background:#050505}</style>
+<script>
+// The desktop icon opens this page first: in the app window Seifo listens for its name from the start, unless it was turned off there.
+try { if (localStorage.getItem('seifo.wake') === null) localStorage.setItem('seifo.wake', '1'); } catch (e) { /* storage may be blocked */ }
+location.replace('/dashboard');
+</script>

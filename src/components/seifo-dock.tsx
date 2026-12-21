@@ -6,12 +6,15 @@ import { usePathname } from 'next/navigation';
 import { LogoMark } from './logo';
 import { SeifoConsole } from './seifo-console';
 import { useToast } from './toast';
-import { heardWake } from '@/lib/wake';
+import { heardWake, heardWakeUp } from '@/lib/wake';
+
+/** One wake-up. `news` = read the news first. */
+export type Ask = { text: string; n: number; news?: boolean };
 
 type Rec = { start(): void; abort(): void; lang: string; continuous: boolean; interimResults: boolean; onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null };
 
 /** Keeps the microphone open for the wake word only, and lets go of it while a chat listens or speaks. */
-function useWake(on: boolean, onWake: (rest: string) => void, onBlocked: () => void) {
+function useWake(on: boolean, onWake: (rest: string, news?: boolean) => void, onBlocked: () => void) {
   const cb = useRef({ onWake, onBlocked });
   cb.current = { onWake, onBlocked };
   const [busy, setBusy] = useState(false);
@@ -24,8 +27,13 @@ function useWake(on: boolean, onWake: (rest: string) => void, onBlocked: () => v
     let live = true, timer: ReturnType<typeof setTimeout> | undefined;
     const r = new C();
     r.lang = localStorage.getItem('seifo.lang') === 'en-US' ? 'en-US' : 'ar-EG';
-    r.continuous = true; r.interimResults = false;
-    r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) { const rest = heardWake(e.results[i][0].transcript); if (rest !== null && live) { live = false; r.abort(); cb.current.onWake(rest); return; } } };
+    r.continuous = true; r.interimResults = true;
+    r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) { 
+      const said = e.results[i][0].transcript;
+      // "Wake up" is complete the moment it is heard. A name may be followed by a command, so that one waits for the end of the sentence.
+      const up = heardWakeUp(said), rest = up ? '' : e.results[i].isFinal ? heardWake(said) : null;
+      if (live && (up || rest !== null)) { live = false; r.abort(); cb.current.onWake(rest ?? '', up); return; }
+    } };
     r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { live = false; cb.current.onBlocked(); } };
     r.onend = () => { if (live) timer = setTimeout(() => { try { r.start(); } catch { /* already running */ } }, 400); };
     try { r.start(); } catch { /* already running */ }
@@ -36,12 +44,12 @@ function useWake(on: boolean, onWake: (rest: string) => void, onBlocked: () => v
 export function SeifoDock({ provider }: { provider: string }) {
   const [open, setOpen] = useState(false);
   const [wake, setWake] = useState(false);
-  const [ask, setAsk] = useState<{ text: string; n: number } | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
   const toast = useToast();
   const path = usePathname();
   useEffect(() => { try { setWake(localStorage.getItem('seifo.wake') === '1'); } catch { /* storage may be blocked */ } }, []);
   const turn = (v: boolean) => { setWake(v); try { localStorage.setItem('seifo.wake', v ? '1' : '0'); } catch { /* ignore */ } };
-  useWake(wake, (text) => { setOpen(true); setAsk((a) => ({ text, n: (a?.n ?? 0) + 1 })); }, () => { turn(false); toast('The microphone is blocked, or this browser has no speech recognition. Use Chrome or Edge.', false); });
+  useWake(wake, (text, news) => { setOpen(true); setAsk((a) => ({ text, news, n: (a?.n ?? 0) + 1 })); }, () => { turn(false); toast('The microphone is blocked, or this browser has no speech recognition. Use Chrome or Edge.', false); });
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') { e.preventDefault(); setOpen((o) => !o); } if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', k);
@@ -59,7 +67,7 @@ export function SeifoDock({ provider }: { provider: string }) {
         </div>
       )}
       <div className="fixed bottom-5 right-4 z-40 flex items-stretch overflow-hidden rounded-lg border border-white/15 bg-[#0d0d0e] text-sm font-medium sm:right-6">
-        <button onClick={() => turn(!wake)} aria-pressed={wake} title="When on, the browser listens for “Hey Seifo” or «يا سيفو». Chrome sends the sound to Google to turn it into text." className="flex items-center gap-2 border-r border-white/15 px-3 text-xs text-white/70 hover:bg-[#161617]"><span className={`h-2 w-2 rounded-full ${wake ? 'bg-emerald-400' : 'bg-white/25'}`} /><span className="sr-only sm:not-sr-only">{wake ? 'Listening for “Hey Seifo”' : '“Hey Seifo” is off'}</span></button>
+        <button onClick={() => turn(!wake)} aria-pressed={wake} title="When on, say “Hey Seif, wake up” / «هي سيف ويك اب» for the news, or “Hey Seifo” / «يا سيفو» and a command. Chrome and Edge send the sound to Google or Microsoft to turn it into text." className="flex items-center gap-2 border-r border-white/15 px-3 text-xs text-white/70 hover:bg-[#161617]"><span className={`h-2 w-2 rounded-full ${wake ? 'bg-emerald-400' : 'bg-white/25'}`} /><span className="sr-only sm:not-sr-only">{wake ? 'Say “Hey Seif, wake up”' : '“Hey Seif” is off'}</span></button>
         <button onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Ctrl+J" className="flex items-center gap-2.5 py-2 pl-2 pr-4 hover:bg-[#161617]"><LogoMark size={28} />Ask Seifo</button>
       </div>
     </>

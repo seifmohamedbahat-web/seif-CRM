@@ -11,6 +11,7 @@ import { syncSocial } from './analytics';
 import { callOwner } from '../integrations/bland';
 import { has } from '../env';
 import { errMsg } from '../util';
+import { notify } from '../notify';
 
 export type Stage = 'research' | 'process' | 'send' | 'brief' | 'all';
 
@@ -70,6 +71,8 @@ export async function runStage(stage: Stage) {
     });
   }
   await sql`update agent_runs set status = 'succeeded', output = ${sql.json(out as never)}, finished_at = now() where id = ${run.id}`;
+  const drafted = (out.drafts as { drafted?: number } | undefined)?.drafted ?? 0;
+  if (drafted) await notify({ kind: 'agent', title: `${drafted} ${drafted === 1 ? 'lead has a demo and messages' : 'leads have demos and messages'} ready for you`, body: 'Nothing is sent until you approve it.', href: '/outreach' });
   await logActivity(SYSTEM, `pipeline stage "${stage}" finished`, 'agent_run', run.id);
   return out;
 }

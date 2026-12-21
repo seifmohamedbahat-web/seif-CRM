@@ -7,24 +7,38 @@ Replace `YOUR-APP` with your address. On your own computer that is `http://local
 ## 0. AI: Claude, Gemini or ChatGPT
 Create a key at https://platform.claude.com/settings/keys, then Connections → **Claude** → Connect. The key is checked before it is saved.
 
-## Install it as an app
-Open your deployed URL in Chrome/Edge/Safari → **Install Seifo CRM as an app** chip (or browser menu → *Install* / iOS: Share → *Add to Home Screen*). It opens in its own window like a desktop/phone app.
+## Install it on your phone
+A phone only installs a page that has an https address, so the CRM has to be online first. One command does the database part:
+
+```
+npm run online
+```
+
+It asks for your Supabase address (hidden while you paste), moves your data there, points this computer at the same database and copies the four settings Vercel needs. Then follow the steps it prints. On the phone: Android Chrome → **Install app**; iPhone Safari → Share → **Add to Home Screen**. After that open Notifications in the CRM and press **Turn on** for that phone.
+
+Videos and computer control stay on your own computer.
 
 ## 1. Facebook + Instagram (Meta): inside the CRM, no env vars
 1. Instagram → Settings → **Account type → Professional (Business/Creator)**, and link it to a Facebook **Page** (Page → Linked accounts).
 2. https://developers.facebook.com/apps/creation/ → use case **Other** → type **Business** → create. Settings → Basic → copy **App ID** + **App secret**.
 3. https://developers.facebook.com/tools/explorer/ → choose your app → *Generate Access Token* → tick `pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish, instagram_manage_insights, business_management` → approve your Page + Instagram.
 4. CRM → **Admin → Connections → Connect Facebook + Instagram** → paste App ID, App secret, token → done. It stores a non-expiring Page token (encrypted) and finds your Page + Instagram IDs itself.
-Your own accounts work in the app's *Development* mode: **no app review** needed. Publishing needs a **public image/video URL** (Meta downloads it).
+Your own accounts work in the app's *Development* mode: **no app review** needed. Videos from your computer are sent to Meta directly. Images need a public address.
 
 ## 2. TikTok
-Direct TikTok API posting needs an audited app, so: connect TikTok in **Windsor.ai** (free for one source) → copy its API key → env `WINDSOR_API_KEY` (stats flow into Analytics). To *post* to TikTok use Postiz (self-hosted, free) or post by hand from the Content page.
+1. https://developers.tiktok.com/apps → create an app. Add **Login Kit**, **Display API** and **Content Posting API**.
+2. Login Kit: choose **Desktop** for the CRM on your computer (**Web** for the online one) and add the redirect address shown at the bottom of Connections.
+3. While TikTok has not reviewed the app, use its **Sandbox** and add your own TikTok account there as a target user.
+4. Connections → **TikTok** → paste the client key and secret → **Connect TikTok**.
 
-## 3. Google (Calendar, Meet, Gmail, Drive)
-1. https://console.cloud.google.com → new project → **APIs & Services → Library**: enable **Google Calendar API**, **Google Drive API** and **Gmail API**.
+A video you publish goes to your TikTok inbox as a draft. You open TikTok, add the caption and post it. TikTok keeps at most five waiting drafts per day.
+
+## 3. Google (Calendar, Meet, Gmail, Drive, YouTube)
+1. https://console.cloud.google.com → new project → **APIs & Services → Library**: enable **Google Calendar API**, **Google Drive API**, **Gmail API** and **YouTube Data API v3**.
 2. **OAuth consent screen** → External → add your Gmail as a *test user* → later click **Publish app** (otherwise Google expires the connection every 7 days). Unverified warning on first login is normal for your own app: *Advanced → continue*.
 3. **Credentials → Create OAuth client ID → Web application** → redirect URI: `https://YOUR-APP/api/google/callback` (and `http://localhost:3000/api/google/callback` for your computer).
-4. Connections → Google → paste both values → **Connect Google**. If you connected before Calendar was added, press **Reconnect**.
+4. Connections → Google → paste both values → **Connect Google**. If you connected before Calendar was added, press **Reconnect**. The same goes for YouTube.
+5. YouTube keeps videos uploaded by a new Google project private until Google has checked the project. You can switch each one to public in YouTube Studio.
 
 ## 4. GitHub (Builder agent edits your site)
 Two tokens on purpose (https://github.com/settings/personal-access-tokens/new):

@@ -6,6 +6,13 @@ import * as meta from '../integrations/meta';
 import { linkedinStatus, publishLinkedIn } from '../integrations/linkedin';
 import * as postiz from '../integrations/postiz';
 import { errMsg } from '../util';
+import { extname } from 'node:path';
+import { ownPath } from '../computer';
+import { MIME } from '../media';
+import { isLocal } from '../local';
+import { sendToInbox, tiktokStatus } from '../integrations/tiktok';
+import { uploadVideo } from '../integrations/youtube';
+import { googleStatus } from '../integrations/google';
 
 export const PLATFORMS = ['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'youtube'] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -24,6 +31,17 @@ Return {"captions": { "<platform>": string }, "script": string}. One caption per
   };
 }
 
+/** One video from this computer to one account. */
+async function publishFile(pl: Platform, f: { path: string; mime: string }, caption: string, title: string): Promise<string> {
+  if ((pl === 'instagram' || pl === 'facebook') && (await meta.metaConfigured())) return `published:${(pl === 'instagram' ? await meta.reelFromFile(f.path, caption) : await meta.pageReelFromFile(f.path, caption)).id}`;
+  if (pl === 'youtube' && (await googleStatus()).connected) {
+    const r = await uploadVideo(f.path, f.mime, { title, description: caption });
+    return `published:${r.url}${r.privacy === 'public' ? '' : ` (${r.privacy}, change it in YouTube Studio)`}`;
+  }
+  if (pl === 'tiktok' && (await tiktokStatus()).connected) { await sendToInbox(f.path, f.mime); return 'sent to your TikTok inbox: open TikTok, paste the caption and press Post'; }
+  return 'manual: this account is not connected for video, so copy the caption and post it yourself';
+}
+
 /** Publishes an approved post to each platform. Direct Meta Graph for IG/FB; Postiz (if configured) for the rest; otherwise marks manual. */
 export async function publishPost(id: string, actor: Actor) {
   const [p] = await sql`select * from posts where id = ${id}`;
@@ -31,9 +49,19 @@ export async function publishPost(id: string, actor: Actor) {
   if (p.status !== 'approved') throw new Error('Only approved posts can be published');
   const media: string[] = p.media_urls ?? [];
   const result: Record<string, string> = {};
+  const before = (p.publish_result ?? {}) as Record<string, string>;
+  let file: { path: string; mime: string } | null = null;
+  if (p.video_id) {
+    if (!isLocal()) throw new Error('This video is on your computer. Publish it from Seifo CRM there.');
+    const [v] = await sql`select path from videos where id = ${p.video_id}`;
+    const path = ownPath(v.path);
+    file = { path, mime: MIME[extname(path).toLowerCase()] ?? 'video/mp4' };
+  }
   for (const pl of p.platforms as string[]) {
     const caption = (p.captions as Record<string, string>)[pl] ?? p.idea;
+    if (/^(published|scheduled|sent)/.test(before[pl] ?? '')) { result[pl] = before[pl]; continue; } // pressing Publish again never posts twice
     try {
+      if (file) { result[pl] = await publishFile(pl as Platform, file, caption, p.idea); continue; }
       if (pl === 'instagram' && (await meta.metaConfigured()) && media[0]) {
         const kind = p.type === 'reel' ? 'reel' : p.type === 'story' ? 'story' : 'image';
         const r = await meta.publishInstagram({ caption, mediaUrl: media[0], kind });
@@ -54,7 +82,7 @@ export async function publishPost(id: string, actor: Actor) {
     } catch (e) { result[pl] = `failed: ${errMsg(e)}`; }
   }
   const allDone = Object.values(result).every((v) => !v.startsWith('failed'));
-  const needsManual = Object.values(result).some((v) => v.startsWith('manual'));
+  const needsManual = Object.values(result).some((v) => /^(manual|sent)/.test(v));
   await sql`update posts set publish_result = ${sql.json(result as never)}, status = ${allDone && !needsManual ? 'published' : 'approved'}, published_at = ${allDone && !needsManual ? new Date() : null} where id = ${id}`;
   await logActivity(actor, 'publish attempt', 'post', id, result);
   return result;

@@ -6,21 +6,34 @@ import { NewPost, PostCard, type PostRow } from '@/components/content-board';
 
 const COLS = ['written', 'designed', 'approved', 'published'] as const;
 import { has } from '@/lib/env';
-import { metaConfigured } from '@/lib/integrations/meta';
+import { creds } from '@/lib/integrations/meta';
+import { tiktokStatus } from '@/lib/integrations/tiktok';
+import { googleStatus } from '@/lib/integrations/google';
+import { linkedinStatus } from '@/lib/integrations/linkedin';
+import { isLocal } from '@/lib/local';
+import { AccountsPanel, VideoPanel, type VideoRow } from '@/components/video-panel';
 
 export const metadata = { title: 'Content' };
 export const dynamic = 'force-dynamic';
 
 export default async function Content() {
   const u = await pageAccess('content', 'view');
-  const rows = (await sql`select id, type, idea, captions, script, media_urls, platforms, status, scheduled_at, publish_result, note from posts where status <> 'rejected' order by created_at desc limit 120`) as unknown as PostRow[];
+  const rows = (await sql`select id, type, idea, captions, script, media_urls, platforms, status, scheduled_at, publish_result, note, video_id, (select name from videos v where v.id = posts.video_id) video from posts where status <> 'rejected' order by created_at desc limit 120`) as unknown as PostRow[];
   const by = Object.groupBy(rows, (r) => r.status);
-  const metaOn = await metaConfigured();
+  const [m, tt, g, li] = await Promise.all([creds(), tiktokStatus(), googleStatus(), linkedinStatus()]);
+  const owner = can(u.role, 'team', 'full');
+  const videos = owner && isLocal() ? (await sql`select id, name, path, status, error, analysis, updated_at from videos where analysis is not null or status <> 'done' order by updated_at desc limit 8`) as unknown as VideoRow[] : null;
   const canPublish = can(u.role, 'content', 'full');
   return (
     <>
-      <PageHeader title="Content calendar" sub="Idea → written → designed → approved → published. Captions come from the Copywriter agent; nothing posts without approval."
-        actions={<span className="font-mono text-xs text-white/60">Meta direct: {metaOn ? 'on' : 'off'} · Postiz: {has('POSTIZ_API_KEY') ? 'on' : 'off'}</span>} />
+      <PageHeader title="Content" sub="Idea → written → designed → approved → published. Captions come from the Copywriter agent; nothing posts without approval."
+        actions={<span className="font-mono text-xs text-white/60">Meta direct: {m ? 'on' : 'off'} · Postiz: {has('POSTIZ_API_KEY') ? 'on' : 'off'}</span>} />
+      {canPublish && (
+        <div className="mb-4 grid items-start gap-4">
+          {videos && <Card><CardHead title="Your videos" sub="The Content agent finds them on this computer. Analyzing sends the video to Gemini, or pictures from it to Claude, whichever you connected." /><VideoPanel rows={videos} /></Card>}
+          <Card><CardHead title="Your accounts" sub="Reads your latest posts and works out what does well" /><AccountsPanel connected={[{ name: 'Instagram', on: !!m?.igUserId }, { name: 'Facebook', on: !!m?.pageId }, { name: 'TikTok', on: tt.connected }, { name: 'YouTube', on: g.connected }, { name: 'LinkedIn (posting only)', on: li.connected }]} /></Card>
+        </div>
+      )}
       <div className="grid gap-4 xl:grid-cols-[320px_1fr]">
         <Card className="h-fit"><CardHead title="New post" /><NewPost /></Card>
         <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4">

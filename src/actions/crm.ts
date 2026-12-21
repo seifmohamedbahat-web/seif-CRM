@@ -5,6 +5,8 @@ import { requireAccess } from '@/lib/auth';
 import { agentActor, logActivity, userActor } from '@/lib/activity';
 import type { LeadMode } from '@/lib/settings';
 import { safe } from './safe';
+import { notify } from '@/lib/notify';
+import { markClient } from '@/lib/clients';
 import { upsertLead, startResearch, syncRun, syncAllRunning } from '@/lib/agents/leads';
 import { ensureDemo } from '@/lib/agents/demo';
 import { approveForCompany, approveMessage, createDrafts, editMessage, handleInbound, markSentManually, rejectMessage, sendDueEmails, sendReplyNow } from '@/lib/agents/outreach';
@@ -29,6 +31,7 @@ export async function createLead(fd: FormData) {
       instagram: s(fd.get('instagram')), email: s(fd.get('email')), contactName: s(fd.get('contact')), website: s(fd.get('website')), source: 'manual',
     });
     await logActivity(userActor(u), 'added lead', 'company', r.id);
+    if (r.created) await notify({ kind: 'lead', title: `New lead: ${name}`, body: `Added by ${u.name}`, href: `/leads/${r.id}` });
     rv('/leads', '/dashboard');
     return r;
   }, 'Lead added');
@@ -71,6 +74,7 @@ export async function importLeadsCsv(fd: FormData) {
       res.created ? created++ : updated++;
     }
     await logActivity(userActor(u), `imported CSV: ${created} new, ${updated} existing`, 'company');
+    if (created) await notify({ kind: 'lead', title: `${created} new ${created === 1 ? 'lead' : 'leads'} from a CSV file`, body: `Imported by ${u.name}`, href: '/leads' });
     rv('/leads', '/dashboard');
     return { created, updated };
   });
@@ -185,6 +189,7 @@ export async function logPaymentAction(fd: FormData) {
     await sql`insert into payments (company_id, kind, amount, currency, method, note, logged_by) values (${companyId}, ${kind}, ${amount}, ${s(fd.get('currency')) ?? 'EGP'}, ${s(fd.get('method'))}, ${s(fd.get('note'))}, ${u.name})`;
     if (companyId && kind === 'deposit') await sql`update companies set status = 'deposit_paid', updated_at = now() where id = ${companyId} and status in ('replied','meeting_booked','meeting_confirmed')`;
     if (companyId && kind === 'balance') await sql`update companies set status = 'paid_full', updated_at = now() where id = ${companyId}`;
+    if (companyId && (kind === 'deposit' || kind === 'balance')) await markClient(companyId);
     await logActivity(userActor(u), `logged ${kind} ${amount}`, 'payment', companyId ?? undefined);
     rv('/finances', '/clients', '/dashboard', companyId ? `/leads/${companyId}` : '/leads');
   }, 'Payment logged');

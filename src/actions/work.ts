@@ -14,6 +14,8 @@ import { checkPayValue, PAY_TYPES, type PayMethod, type PayType } from '@/lib/pa
 import { upsertLead } from '@/lib/agents/leads';
 import { isRealWebsite, TZ } from '@/lib/util';
 import { safe } from './safe';
+import { markClient } from '@/lib/clients';
+import { notify } from '@/lib/notify';
 
 const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const refresh = () => revalidatePath('/', 'layout');
@@ -38,7 +40,8 @@ export async function addClientAction(fd: FormData) {
     const name = s(fd.get('name'));
     if (!name) throw new Error('Client name is required');
     const r = await upsertLead({ name, industry: s(fd.get('industry')), city: s(fd.get('city')), phone: s(fd.get('phone')), instagram: s(fd.get('instagram')), email: s(fd.get('email')), contactName: s(fd.get('contact')), website: s(fd.get('website')), source: 'manual' });
-    await sql`update companies set is_client = true, notes = coalesce(notes, ${s(fd.get('notes'))}), updated_at = now() where id = ${r.id}`;
+    await sql`update companies set notes = coalesce(notes, ${s(fd.get('notes'))}) where id = ${r.id}`;
+    await markClient(r.id);
     await logActivity(userActor(u), 'added client', 'company', r.id);
     refresh();
     return r;
@@ -47,7 +50,7 @@ export async function addClientAction(fd: FormData) {
 export async function setClientAction(id: string, on: boolean) {
   return safe(async () => {
     const u = await requireAccess('leads', 'edit');
-    await sql`update companies set is_client = ${on}, updated_at = now() where id = ${id}`;
+    if (on) await markClient(id); else await sql`update companies set is_client = false, updated_at = now() where id = ${id}`;
     await logActivity(userActor(u), on ? 'marked as client' : 'moved back to leads', 'company', id);
     refresh();
   }, on ? 'Now a client' : 'Moved back to leads');
@@ -123,7 +126,7 @@ export async function addProjectAction(fd: FormData) {
     if (!name) throw new Error('Project name is required');
     for (const l of [repo, live]) if (l && !/^https?:\/\//i.test(l)) throw new Error('Links must start with https://');
     await sql`insert into client_projects (company_id, name, repo, repo_url, vercel_url, created_by) values (${companyId}, ${name}, ${repo?.replace(/^https?:\/\/github\.com\//i, '') ?? null}, ${repo}, ${live}, ${u.name})`;
-    if (companyId) await sql`update companies set is_client = true, updated_at = now() where id = ${companyId}`;
+    if (companyId) await markClient(companyId);
     await logActivity(userActor(u), `added project: ${name}`, 'company', companyId ?? undefined);
     refresh();
   }, 'Project added');
@@ -180,7 +183,8 @@ export async function confirmPaymentRequestAction(id: string) {
     const [r] = await sql`with q as (update payment_requests set status = 'paid', paid_at = now() where id = ${id} and status in ('open','submitted') returning *)
       insert into payments (company_id, kind, amount, currency, method, note, logged_by) select company_id, kind, amount, currency, payer_method, concat_ws(' · ', title, payer_ref), ${u.name} from q returning company_id, kind`;
     if (!r) throw new Error('This request is already closed');
-    if (r.company_id) await sql`update companies set is_client = true, updated_at = now(), status = case when ${r.kind} = 'balance' then 'paid_full' when ${r.kind} = 'deposit' and status in ('new','researched','demo_ready','contacted','followup_1','followup_2','replied','meeting_booked','meeting_confirmed') then 'deposit_paid' else status end where id = ${r.company_id}`;
+    if (r.company_id) await markClient(r.company_id);
+    if (r.company_id) await sql`update companies set updated_at = now(), status = case when ${r.kind} = 'balance' then 'paid_full' when ${r.kind} = 'deposit' and status in ('new','researched','demo_ready','contacted','followup_1','followup_2','replied','meeting_booked','meeting_confirmed') then 'deposit_paid' else status end where id = ${r.company_id}`;
     await logActivity(userActor(u), 'confirmed a payment', 'company', r.company_id ?? undefined);
     refresh();
   }, 'Payment recorded');
@@ -199,6 +203,7 @@ export async function submitPaymentAction(token: string, fd: FormData) {
     const [r] = await sql`update payment_requests set status = 'submitted', payer_method = ${PAY_TYPES[method.type].name}, payer_ref = ${ref}, submitted_at = now() where token = ${token} and status = 'open' returning company_id, title`;
     if (!r) throw new Error('This link is already closed');
     await logActivity(SYSTEM, `client says they paid: ${r.title}`, 'company', r.company_id ?? undefined);
+    await notify({ kind: 'payment', title: `A client says they paid: ${r.title}`, body: `${PAY_TYPES[method.type].name}, reference: ${ref}\nCheck the money arrived, then confirm it in Finances.`, href: '/finances' });
     revalidatePath(`/pay/${token}`);
   }, 'Thank you');
 }

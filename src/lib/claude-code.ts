@@ -9,6 +9,7 @@ import { env } from './env';
 import { isLocal } from './local';
 import { logActivity, type Actor } from './activity';
 import { errMsg } from './util';
+import { notify } from './notify';
 
 export const SITES = () => process.env.SITES_DIR || join(homedir(), 'Seifo Sites');
 export const CC_MODELS = ['sonnet', 'opus', 'haiku', 'fable'] as const;
@@ -113,6 +114,7 @@ export async function startBuild(b: BuildInput, actor: Actor, onDone?: (folder: 
     running.delete(id);
     await sql`update builds set status = ${ok ? 'done' : 'failed'}, result = ${ok ? msg : friendly(msg)}, log = ${log.slice(-60).join('\n')}, session_id = ${session}, finished_at = now() where id = ${id}`.catch(() => {});
     await logActivity(actor, `Claude Code ${ok ? 'finished' : 'failed'}: ${b.name}`, 'build', id).catch(() => {});
+    await notify({ kind: 'agent', title: `Claude Code ${ok ? 'finished' : 'failed'}: ${b.name}`, body: (ok ? msg : friendly(msg)).slice(0, 400), href: '/builder' });
   };
   child.on('error', (e) => void end(null, errMsg(e)));
   child.on('close', (code) => void end(code));

@@ -7,7 +7,7 @@ import { useToast } from './toast';
 import { createPostAction, postStatusAction, publishPostAction, updatePostAction } from '@/actions/crm';
 
 const PLATFORMS = ['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'youtube'];
-export type PostRow = { id: string; type: string; idea: string; captions: Record<string, string>; script: string | null; media_urls: string[]; platforms: string[]; status: string; scheduled_at: string | null; publish_result: Record<string, string> | null; note: string | null };
+export type PostRow = { id: string; type: string; idea: string; captions: Record<string, string>; script: string | null; media_urls: string[]; platforms: string[]; status: string; scheduled_at: string | null; publish_result: Record<string, string> | null; note: string | null; video_id?: string | null; video?: string | null };
 
 export function NewPost() {
   const [pl, setPl] = useState<string[]>(['instagram']);
@@ -40,7 +40,7 @@ export function PostCard({ p, canPublish }: { p: PostRow; canPublish: boolean })
             <div key={pl}><div className="mb-1 flex items-center justify-between"><span className="text-xs text-white/60">{pl}</span><button className="text-white/60 hover:text-white" onClick={() => { navigator.clipboard?.writeText(caps[pl] ?? ''); toast('Caption copied'); }} aria-label={`Copy ${pl} caption`}><Copy className="h-3 w-3" /></button></div><textarea dir="auto" className="field min-h-[100px] text-xs leading-relaxed" value={caps[pl] ?? ''} onChange={(e) => setCaps({ ...caps, [pl]: e.target.value })} /></div>
           ))}
           {p.script && <div><div className="mb-1 text-xs text-white/60">Reel script</div><pre dir="auto" className="whitespace-pre-wrap rounded-lg bg-white/[0.03] p-2.5 text-xs text-white/60">{p.script}</pre></div>}
-          <Field label="Media URLs"><textarea className="field min-h-[50px] text-xs" dir="ltr" value={media} onChange={(e) => setMedia(e.target.value)} /></Field>
+          {p.video_id ? <p dir="auto" className="text-xs text-white/60">Video: {p.video ?? 'removed'}</p> : <Field label="Media URLs"><textarea className="field min-h-[50px] text-xs" dir="ltr" value={media} onChange={(e) => setMedia(e.target.value)} /></Field>}
           {p.publish_result && <ul className="space-y-1 text-xs text-white/60">{Object.entries(p.publish_result).map(([k, v]) => <li key={k}><b className="capitalize text-white/70">{k}</b>: {v}</li>)}</ul>}
           <div className="flex flex-wrap gap-2">
             <ActionButton run={() => updatePostAction(p.id, caps, media)}><Save className="h-3.5 w-3.5" />Save</ActionButton>

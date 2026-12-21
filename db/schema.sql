@@ -376,3 +376,64 @@ alter table builds enable row level security;
 -- ── "Create an account" on the sign-in page: waits as pending until the owner approves ──
 alter table users drop constraint if exists users_status_check;
 alter table users add constraint users_status_check check (status in ('invited','pending','active','disabled'));
+
+-- ── Notifications (bell, email, phone) ──
+create table if not exists notifications (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null,
+  title text not null,
+  body text,
+  href text,
+  emailed_at timestamptz,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists notifications_created_idx on notifications(created_at desc);
+alter table notifications enable row level security;
+
+-- One row per phone or browser that allowed notifications.
+create table if not exists push_devices (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  endpoint text not null unique,
+  keys jsonb not null,
+  created_at timestamptz not null default now()
+);
+alter table push_devices enable row level security;
+
+-- ── Content agent: videos from this computer, and the posts already on your accounts ──
+create table if not exists videos (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  path text not null unique,
+  size bigint,
+  facts jsonb,
+  analysis jsonb,
+  status text not null default 'running' check (status in ('running','done','failed')),
+  error text,
+  created_by text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists videos_updated_idx on videos(updated_at desc);
+alter table videos enable row level security;
+alter table posts add column if not exists video_id uuid references videos(id) on delete set null;
+
+create table if not exists social_posts (
+  platform text not null,
+  external_id text not null,
+  title text,
+  url text,
+  kind text,
+  posted_at timestamptz,
+  duration_s int,
+  views bigint,
+  likes bigint,
+  comments bigint,
+  shares bigint,
+  saves bigint,
+  reach bigint,
+  updated_at timestamptz not null default now(),
+  primary key (platform, external_id)
+);
+alter table social_posts enable row level security;

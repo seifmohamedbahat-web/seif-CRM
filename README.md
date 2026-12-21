@@ -18,7 +18,7 @@ Open http://localhost:3000 and create the owner account. Nothing else is needed:
 npm run desktop
 ```
 
-This puts a Seifo CRM icon on the Desktop. It opens the CRM in its own window; closing the window stops it. Turn on “Hey Seifo” at the bottom of the screen to talk to it.
+This puts a Seifo CRM icon on the Desktop. It opens the CRM in its own window; closing the window stops it. While it is open it listens for “Hey Seifo” or “Hey Seif, wake up”. The second one reads you the news: new leads, clients, access requests, finished work and what is due.
 
 ### Use Supabase as the database
 
@@ -39,7 +39,9 @@ On Supabase the tables live in their own schema, `crm`, so they never touch tabl
 | Meetings | Google Calendar event with a Google Meet link, two-way sync, Cal.com bookings |
 | Outreach | Approval queue for emails; Instagram and WhatsApp drafts you send by hand |
 | Finances | Payments, expenses, payment links for InstaPay, Vodafone Cash, Telda, crypto or bank |
-| Projects, Proposals, Content, Analytics | Client work, Upwork and Fiverr drafts, content calendar, numbers |
+| Content | Give it a video by name or drop it in. It checks the sound, size and cuts, says what to fix and at which second, writes the captions, and publishes after you approve. It also reads your accounts and tells you what does well |
+| Notifications | The bell, email and phone alerts for access requests, new leads, new clients, replies, payments and finished agent work. Choose which ones are emailed |
+| Projects, Proposals, Analytics | Client work, Upwork and Fiverr drafts, numbers |
 | Ask Seifo | Chat and voice (Arabic or English), with any model you connected. Say “Hey Seifo” or «يا سيفو» and it answers out loud. On your own computer it can open apps, sites and files. Anything that sends, books, merges or costs money waits for your Confirm |
 | Builder | Claude Code builds new sites on your computer; live sites change through GitHub pull requests and Vercel previews |
 | My accounts | Live lists from GitHub, Vercel, Supabase, Namecheap, Shopify Partner, LinkedIn and Google Drive |
@@ -57,6 +59,8 @@ The **Add** button at the top adds a lead, client, follow-up, meeting, project, 
 | Builder, Demo builder | Claude Code installed and signed in on this computer | Demos use templates |
 | Builder on live sites | `GITHUB_TOKEN_HQ`, plus Vercel for previews | It does not run |
 | Natural voice | ElevenLabs or OpenAI key | The browser voice. Edge has Egyptian Arabic, Chrome does not |
+| Video analysis | A Gemini key (it watches and listens). With Claude it sees pictures only. ffmpeg on this computer for the technical check | Technical check only |
+| Notification emails | Resend, SMTP or Google | The bell still works |
 | Calendar, Meet, Gmail replies | Google OAuth client | Meetings are kept in the CRM only |
 
 Choose the model for each job in **AI and voice**, or switch inside a chat. Defaults: `claude-sonnet-5-6` for chat and writing, `claude-opus-5-6` for code, `claude-haiku-5-5` for classifying.
@@ -82,9 +86,11 @@ Automatic confirmation needs a merchant account with a payment gateway (for exam
 
 ## Put it online
 
+The short way is `npm run online`; it does steps 2 to 4 with you. By hand:
+
 1. Import this repository in Vercel.
-2. Set `DATABASE_URL`, `AUTH_SECRET`, `CRON_SECRET`, `SETUP_TOKEN` and `APP_URL` (see `.env.example`). Keep the same `AUTH_SECRET`: it encrypts the saved keys.
-3. Open `/setup` once and create the owner account.
+2. Set `DATABASE_URL`, `AUTH_SECRET`, `CRON_SECRET`, and `SETUP_TOKEN` (`APP_URL` only for your own domain) (see `.env.example`). Keep the same `AUTH_SECRET`: it encrypts the saved keys.
+3. New database? Open `/setup` once and create the owner account.
 4. Using the CRM on your computer too? Give it the same `DATABASE_URL` and `AUTH_SECRET`, and set **Public address** in Connections, so demo, payment and unsubscribe links open for clients. Until then emails are held.
 5. `vercel.json` runs the daily work once a day. For more runs, add `APP_URL` and `CRON_SECRET` as GitHub Actions secrets; `.github/workflows/cron.yml` does the rest.
 

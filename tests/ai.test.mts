@@ -20,7 +20,7 @@ const { buildFile, childEnv } = await import('../src/lib/claude-code');
 const { confirmLabel, runTool, toolsFor } = await import('../src/lib/agents/tools');
 const pc = await import('../src/lib/computer');
 const llm = await import('../src/lib/llm');
-const { heardWake } = await import('../src/lib/wake');
+const { heardWake, heardWakeUp, asksNews } = await import('../src/lib/wake');
 
 const me = { type: 'user' as const, name: 'Test' };
 const owner = { id: '00000000-0000-0000-0000-000000000001', name: 'Test', email: 'o@example.test', role: 'owner' as const };
@@ -162,6 +162,10 @@ test('"Hey Seifo" is heard in English and Arabic, with the command after it', ()
   assert.equal(heardWake('يا سيفو افتح كروم'), 'افتح كروم');
   assert.equal(heardWake('هاي سيفو'), '');
   for (const no of ['I will call Seif later', 'بكرة هكلم سيف', 'safety first']) assert.equal(heardWake(no), null, no);
+  for (const yes of ['Hey Seif wake up', 'hey Seif, wake up!', 'hey safe wake up', 'Hey, Steve wake up', 'هي سيف ويك اب', 'هاي سيف ويك أب', 'اصحى يا سيف', 'يا سيفو اصحى', 'Seifo wake up']) assert.equal(heardWakeUp(yes), true, yes);
+  for (const no of ['I will call Seif later', 'بكرة هكلم سيف', 'I wake up at seven', 'he should wake up early', 'هي صحيت من النوم', 'Hey Seifo open Chrome']) assert.equal(heardWakeUp(no), false, no);
+  for (const yes of ['ايه الاخبار', 'قولي الأخبار', "what's the news", 'What is new?'.replace('What is', "What's")]) assert.equal(asksNews(yes), true, yes);
+  for (const no of ['write a news article about my new Shopify store and post it on my LinkedIn', 'افتح كروم']) assert.equal(asksNews(no), false, no);
 });
 
 test('LinkedIn: the sign-in is stored encrypted, posts wait for Confirm, and an old sign-in is refused', async () => {

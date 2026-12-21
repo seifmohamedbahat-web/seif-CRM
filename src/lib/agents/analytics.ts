@@ -5,6 +5,9 @@ import { logActivity, type Actor } from '../activity';
 import * as meta from '../integrations/meta';
 import { fetchConnector } from '../integrations/windsor';
 import { errMsg } from '../util';
+import { tiktokStats, tiktokStatus } from '../integrations/tiktok';
+import { youtubeStats } from '../integrations/youtube';
+import { googleStatus } from '../integrations/google';
 
 /** Daily social snapshot into social_stats. Meta direct (free) + Windsor.ai for TikTok / others. */
 export async function syncSocial(actor: Actor): Promise<Record<string, string>> {
@@ -17,7 +20,10 @@ export async function syncSocial(actor: Actor): Promise<Record<string, string>> 
     try { const ig = await meta.instagramStats(); if (ig) { await save('instagram', ig); out.instagram = 'ok'; } } catch (e) { out.instagram = errMsg(e); }
     try { const fb = await meta.facebookStats(); if (fb) { await save('facebook', fb); out.facebook = 'ok'; } } catch (e) { out.facebook = errMsg(e); }
   }
-  if (env('WINDSOR_API_KEY')) {
+  if ((await googleStatus()).connected) try { const y = await youtubeStats(); if (y) { await save('youtube', y); out.youtube = 'ok'; } } catch (e) { out.youtube = errMsg(e); }
+  const tiktok = (await tiktokStatus()).connected;
+  if (tiktok) try { await save('tiktok', await tiktokStats()); out.tiktok = 'ok'; } catch (e) { out.tiktok = errMsg(e); }
+  if (env('WINDSOR_API_KEY') && !tiktok) {
     try {
       const rows = await fetchConnector(env('WINDSOR_TIKTOK_CONNECTOR') || 'tiktok_organic', env('WINDSOR_TIKTOK_FIELDS') || 'date,followers_count,video_views,likes');
       const last = rows.at(-1) as Record<string, number> | undefined;

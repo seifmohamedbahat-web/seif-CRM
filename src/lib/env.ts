@@ -10,5 +10,7 @@ export const storedKeys = () => (globalThis.__storedKeys ??= {});
 export const env = (k: string) => (process.env[k] ?? '').trim() || (storedKeys()[k] ?? '');
 export const fromEnv = (k: string) => (process.env[k] ?? '').trim().length > 0;
 export const has = (...keys: string[]) => keys.every((k) => env(k).length > 0);
-export const appUrl = () => (env('APP_URL') || 'http://localhost:3000').replace(/\/$/, '');
+/** On Vercel the address is known without setting anything. */
+const vercelUrl = () => (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '');
+export const appUrl = () => (env('APP_URL') || vercelUrl() || 'http://localhost:3000').replace(/\/$/, '');
 export const isProd = () => process.env.NODE_ENV === 'production';

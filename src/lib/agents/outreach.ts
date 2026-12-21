@@ -9,6 +9,7 @@ import { ensureDemo } from './demo';
 import { draftMessage, draftReply } from './copy';
 import { classifyReply, type ReplyClass } from './classify';
 import { errMsg } from '../util';
+import { notify } from '../notify';
 import { studyLead } from './study';
 
 export const unsubscribeToken = (companyId: string) => `${companyId}.${sign('unsub:' + companyId)}`;
@@ -174,6 +175,11 @@ export async function handleInbound(p: { from?: string; companyId?: string; chan
   else if (cls === 'out_of_office') { /* keep sequence state */ }
   else await apply('replied');
   await logActivity(actor, `reply classified: ${cls} — ${summary}`, 'company', companyId, { cls });
+
+  if (cls !== 'out_of_office') {
+    const [who] = await sql`select name from companies where id = ${companyId}`;
+    await notify({ kind: 'reply', title: `${who.name} replied`, body: summary || p.body.slice(0, 300), href: `/leads/${companyId}` });
+  }
 
   let draftId: string | null = null;
   if (cls === 'interested' || cls === 'question') {

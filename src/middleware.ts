@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { jwtVerify } from 'jose';
 
-const PUBLIC = ['/login', '/signup', '/setup', '/accept-invite', '/unsubscribe', '/demo', '/pay', '/preview', '/api/webhooks', '/api/cron', '/api/unsubscribe', '/api/demo', '/favicon.png', '/robots.txt', '/manifest.webmanifest', '/sw.js', '/icons'];
+const PUBLIC = ['/login', '/signup', '/setup', '/accept-invite', '/unsubscribe', '/demo', '/pay', '/preview', '/api/webhooks', '/api/cron', '/api/unsubscribe', '/api/demo', '/favicon.png', '/robots.txt', '/manifest.webmanifest', '/sw.js', '/window.html', '/icons'];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -21,4 +21,4 @@ export async function middleware(req: NextRequest) {
   }
 }
 
-export const config = { matcher: ['/((?!_next/static|_next/image|.*\\.(?:svg|png|jpg|jpeg|webp|ico|woff2?|webmanifest)$).*)'] };
+export const config = { matcher: ['/((?!api/videos$|_next/static|_next/image|.*\\.(?:svg|png|jpg|jpeg|webp|ico|woff2?|webmanifest)$).*)'] };

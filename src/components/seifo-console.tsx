@@ -5,12 +5,15 @@ import { ArrowUp, ExternalLink, Loader2, Volume2, VolumeX, Check, AlertTriangle,
 import { cn } from '@/lib/util';
 import { confirmToolAction } from '@/actions/admin';
 import { ModelSelect } from './ai-ui';
+import { asksNews } from '@/lib/wake';
+import type { Ask } from './seifo-dock';
 
 type Step = { tool: string; args: Record<string, unknown>; ok: boolean; result: unknown; confirm?: string };
 type Msg = { role: 'user' | 'assistant'; content: string; steps?: Step[] };
 type SR = { start(): void; stop(): void; abort(): void; lang: string; interimResults: boolean; continuous: boolean; onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null };
 
 const SUGGEST = [
+  'إيه الأخبار؟',
   'Give me an overview of the pipeline',
   'What is waiting for my approval?',
   'ابحثلي عن ليدز عيادات أسنان في إسكندرية',
@@ -33,6 +36,15 @@ const GREET = { 'ar-EG': ['أيوه، معاك. محتاج إيه؟', 'سامع�
 /** Greetings are short and repeat, so their audio is kept instead of being generated again. */
 const spoken = new Map<string, Blob>();
 
+/** The news since it was last read on this device. Null for team members, who get a normal answer instead. */
+async function readNews(): Promise<string | null> {
+  const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const q = new URLSearchParams({ lang: get('seifo.lang') ?? 'ar-EG', since: get('seifo.news') ?? '' });
+  const j = await fetch(`/api/news?${q}`).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { text: string; at: string } | null;
+  if (j) try { localStorage.setItem('seifo.news', j.at); } catch { /* storage may be blocked */ }
+  return j?.text ?? null;
+}
+
 /** The best browser voice for a language. Edge has natural Egyptian voices; the list loads a moment after the page. */
 async function browserVoice(lang: string) {
   for (let i = 0; i < 10 && !speechSynthesis.getVoices().length; i++) await new Promise((r) => setTimeout(r, 100));
@@ -41,7 +53,7 @@ async function browserVoice(lang: string) {
   return same.sort((a, b) => score(b) - score(a))[0];
 }
 
-export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, builder = false, ask }: { mode?: 'dock' | 'page'; name?: string; provider?: string; builder?: boolean; /** Set by the "Hey Seifo" listener. Empty text = greet, then listen. */ ask?: { text: string; n: number } | null }) {
+export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, builder = false, ask }: { mode?: 'dock' | 'page'; name?: string; provider?: string; builder?: boolean; /** Set by the "Hey Seifo" listener. Empty text = greet, then listen. */ ask?: Ask | null }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -121,6 +133,12 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, builder 
     const next: Msg[] = [...msgs, { role: 'user', content: t }];
     setMsgs(next); setInput(''); setInterim(''); setBusy(true);
     try {
+      const told = asksNews(t) ? await readNews() : null; // straight from the database: instant, and it needs no AI key
+      if (told) {
+        setMsgs((m) => [...m, { role: 'assistant', content: told }]);
+        say(told, () => { if (handsFreeRef.current || talking.current) now.current.listen(); });
+        return;
+      }
       const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: next.map(({ role, content }) => ({ role, content })), sessionId: sessionId.current, voice, builder, model: aiModel || undefined }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? 'Request failed');
@@ -174,9 +192,11 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, builder 
     talking.current = true;
     if (ask.text) { now.current.send(ask.text, true); return; }
     const l = localStorage.getItem('seifo.lang') === 'en-US' ? 'en-US' : 'ar-EG'; // the saved choice may not be in state yet on first open
-    const hello = GREET[l][ask.n % GREET[l].length];
-    setMsgs((m) => [...m, { role: 'assistant', content: hello }]);
-    say(hello, () => now.current.listen());
+    void (async () => {
+      const hello = (ask.news && (await readNews())) || GREET[l][ask.n % GREET[l].length];
+      setMsgs((m) => [...m, { role: 'assistant', content: hello }]);
+      say(hello, () => now.current.listen());
+    })();
   }, [ask, say]);
 
   const toggleMic = () => (listening ? stopListening() : startListening());
@@ -257,7 +277,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, builder 
       </form>
       {full && (
         <div className="px-4 pb-3 text-center text-xs text-white/60">
-          Turn on “Hey Seifo” at the bottom of the screen to talk without clicking. Voice, models and computer control are in <Link href="/settings/ai" className="underline decoration-white/20 hover:text-white">AI and voice</Link>.
+          Say “Hey Seif, wake up” for the news, or “Hey Seifo” and a command. Turn listening on or off at the bottom of the screen. Voice, models and computer control are in <Link href="/settings/ai" className="underline decoration-white/20 hover:text-white">AI and voice</Link>.
         </div>
       )}
     </div>

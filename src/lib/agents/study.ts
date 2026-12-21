@@ -5,6 +5,7 @@ import { getSettings } from '../settings';
 import { agentActor, logActivity } from '../activity';
 import { errMsg } from '../util';
 import { createDrafts } from './outreach';
+import { notify } from '../notify';
 
 export type Study = { summary: string; good: string[]; missing: string[]; hook: string };
 
@@ -45,4 +46,5 @@ export async function studyAndDraft(ids: string[]) {
   }));
   await sql`update agent_runs set status = ${done || !failed ? 'succeeded' : 'failed'}, output = ${sql.json({ studied: done, failed } as never)}, error = ${done ? null : last || null}, finished_at = now() where id = ${run.id}`;
   await logActivity(actor, `studied ${done} leads and drafted their messages`, 'agent_run', run.id);
+  await notify({ kind: 'agent', title: done ? `${done} ${done === 1 ? 'lead' : 'leads'} studied, messages ready for you` : 'Studying the new leads failed', body: failed ? `${failed} did not work. ${last}` : 'Nothing is sent until you approve it.', href: '/outreach' });
 }

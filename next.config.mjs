@@ -10,7 +10,7 @@ const nextConfig = {
   devIndicators: false,
   async redirects() { return [{ source: '/money', destination: '/finances', permanent: false }]; },
   outputFileTracingRoot: root,
-  serverExternalPackages: ['postgres', 'nodemailer'],
+  serverExternalPackages: ['postgres', 'nodemailer', 'web-push'],
   experimental: { serverActions: { bodySizeLimit: '4mb' } },
   // /setup applies db/schema.sql on first run — make sure the file ships with the serverless function.
   outputFileTracingIncludes: { '/setup': ['./db/schema.sql'] },

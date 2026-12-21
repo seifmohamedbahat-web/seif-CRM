@@ -21,6 +21,8 @@ export type Settings = {
   /** 'provider:model' per job. Empty = the default. */
   ai: AiChoices;
   computer: { enabled: boolean };
+  /** The bell always shows everything. These choose what else is sent, and where. */
+  notify: { to: string; push: boolean; email: Record<'access' | 'lead' | 'client' | 'agent' | 'reply' | 'payment', boolean> };
   payments: { methods: PayMethod[] };
 };
 
@@ -67,6 +69,7 @@ export const DEFAULTS: Settings = {
   voice: { lang: 'ar-EG', dailyCall: false, phone: '+201012648914', elevenVoice: '' },
   ai: { chat: '', writing: '', fast: '', code: '', codeOnKey: false },
   computer: { enabled: true },
+  notify: { to: '', push: true, email: { access: true, lead: true, client: true, agent: true, reply: true, payment: true } },
   payments: { methods: [] },
 };
 

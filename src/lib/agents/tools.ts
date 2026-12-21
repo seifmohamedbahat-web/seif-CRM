@@ -19,7 +19,14 @@ import { generateCaptions } from './content';
 import { funnel, syncSocial, weeklyReport } from './analytics';
 import { errMsg, TZ } from '../util';
 import { createMeeting } from '../meetings';
-import { isClient } from '../clients';
+import { isClient, markClient } from '../clients';
+import { notify } from '../notify';
+import { news } from '../news';
+import { basename } from 'node:path';
+import { findVideos, pickVideo } from '../media';
+import { analyzeVideo, postFromVideo, type Analysis } from './video';
+import { socialReport } from './social';
+import { publishPost } from './content';
 import * as pc from '../computer';
 import { isLocal, publicUrl } from '../local';
 import { buildLeadDemo, buildSite, CODE_DEFAULT, folderTask } from './sites';
@@ -227,6 +234,7 @@ export const TOOLS: Tool[] = [
     run: async (a, u) => {
       const r = await upsertLead({ name: String(a.name), industry: str(a.industry), city: str(a.city), country: str(a.country), phone: str(a.phone), instagram: str(a.instagram), email: str(a.email), source: 'manual' });
       await logActivity({ type: 'agent', name: u.name + ' via Seifo' }, 'added lead', 'company', r.id);
+      if (r.created) await notify({ kind: 'lead', title: `New lead: ${String(a.name)}`, body: `Added by ${u.name} through Seifo`, href: `/leads/${r.id}` });
       return r;
     },
   },
@@ -319,6 +327,7 @@ export const TOOLS: Tool[] = [
       if (kind === 'deposit') await sql`update companies set status = 'deposit_paid', updated_at = now() where id = ${c.id} and status in ('replied','meeting_booked','meeting_confirmed')`;
       if (kind === 'balance') await sql`update companies set status = 'paid_full', updated_at = now() where id = ${c.id}`;
       await logActivity({ type: 'agent', name: u.name + ' via Seifo' }, `logged ${kind} ${a.amount}`, 'company', c.id);
+      if (kind !== 'other') await markClient(c.id);
       return { ok: true };
     },
   },
@@ -348,7 +357,7 @@ export const TOOLS: Tool[] = [
     needs: ['leads', 'edit'],
     run: async (a, u) => {
       const r = await upsertLead({ name: String(a.name), industry: str(a.industry), city: str(a.city), phone: str(a.phone), instagram: str(a.instagram), email: str(a.email), source: 'manual' });
-      await sql`update companies set is_client = true, updated_at = now() where id = ${r.id}`;
+      await markClient(r.id);
       await logActivity({ type: 'agent', name: u.name + ' via Seifo' }, 'added client', 'company', r.id);
       return r;
     },
@@ -422,6 +431,45 @@ export const TOOLS: Tool[] = [
       return { project: p.id, ...created, vercel_url: vercelUrl, drive_folder: folder };
     },
   },
+  // ── Content agent: videos on this computer and the owner's accounts ──
+  {
+    def: { name: 'find_video', description: 'Find the owner\'s videos on this computer (Downloads, Desktop, Videos…), newest first. Empty name = the latest ones.', parameters: obj({ name: S('Words from the file name') }) },
+    needs: ['team', 'full'],
+    run: async (a) => findVideos(str(a.name) ?? '', 10).map((v) => ({ name: v.name, path: v.path, mb: Math.round(v.size / 1e5) / 10, modified: v.modified })),
+  },
+  {
+    def: { name: 'analyze_video', description: 'Watch a video from this computer and judge it: hook, problems with times, fixes, captions, best platform. Give its name or path. The first call starts the work (a minute or two, a notification says when it is ready); calling it again returns the result.', parameters: obj({ video: S('File name or path'), again: { type: 'boolean', description: 'true = analyze again after an edit' } }, ['video']) },
+    needs: ['team', 'full'],
+    run: async (a, u) => {
+      const [old] = a.again === true ? [] : await sql`select name, analysis, facts from videos where status = 'done' and (name ilike ${'%' + String(a.video).replace(/^.*[\\/]/, '').replace(/[%_\\]/g, '\\$&') + '%'}) order by updated_at desc limit 1`;
+      if (old) return { video: old.name, facts: old.facts, ...(old.analysis as Analysis) };
+      const v = await analyzeVideo(String(a.video), { type: 'agent', name: u.name + ' via Seifo' });
+      return { video: v.name, status: 'started', note: 'Tell the owner it is being watched now and that a notification comes when it is ready.' };
+    },
+  },
+  {
+    def: { name: 'publish_video', description: 'Publish a video from this computer on the owner\'s connected accounts. The CRM shows Confirm first. TikTok receives it as a draft in the TikTok inbox.', parameters: obj({ video: S('File name or path'), platforms: { type: 'array', items: { type: 'string', enum: ['instagram', 'facebook', 'tiktok', 'youtube'] } }, caption: S('Optional. Empty = the caption written during the analysis'), user_confirmed: { type: 'boolean' } }, ['video', 'platforms']) },
+    needs: ['team', 'full'],
+    run: async (a, u) => {
+      if (a.user_confirmed !== true) throw new Error('Needs explicit user confirmation. Ask first.');
+      const path = pickVideo(String(a.video));
+      const [v] = await sql`insert into videos (name, path, status, created_by) values (${basename(path)}, ${path}, 'done', ${u.name}) on conflict (path) do update set updated_at = videos.updated_at returning id`;
+      const id = await postFromVideo(v.id, (a.platforms as unknown[]).map(String), u.name, 'approved');
+      const cap = str(a.caption);
+      if (cap) await sql`update posts set captions = (select jsonb_object_agg(p, ${cap}::text) from unnest(platforms) p) where id = ${id}`;
+      return publishPost(id, { type: 'agent', name: u.name + ' via Seifo' });
+    },
+  },
+  {
+    def: { name: 'analyze_my_accounts', description: 'Read the latest posts on the owner\'s Instagram, Facebook, TikTok and YouTube and report what works: typical results, best post, best day, hour and length, and what to post next.', parameters: obj({}) },
+    needs: ['content', 'full'],
+    run: async () => socialReport(),
+  },
+  {
+    def: { name: 'get_news', description: 'Everything new in the CRM since yesterday, and what needs the owner today: access requests, leads, clients, replies, finished agent work, payments, meetings, follow-ups. Use it when the user asks for the news or what is new.', parameters: obj({}) },
+    needs: ['team', 'full'],
+    run: async (_a, u) => news(u.name, 'ar-EG'),
+  },
   {
     def: { name: 'call_me', description: "Place a phone call to the owner's phone with a spoken message (e.g. a daily brief). Costs money per minute; only when the owner asks.", parameters: obj({ message: S('What to tell the owner') }, ['message']) },
     needs: ['site', 'full'],
@@ -436,7 +484,7 @@ export const TOOLS: Tool[] = [
   ...([
     ['computer_open_app', 'Open an app on the owner\'s computer by its name (Chrome, VS Code, Spotify, Notepad…).', { app: S('App name') }, async (a) => pc.openApp(String(a.app))],
     ['computer_open_website', 'Open a web page in the owner\'s browser.', { url: S('Address') }, async (a) => pc.openSite(String(a.url))],
-    ['computer_find_files', 'Find files and folders by name in Desktop, Documents, Downloads, Pictures and Seifo Sites. Returns paths only.', { query: S('Words in the name') }, async (a) => pc.findFiles(String(a.query))],
+    ['computer_find_files', 'Find files and folders by name in Desktop, Documents, Downloads, Pictures, Videos and Seifo Sites. Returns paths only.', { query: S('Words in the name') }, async (a) => pc.findFiles(String(a.query))],
     ['computer_open_file', 'Open a file or folder. Use a path from computer_find_files.', { path: S('Full path') }, async (a) => pc.openPath(String(a.path))],
     ['computer_control', 'Volume, music and screen lock.', { action: S('volume_up | volume_down | mute | play_pause | next | previous | lock') }, async (a) => pc.control(String(a.action))],
     ['computer_task', 'Give Claude Code a task inside one folder: write, read or edit files there. It cannot run programs or delete.', { folder: S('Full path of the folder'), task: S('What to do') }, async (a, u) => ({ build: await folderTask(String(a.folder), String(a.task), CODE_DEFAULT, { type: 'agent', name: u.name + ' via Seifo' }), note: 'Started. Progress is on the Builder page.' })],
@@ -450,7 +498,7 @@ export const TOOLS: Tool[] = [
 const CONFIRM: Record<string, string> = {
   approve_outreach: 'Approve these messages for sending', send_due_emails: 'Send the approved emails now',
   site_publish: 'Publish this change to your live site', client_publish: 'Publish this change to the client site',
-  post_to_linkedin: 'Publish this on your LinkedIn profile',
+  post_to_linkedin: 'Publish this on your LinkedIn profile', publish_video: 'Publish this video on your accounts',
   create_client_project: 'Create the client repo and Vercel project', call_me: 'Place a paid phone call to your number',
   computer_open_file: 'Open this on your computer', computer_task: 'Let Claude Code work in this folder', computer_open_website: 'Open this page',
   create_meeting: 'Book this meeting (the guest gets an email if Google is connected)',
@@ -471,7 +519,7 @@ export function badArgs(def: ToolDef, args: Record<string, unknown>): string | n
   return null;
 }
 
-export const toolsFor = (role: Role) => TOOLS.filter((t) => can(role, t.needs[0], t.needs[1]) && (isLocal() || !/^computer_|_with_claude_code$/.test(t.def.name)));
+export const toolsFor = (role: Role) => TOOLS.filter((t) => can(role, t.needs[0], t.needs[1]) && (isLocal() || !/^computer_|_with_claude_code$|^(find|analyze|publish)_video$/.test(t.def.name)));
 
 export async function runTool(name: string, args: Record<string, unknown>, u: ToolUser): Promise<{ ok: boolean; result: unknown }> {
   const t = TOOLS.find((x) => x.def.name === name);

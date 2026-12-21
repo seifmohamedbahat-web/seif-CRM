@@ -5,6 +5,8 @@ import { domainEmails } from '../integrations/hunter';
 import { errMsg, extractEmails, extractPhone, isRealWebsite } from '../util';
 import type { LeadMode } from '../settings';
 import { studyAndDraft } from './study';
+import { later } from '../later';
+import { notify } from '../notify';
 
 export type LeadInput = {
   name: string; industry?: string | null; country?: string | null; city?: string | null; address?: string | null;
@@ -169,11 +171,11 @@ async function saveFacebook(it: Item): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** Work that goes on after the page has answered. */
-async function later(fn: () => Promise<unknown>) {
-  const run = () => fn().catch((e) => console.error('background work failed:', errMsg(e)));
-  try { (await import('next/server')).after(run); } catch { void run(); }
-}
+/** One message per search, never one per lead. */
+const told = (run: Record<string, unknown>, title: string, body: string) => {
+  const i = run.input as { query?: string; location?: string };
+  return notify({ kind: 'agent', title, body: `${[i.query, i.location].filter(Boolean).join(' in ')}\n${body}`.trim(), href: '/leads' });
+};
 
 /** Pull finished Apify runs into the CRM. Safe to call repeatedly (cron, UI poll, or the chat agent). */
 export async function syncRun(runId: string): Promise<{ state: 'running' | 'succeeded' | 'failed'; created?: number; updated?: number; skipped?: number; error?: string }> {
@@ -184,7 +186,8 @@ export async function syncRun(runId: string): Promise<{ state: 'running' | 'succ
     const a = await apify.getRun(run.external_id);
     if (['READY', 'RUNNING', 'TIMING-OUT'].includes(a.status)) return { state: 'running' };
     if (a.status !== 'SUCCEEDED') {
-      await sql`update agent_runs set status = 'failed', error = ${'Apify run ' + a.status}, finished_at = now() where id = ${runId}`;
+      await sql`update agent_runs set status = 'failed', error = ${'Apify run ' + a.status}, finished_at = now() where id = ${runId} and status = 'running'`;
+      await told(run, 'Lead search failed', `Apify: ${a.status}`);
       return { state: 'failed', error: a.status };
     }
     const inp = run.input as ResearchInput & { datasetId: string; leads?: string[] };
@@ -201,6 +204,7 @@ export async function syncRun(runId: string): Promise<{ state: 'running' | 'succ
       output = { emails_found: found, total: items.length };
       write = inp.write ? inp.leads ?? [] : [];
       await logActivity(actor, `found ${found} emails on Facebook pages`, 'agent_run', runId, output);
+      if (found) await told(run, `Found ${found} emails for your new leads`, '');
     } else {
       let created = 0, updated = 0, skipped = 0, with_email = 0;
       const fresh: string[] = [], pages: string[] = [];
@@ -213,6 +217,7 @@ export async function syncRun(runId: string): Promise<{ state: 'running' | 'succ
       }
       output = { created, updated, skipped, with_email, total: items.length };
       await logActivity(actor, `ingested ${created} new leads (${skipped} skipped: already have a website)`, 'agent_run', runId, output);
+      await told(run, created ? `${created} new ${created === 1 ? 'lead' : 'leads'} found` : 'Lead search finished, no new leads', `${with_email} with an email, ${updated} already in your CRM, ${skipped} skipped because they have a website.`);
       // Google does not show emails. For leads with a Facebook page, one more run reads the email from the page.
       let next = false;
       if (pages.length) try {
@@ -227,6 +232,7 @@ export async function syncRun(runId: string): Promise<{ state: 'running' | 'succ
     return { state: 'succeeded', ...output };
   } catch (e) {
     await sql`update agent_runs set status = 'failed', error = ${errMsg(e)}, finished_at = now() where id = ${runId}`;
+    await told(run, 'Lead search failed', errMsg(e));
     return { state: 'failed', error: errMsg(e) };
   }
 }

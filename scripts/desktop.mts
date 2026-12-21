@@ -69,7 +69,7 @@ if (!browser) { console.log(`Open ${URL_} in your browser.`); }
 else {
   const opened = Date.now();
   // Its own profile: the microphone is allowed once for this app only, and Seifo may speak without a click first.
-  const win = spawn(browser, [`--app=${URL_}`, `--user-data-dir=${resolve('.data/window')}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'], { stdio: 'ignore' });
+  const win = spawn(browser, [`--app=${URL_}/window.html`, `--user-data-dir=${resolve('.data/window')}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'], { stdio: 'ignore' });
   // Closing the app window also stops the CRM that this icon started. A very quick exit means the window was handed to a browser that is already open.
   win.on('exit', () => { if (Date.now() - opened < 10_000) { if (!server) process.exit(0); return; } if (server) server.send('stop'); setTimeout(() => process.exit(0), 5000).unref(); if (!server) process.exit(0); });
 }

@@ -25,8 +25,9 @@ import { listProjects } from '@/lib/integrations/supabase';
 import { listDomains } from '@/lib/integrations/namecheap';
 import { emailProvider } from '@/lib/integrations/email';
 import { googleStatus } from '@/lib/integrations/google';
-import { linksArePublic, publicUrl } from '@/lib/local';
+import { isLocal, linksArePublic, publicUrl } from '@/lib/local';
 import { linkedinConfigured, linkedinStatus } from '@/lib/integrations/linkedin';
+import { tiktokConfigured, tiktokStats, tiktokStatus } from '@/lib/integrations/tiktok';
 import { confirmLabel, runTool } from '@/lib/agents/tools';
 
 const rv = (...p: string[]) => p.forEach((x) => revalidatePath(x));
@@ -106,7 +107,7 @@ export async function saveSettingsAction<K extends keyof Settings>(key: K, value
     await saveSetting(key, value);
     if (key === 'ai') await loadStoredKeys(true);
     await logActivity(userActor(me), `saved ${key} settings`, 'settings');
-    rv('/settings/site', '/settings/ai', '/agents', '/outreach', '/dashboard');
+    rv('/settings/site', '/settings/ai', '/settings/notifications', '/agents', '/outreach', '/dashboard');
   }, 'Saved');
 }
 
@@ -116,6 +117,7 @@ export type Conn = { id: string; name: string; group: string; configured: boolea
 export async function connectionList(): Promise<Conn[]> {
   const g = await googleStatus().catch(() => ({ connected: false } as { connected: boolean; email?: string }));
   const li = await linkedinStatus().catch(() => ({ connected: false } as Awaited<ReturnType<typeof linkedinStatus>>));
+  const tt = await tiktokStatus().catch(() => ({ connected: false } as Awaited<ReturnType<typeof tiktokStatus>>));
   const llm = activeProvider();
   const metaCreds = await metaCredsFn().catch(() => null);
   const list: Conn[] = [
@@ -131,20 +133,21 @@ export async function connectionList(): Promise<Conn[]> {
     { id: 'reply', name: 'Reply webhook', group: 'Outreach', configured: has('REPLY_WEBHOOK_SECRET'), detail: 'POST /api/webhooks/reply with x-webhook-secret', env: ['REPLY_WEBHOOK_SECRET'] },
     { id: 'cal', name: 'Cal.com (meetings)', group: 'Outreach', configured: has('CAL_WEBHOOK_SECRET'), detail: 'Webhook → /api/webhooks/cal marks meeting_booked', env: ['CAL_WEBHOOK_SECRET', 'CAL_BOOKING_URL'], free: 'Free plan', docs: 'https://cal.com/docs/developing/guides/automation/webhooks' },
     { id: 'shopify', name: 'Shopify Partner', group: 'Workspace', configured: has('SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN'), detail: 'Your Partner earnings in My accounts. The ID is the number in your partners.shopify.com address; the token comes from Dev Dashboard → Organization settings → Users → Security → Partner API clients', env: ['SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN'], docs: 'https://dev.shopify.com/dashboard/' },
-    { id: 'google', name: 'Google (Calendar, Meet, Gmail, Drive, Sheets, Docs)', group: 'Workspace', configured: g.connected, detail: g.connected ? `Connected as ${g.email}` : has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Ready. Click Connect' : 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'], free: 'Free', docs: 'https://console.cloud.google.com/apis/credentials' },
+    { id: 'google', name: 'Google (Calendar, Meet, Gmail, Drive, Sheets, Docs, YouTube)', group: 'Workspace', configured: g.connected, detail: g.connected ? `Connected as ${g.email}` : has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Ready. Click Connect' : 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'], free: 'Free', docs: 'https://console.cloud.google.com/apis/credentials' },
     { id: 'supabase', name: 'Supabase (all your projects)', group: 'Workspace', configured: has('SUPABASE_ACCESS_TOKEN'), detail: 'Shows your Supabase projects and their state in My accounts', env: ['SUPABASE_ACCESS_TOKEN'], docs: 'https://supabase.com/dashboard/account/tokens' },
     { id: 'namecheap', name: 'Namecheap (domains)', group: 'Workspace', configured: has('NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP'), detail: 'Lists your domains and renewal dates. Turn on API access in Namecheap and whitelist your IP', env: ['NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP'], docs: 'https://ap.www.namecheap.com/settings/tools/apiaccess/' },
     { id: 'github_hq', name: 'GitHub: your repos', group: 'Builder', configured: has('GITHUB_TOKEN_HQ'), detail: 'Portfolio site + CRM (Builder agent opens PRs)', env: ['GITHUB_TOKEN_HQ'], free: 'Free', docs: 'https://github.com/settings/personal-access-tokens/new' },
     { id: 'github_clients', name: 'GitHub: clients org', group: 'Builder', configured: has('GITHUB_TOKEN_CLIENTS'), detail: 'Client projects only (the only token Client builders can use)', env: ['GITHUB_TOKEN_CLIENTS'], free: 'Free' },
     { id: 'vercel', name: 'Vercel', group: 'Builder', configured: has('VERCEL_TOKEN'), detail: 'Creates client projects; previews come from the GitHub integration', env: ['VERCEL_TOKEN', 'VERCEL_TEAM_ID'], docs: 'https://vercel.com/account/tokens' },
     { id: 'meta', name: 'Meta (Instagram + Facebook)', group: 'Social', configured: metaCreds ? true : false, detail: metaCreds ? `Connected: ${metaCreds.pageName ?? 'Page'}${metaCreds.igUsername ? ' · @' + metaCreds.igUsername : ''} (${metaCreds.source})` : 'Publish posts, read follower stats. Use the Connect wizard below', env: ['META_ACCESS_TOKEN', 'META_IG_USER_ID', 'META_PAGE_ID'], free: 'Free', docs: 'https://developers.facebook.com/docs/instagram-platform' },
+    { id: 'tiktok', name: 'TikTok (your account)', group: 'Social', configured: tt.connected, detail: tt.connected ? `Connected as ${tt.username ? '@' + tt.username : tt.name}. Reads your videos and sends new ones to your TikTok inbox` : tiktokConfigured() ? 'Ready. Press Connect TikTok' : `Create an app on TikTok for Developers with Login Kit (${isLocal() ? 'Desktop' : 'Web'}), Display API and Content Posting API, add the redirect address shown below, then paste its key and secret`, env: ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'], free: 'Free', docs: 'https://developers.tiktok.com/apps' },
     { id: 'linkedin', name: 'LinkedIn (your account)', group: 'Social', configured: li.connected, detail: li.connected ? `Connected as ${li.name} until ${li.expires?.slice(0, 10)}. Posts to your profile from Content or by asking Seifo` : li.expired ? 'The sign-in expired (LinkedIn allows 60 days). Press Connect again' : linkedinConfigured() ? 'Ready. Press Connect LinkedIn' : 'Create an app on LinkedIn, add the products "Sign In with LinkedIn using OpenID Connect" and "Share on LinkedIn", then paste its Client ID and Secret', env: ['LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET'], free: 'Free', docs: 'https://www.linkedin.com/developers/apps' },
-    { id: 'windsor', name: 'Windsor.ai (TikTok & more stats)', group: 'Social', configured: has('WINDSOR_API_KEY'), detail: 'Analytics from TikTok and other platforms', env: ['WINDSOR_API_KEY'], free: 'Free for 1 source' },
+    { id: 'windsor', name: 'Windsor.ai (more stats)', group: 'Social', configured: has('WINDSOR_API_KEY'), detail: 'Analytics from TikTok and other platforms', env: ['WINDSOR_API_KEY'], free: 'Free for 1 source' },
     { id: 'postiz', name: 'Postiz (scheduler)', group: 'Social', configured: has('POSTIZ_URL', 'POSTIZ_API_KEY'), detail: 'Optional: TikTok, LinkedIn, X, YouTube posting', env: ['POSTIZ_URL', 'POSTIZ_API_KEY'], free: 'Self-hosted free' },
     { id: 'elevenlabs', name: 'ElevenLabs (Seifo\'s voice)', group: 'Voice', configured: has('ELEVENLABS_API_KEY'), detail: 'Natural Arabic and English speech. Without it Seifo uses the browser voice. Choose the voice in AI and voice', env: ['ELEVENLABS_API_KEY'], docs: 'https://elevenlabs.io/app/settings/api-keys' },
     { id: 'bland', name: 'Phone calls (Bland)', group: 'Voice', configured: has('BLAND_API_KEY'), detail: 'Seifo can call your phone (pay-per-minute, opt-in)', env: ['BLAND_API_KEY'] },
   ];
-  const plainText = ['PUBLIC_URL', 'NAMECHEAP_API_USER', 'NAMECHEAP_CLIENT_IP', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'CAL_BOOKING_URL', 'VERCEL_TEAM_ID', 'SHOPIFY_PARTNER_ID', 'POSTIZ_URL', 'GOOGLE_CLIENT_ID', 'LINKEDIN_CLIENT_ID'];
+  const plainText = ['PUBLIC_URL', 'NAMECHEAP_API_USER', 'NAMECHEAP_CLIENT_IP', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'CAL_BOOKING_URL', 'VERCEL_TEAM_ID', 'SHOPIFY_PARTNER_ID', 'POSTIZ_URL', 'GOOGLE_CLIENT_ID', 'LINKEDIN_CLIENT_ID', 'TIKTOK_CLIENT_KEY'];
   return list.map((c) => ({ ...c, keys: c.env.filter(isStorable).map((name) => ({ name, secret: !plainText.includes(name), set: fromEnv(name) ? 'env' as const : isStored(name) ? 'saved' as const : null })) }));
 }
 
@@ -206,6 +209,7 @@ export async function testConnectionAction(id: string) {
       case 'meta': return `Meta: ${(await meta.me()).name ?? (await meta.me()).id}`;
       case 'postiz': return `Postiz channels: ${(await postiz.integrations()).length}`;
       case 'linkedin': { const l = await linkedinStatus(); if (!l.connected) throw new Error(l.expired ? 'The sign-in expired. Press Connect again' : 'Not connected'); return `LinkedIn: ${l.name}`; }
+      case 'tiktok': return `TikTok: ${(await tiktokStats()).followers ?? 0} followers`;
       case 'google': { const g = await googleStatus(); if (!g.connected) throw new Error('Not connected'); return `Google: ${g.email}`; }
       case 'email': { if (!emailProvider()) throw new Error('No sender configured'); return `Configured: ${emailProvider()} (no test email sent)`; }
       default: if (!env('X')) return 'Configured (key present). No live ping available for this one.'; return '';

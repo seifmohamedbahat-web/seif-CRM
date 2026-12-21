@@ -6,6 +6,7 @@ import { env } from '@/lib/env';
 import { safeEqual } from '@/lib/crypto';
 import { logActivity, SYSTEM } from '@/lib/activity';
 import type { Role } from '@/lib/rbac';
+import { notify } from '@/lib/notify';
 
 const rate = new Map<string, { n: number; t: number }>();
 function limited(key: string) {
@@ -66,7 +67,10 @@ export async function signupAction(_: unknown, fd: FormData): Promise<{ error?: 
   if (limited('signup') || waiting >= 20) return { error: 'Too many requests right now. Try again later or ask the owner for an invite.', values };
   // The answer is the same when the email is already known, so nobody can use this form to find out who has an account.
   const [u] = await sql`insert into users (email, name, password_hash, role, status) values (${email}, ${name || email}, ${await hashPassword(password)}, 'sales', 'pending') on conflict (email) do nothing returning id`;
-  if (u) await logActivity(SYSTEM, `${email} asked for an account`, 'user', u.id);
+  if (u) {
+    await logActivity(SYSTEM, `${email} asked for an account`, 'user', u.id);
+    await notify({ kind: 'access', title: `${name || email} is asking for access`, body: `${email}\nThey cannot open anything until you approve them.`, href: '/settings/team' });
+  }
   return { done: 'Request sent. You can log in as soon as the owner approves your account.' };
 }
 

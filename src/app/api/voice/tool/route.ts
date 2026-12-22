@@ -8,7 +8,7 @@ export const maxDuration = 300;
 export async function POST(req: Request) {
   const u = await getUser();
   if (!u) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const b = (await req.json().catch(() => null)) as { name?: unknown; args?: unknown } | null;
+  const b = (await req.json().catch(() => null)) as { name?: unknown; args?: unknown; straight?: unknown } | null;
   if (typeof b?.name !== 'string') return NextResponse.json({ error: 'Which tool?' }, { status: 400 });
-  return NextResponse.json(await liveTool(u, b.name, b.args && typeof b.args === 'object' && !Array.isArray(b.args) ? b.args as Record<string, unknown> : {}));
+  return NextResponse.json(await liveTool(u, b.name, b.args && typeof b.args === 'object' && !Array.isArray(b.args) ? b.args as Record<string, unknown> : {}, b.straight === true));
 }

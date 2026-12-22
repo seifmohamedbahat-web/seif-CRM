@@ -2,9 +2,10 @@
 // One conversation with Seifo, shared by the chat window, the full page and the voice.
 import { useSyncExternalStore } from 'react';
 import { confirmToolAction } from '@/actions/admin';
+import { afterYes, nothingRead } from '@/lib/after-yes';
 import { asksNews } from '@/lib/wake';
 
-export type Step = { tool: string; args: Record<string, unknown>; ok: boolean; result: unknown; confirm?: string };
+export type Step = { tool: string; args: Record<string, unknown>; ok: boolean; result: unknown; confirm?: string; /** The voice has not asked this question yet. */ unsaid?: true };
 export type Msg = { role: 'user' | 'assistant'; content: string; steps?: Step[] };
 
 let msgs: Msg[] = [], session: string | null = null, busy = false;
@@ -27,6 +28,9 @@ export async function readNews(lang: 'ar-EG' | 'en-US' = 'ar-EG'): Promise<strin
 }
 export const langOf = (t: string) => (/[؀-ۿ]/.test(t) ? 'ar-EG' as const : 'en-US' as const);
 
+/** Nothing that other people wrote was read in this conversation, so a task on the laptop may begin at once. */
+export const clean = () => nothingRead([], msgs.flatMap((m) => m.steps ?? []));
+
 /** Asks Seifo and gives the answer back. It is in the conversation as well. */
 export async function askSeifo(text: string, voice: boolean): Promise<Msg | null> {
   const t = text.trim();
@@ -38,7 +42,7 @@ export async function askSeifo(text: string, voice: boolean): Promise<Msg | null
       const news = asksNews(t) ? await readNews(langOf(t)) : null; // straight from the database: instant, and it needs no AI
       if (news) answer = { role: 'assistant', content: news };
       else {
-        const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: msgs.map(({ role, content }) => ({ role, content })), sessionId: session, voice }) }), j = await r.json();
+        const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: msgs.map(({ role, content }) => ({ role, content })), sessionId: session, voice, clean: clean() }) }), j = await r.json();
         if (!r.ok) throw new Error(j.error ?? 'Request failed');
         session = j.sessionId ?? session;
         answer = { role: 'assistant', content: j.reply, steps: j.steps };
@@ -56,9 +60,15 @@ const change = (i: number, j: number, f: (s: Step) => Step) => set(msgs.map((m, 
 export const confirmStep = (i: number, j: number) => think(async () => {
   const s = msgs[i]?.steps?.[j];
   if (!s?.confirm) return null;
-  const r = await confirmToolAction(s.tool, s.args), out = r.ok ? `${s.confirm}: done.` : `${s.confirm}: ${r.error}`;
-  change(i, j, (x) => ({ ...x, confirm: undefined, ok: r.ok, result: r.ok ? r.data ?? null : r.error }));
-  add({ role: 'assistant', content: out });
-  return { ok: r.ok, text: out };
+  const asked = msgs.slice(0, i).findLast((m) => m.role === 'user')?.content ?? '', r = await confirmToolAction(s.tool, s.args), o = afterYes(s.tool, s.confirm, r, langOf(asked) === 'ar-EG');
+  change(i, j, (x) => ({ ...x, confirm: undefined, ok: o.ok, result: o.ok && r.ok ? r.data ?? null : o.text }));
+  add({ role: 'assistant', content: o.text, steps: o.next && [{ ...o.next, ok: true, result: null, unsaid: true }] });
+  return o;
 });
+/** A question that came up after a yes belongs to the sentence with which the voice asks it. */
+export const takeUnsaid = (): Step[] => {
+  const i = msgs.length - 1, found = msgs[i]?.steps?.filter((s) => s.unsaid) ?? [];
+  if (found.length) set(msgs.map((m, k) => (k === i ? { ...m, steps: m.steps!.filter((s) => !s.unsaid) } : m)));
+  return found.map((s) => ({ ...s, unsaid: undefined }));
+};
 export const dismissStep = (i: number, j: number) => change(i, j, (s) => ({ ...s, confirm: undefined, ok: false, result: 'Cancelled by you' }));

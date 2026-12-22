@@ -59,11 +59,13 @@ export async function openLine(u: ToolUser, o: { failed?: string; why?: string }
   return firstAnswer(line.map((m) => () => ask(m)), HURRY).catch((e) => { throw new Error(`The live voice is busy. ${plainError(e)}`); });
 }
 
-/** Runs what the voice asked for. A step that needs a yes is only announced here. The page runs it after it heard the yes. */
-export async function liveTool(u: ToolUser, name: string, args: Record<string, unknown>): Promise<Answer> {
+/** Runs what the voice asked for. A step that needs a yes is only announced here. The page runs it after it heard the yes.
+ *  `straight` = the page says that nothing was read since the owner asked, so a task on the laptop begins at once. */
+export async function liveTool(u: ToolUser, name: string, args: Record<string, unknown>, straight = false): Promise<Answer> {
   const ask = toolsFor(u.role).some((t) => t.def.name === name) ? confirmLabel(name, args) : null;
-  if (ask) return { ok: true, result: NOT_YET, waiting: ask };
-  const r = await runTool(name, args, u);
+  const now = straight && name === 'computer_do';
+  if (ask && !now) return { ok: true, result: NOT_YET, waiting: ask };
+  const r = await runTool(name, now ? { ...args, user_confirmed: true } : args, u);
   return { ok: r.ok, result: trim(r.result, 8000) };
 }
 

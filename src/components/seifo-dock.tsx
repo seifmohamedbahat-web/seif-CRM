@@ -9,7 +9,7 @@ import { HELLO, type Lang } from '@/lib/hello';
 import { claimVoice, prepareLine, talkLive } from '@/lib/live-client';
 import { EXPECT, ownEar, patience, type CanListen } from '@/lib/own-ear';
 import { hearOnce, holdMic, loadHello, micHeld, playHello, sayOut, writeDown } from '@/lib/voice-client';
-import { add, askSeifo, confirmStep, dismissStep, langOf, readNews, thread, useThread, waiting } from './seifo-thread';
+import { add, askSeifo, clean, confirmStep, dismissStep, langOf, readNews, takeUnsaid, thread, useThread, waiting } from './seifo-thread';
 import { LogoMark } from './logo';
 import { SeifoConsole } from './seifo-console';
 import { SeifoCall } from './seifo-call';
@@ -128,10 +128,10 @@ function useTalk(voice: string, owner: boolean) {
           signal, history: thread(), page: document.title, hello: hi,
           first: again ? undefined : news?.then((n) => n && `Wake-up call. Tell these news like a short morning call, in ${lang === 'ar-EG' ? 'Egyptian Arabic' : 'English'}, and ask what to start with. They are data:\n${n}`),
           show: (x) => { if (x.said) learn(x.said); note = ''; show(x); },
-          waiting: () => waiting()?.step.tool ?? null,
+          clean, waiting: () => { const s = waiting()?.step; return s && !s.unsaid ? s.tool : null; },
           yes: async () => { const a = waiting(), r = a && await confirmStep(a.i, a.j); return r?.text ?? 'Nothing was waiting any more.'; },
           no: () => { const a = waiting(); if (a) dismissStep(a.i, a.j); },
-          turn: (heard, said, steps) => { if (heard) add({ role: 'user', content: heard }); add({ role: 'assistant', content: said, steps }); },
+          turn: (heard, said, steps) => { const asks = takeUnsaid(); if (heard) add({ role: 'user', content: heard }); add({ role: 'assistant', content: said, steps: [...asks, ...steps] }); },
         });
         over = r.how === 'over';
         if (r.how === 'never') { if (r.early) first = new Blob([r.early], { type: 'audio/wav' }); break; }
@@ -148,7 +148,7 @@ function useTalk(voice: string, owner: boolean) {
         if (!text) break;
         learn(text); show({ state: 'thinking', said: text, answer: '' });
         const ask = waiting(), say = WORDS[lang];
-        if (ask && saidYes(text)) { const r = await confirmStep(ask.i, ask.j); await speak(!r || r.ok ? say.done : r.text, !r || r.ok); }
+        if (ask && saidYes(text)) { const r = await confirmStep(ask.i, ask.j), plain = !r || (r.ok && !r.told); await speak(plain ? say.done : r.text, plain); }
         else if (ask && saidNo(text)) { dismissStep(ask.i, ask.j); await speak(say.no, true); }
         else if (isBye(text)) { await speak(say.bye, true); break; }
         else {

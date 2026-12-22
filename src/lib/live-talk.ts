@@ -1,4 +1,5 @@
 // The live conversation, step by step: what Google sends and what the page does with it. No browser parts in here, so the tests can play both sides.
+import { nothingRead } from './after-yes';
 import { TZ } from './util';
 import { isBye, saidNo, saidYes, unclearYes } from './wake';
 
@@ -18,7 +19,8 @@ export interface Hands {
   /** A piece of speech, base64, 24,000 samples a second. */
   play(sound: string): void;
   hush(): void;
-  run(tool: string, args: Record<string, unknown>): Promise<Answer>;
+  /** `straight` = nothing was read since the owner spoke. */
+  run(tool: string, args: Record<string, unknown>, straight: boolean): Promise<Answer>;
   /** The tool that waits for a yes, if there is one. */
   waiting(): string | null;
   /** Runs what waits, and says how it went. */
@@ -68,7 +70,7 @@ export function conversation(h: Hands, patience = 600) {
     const args = f.args ?? {}, again = given === f.name;
     let a: Answer;
     if (again) a = { ok: true, result: 'The CRM is doing it already. Its message with the outcome follows.' };
-    else try { a = await h.run(f.name, args); } catch (e) { a = { ok: false, result: e instanceof Error ? e.message : 'It did not work' }; }
+    else try { a = await h.run(f.name, args, nothingRead(steps, [])); } catch (e) { a = { ok: false, result: e instanceof Error ? e.message : 'It did not work' }; }
     if (off.has(f.id)) return;
     if (!again) steps.push({ tool: f.name, args, ok: a.ok, result: a.result, ...(a.waiting && { confirm: a.waiting }) });
     h.send({ toolResponse: { functionResponses: [{ id: f.id, name: f.name, response: { ok: a.ok, result: a.result } }] } });

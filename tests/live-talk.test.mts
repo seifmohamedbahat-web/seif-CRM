@@ -6,10 +6,10 @@ import { conversation, opening, type Answer, type Hands, wavOf } from '../src/li
 const later = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 /** Waits for it as long as a busy computer needs, instead of a fixed time. */
 const until = async (is: () => boolean) => { for (let i = 0; i < 300 && !is(); i++) await later(10); };
-let sent: any[], log: string[], turns: any[], answers: Record<string, Answer | Promise<Answer>>, waits: boolean;
+let straight: boolean[], sent: any[], log: string[], turns: any[], answers: Record<string, Answer | Promise<Answer>>, waits: boolean;
 const hands: Hands = {
   send: (o) => { sent.push(o); }, play: () => { log.push('sound'); }, hush: () => { log.push('hush'); }, show: (o) => { if (o.state) log.push(o.state); },
-  run: async (name) => { log.push('run ' + name); return answers[name] ?? { ok: true, result: {} }; },
+  run: async (name, _args, now) => { log.push('run ' + name); straight.push(now); return answers[name] ?? { ok: true, result: {} }; },
   waiting: () => (waits ? 'approve_message' : null), yes: async () => { log.push('YES'); waits = false; return 'Send the email: done.'; }, no: () => { log.push('NO'); waits = false; },
   turn: (heard, said, steps) => { turns.push({ heard, said, steps }); if (steps.some((s) => s.confirm)) waits = true; }, bye: () => { log.push('bye'); },
 };
@@ -17,7 +17,7 @@ const c = () => conversation(hands, 20);
 const hears = (text: string) => ({ serverContent: { inputTranscription: { text } } }), says = (text: string) => ({ serverContent: { outputTranscription: { text }, modelTurn: { parts: [{ inlineData: { data: 'AAAA' } }] } } }), over = { serverContent: { turnComplete: true } };
 const tool = (name: string, args = {}, id = name) => ({ toolCall: { functionCalls: [{ id, name, args }] } });
 const replies = () => sent.filter((o) => o.toolResponse).flatMap((o) => o.toolResponse.functionResponses), notes = () => sent.filter((o) => o.clientContent).map((o) => o.clientContent.turns.at(-1).parts[0].text);
-beforeEach(() => { sent = []; log = []; turns = []; answers = {}; waits = false; });
+beforeEach(() => { straight = []; sent = []; log = []; turns = []; answers = {}; waits = false; });
 
 test('what was said before goes along, short, with the time and the page', () => {
   const o = opening([...Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? 'assistant' as const : 'user' as const, content: `old ${i} ` + 'x'.repeat(2000) })), { role: 'assistant', content: 'The demo of Nour Clinic is ready' }], 'Leads', new Date('2026-12-22T20:10:00Z')) as any;
@@ -30,6 +30,10 @@ test('a question, a tool and an answer become one exchange', async () => {
   assert.deepEqual(replies(), [{ id: 'crm_overview', name: 'crm_overview', response: { ok: true, result: { leads: 90 } } }]); assert.equal(turns.length, 0, 'the end of a tool call is not the end of the answer');
   t.receive(says('عندك ')); t.receive(says('90 ليد.')); t.receive(over);
   assert.deepEqual(turns, [{ heard: 'عندي كام ليد؟', said: 'عندك 90 ليد.', steps: [{ tool: 'crm_overview', args: {}, ok: true, result: { leads: 90 } }] }]); assert.ok(log.includes('thinking') && log.includes('speaking'));
+});
+test('the page tells the CRM whether something was read since the owner spoke', async () => {
+  const t = c(); t.receive(hears('افتح كروم وهات يوتيوب')); t.receive(tool('computer_open_app')); await later(5); t.receive(tool('computer_do')); await later(5); t.receive(tool('list_replies')); await later(5); t.receive(tool('computer_do', {}, 'again')); await later(5);
+  assert.deepEqual(straight, [true, true, false, false]); t.receive(says('تمام')); t.receive(over); t.receive(hears('شغل مزيكا')); t.receive(tool('computer_do', {}, 'new')); await later(5); assert.equal(straight.at(-1), true, 'a new wish. What was read before is known to the page');
 });
 test('something that sends waits, and runs only after the page heard a yes', async () => {
   const t = c(); answers.approve_message = { ok: true, result: 'NOT RUN YET', waiting: 'Send the email' };

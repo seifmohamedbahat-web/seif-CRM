@@ -1,6 +1,7 @@
 import { sql } from '../db';
 import { aiReady, chat, type Msg } from '../llm';
 import { getSettings } from '../settings';
+import { nothingRead } from '../after-yes';
 import { confirmLabel, toolsFor, runTool, type ToolUser } from './tools';
 import { ROLE_LABEL } from '../rbac';
 import { errMsg, TZ } from '../util';
@@ -62,7 +63,7 @@ export function recent(history: UiMsg[], n = 20): Msg[] {
   return h.slice(Math.max(0, first)).map((m) => ({ role: m.role, content: m.content }));
 }
 
-export async function runChat(u: ToolUser, history: UiMsg[], opts: { voice?: boolean } = {}): Promise<{ reply: string; steps: Step[]; model: string | null }> {
+export async function runChat(u: ToolUser, history: UiMsg[], opts: { voice?: boolean; /** The page says that nothing was read in this conversation so far, see after-yes.ts. */ clean?: boolean } = {}): Promise<{ reply: string; steps: Step[]; model: string | null }> {
   let model: string | null = null;
   const last = history.filter((m) => m.role === 'user').at(-1)?.content ?? '';
   if (!aiReady()) return { ...(await templateReply(u, last)), model };
@@ -77,13 +78,13 @@ export async function runChat(u: ToolUser, history: UiMsg[], opts: { voice?: boo
       if (!r.toolCalls.length) return { reply: r.text.trim() || '…', steps, model };
       messages.push({ role: 'assistant', content: r.text, toolCalls: r.toolCalls, raw: r.raw });
       for (const tc of r.toolCalls) {
-        const ask = confirmLabel(tc.name, tc.args);
-        if (ask && tools.some((t) => t.name === tc.name)) {
+        const ask = confirmLabel(tc.name, tc.args), straight = tc.name === 'computer_do' && !!opts.clean && nothingRead(steps, []);
+        if (ask && !straight && tools.some((t) => t.name === tc.name)) {
           steps.push({ tool: tc.name, args: tc.args, ok: true, result: null, confirm: ask });
           messages.push({ role: 'tool', toolCallId: tc.id, toolName: tc.name, content: NOT_YET });
           continue;
         }
-        const out = await runTool(tc.name, tc.args, u);
+        const out = await runTool(tc.name, straight ? { ...tc.args, user_confirmed: true } : tc.args, u);
         steps.push({ tool: tc.name, args: tc.args, ok: out.ok, result: out.result });
         messages.push({ role: 'tool', toolCallId: tc.id, toolName: tc.name, content: trim(out.ok ? out.result : { error: out.result }, 12_000) });
       }

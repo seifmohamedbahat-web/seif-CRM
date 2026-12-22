@@ -57,6 +57,7 @@ export type LiveTalk = {
   /** The greeting from the device, while the line opens. */ hello: (signal: AbortSignal) => Promise<unknown>;
   /** What Seifo says first, once the line is open. */ first?: Promise<string | null>;
   show(o: { state?: 'hearing' | 'thinking' | 'speaking'; said?: string; answer?: string }): void;
+  /** Nothing was read in the conversation so far, see after-yes.ts. */ clean(): boolean;
   waiting(): string | null; yes(): Promise<string>; no(): void; turn(heard: string, said: string, steps: Asked[]): void;
 };
 /** One conversation. `never` = the line did not open, `cut` = it broke in the middle, `over` = it is finished. `early` is what was said while the line did not open. */
@@ -79,7 +80,7 @@ export async function talkLive(o: LiveTalk): Promise<{ how: 'over' | 'never' | '
     };
     const talk = conversation({
       send, play: (s) => { asked = 0; open = false; out.play(s); }, hush: out.hush, waiting: o.waiting, no: o.no, turn: o.turn, bye: () => { leaving = true; },
-      run: async (name, args) => { running++; try { return await post<Answer>('tool', { name, args }, 290_000); } finally { running--; asked = performance.now(); } },
+      run: async (name, args, straight) => { running++; try { return await post<Answer>('tool', { name, args, straight: straight && o.clean() }, 290_000); } finally { running--; asked = performance.now(); } },
       yes: async () => { running++; try { return await o.yes(); } finally { running--; asked = performance.now(); } },
       show: (x) => { if (x.state) state(x.state); if (x.heard !== undefined) { open = true; o.show({ said: x.heard, answer: '' }); } if (x.said !== undefined) o.show({ answer: x.said }); },
     });

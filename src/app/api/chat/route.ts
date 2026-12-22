@@ -7,10 +7,10 @@ export const maxDuration = 300;
 export async function POST(req: Request) {
   const u = await getUser();
   if (!u) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const body = (await req.json().catch(() => null)) as { messages?: UiMsg[]; sessionId?: string | null; voice?: boolean } | null;
+  const body = (await req.json().catch(() => null)) as { messages?: UiMsg[]; sessionId?: string | null; voice?: boolean; clean?: boolean } | null;
   const history = (body?.messages ?? []).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string');
   if (!history.length) return NextResponse.json({ error: 'No messages' }, { status: 400 });
-  const out = await runChat(u, history, { voice: !!body?.voice });
+  const out = await runChat(u, history, { voice: !!body?.voice, clean: body?.clean === true });
   const all: UiMsg[] = [...history, { role: 'assistant', content: out.reply, steps: out.steps }];
   const sessionId = await saveSession(u.id, body?.sessionId ?? null, all).catch(() => null);
   return NextResponse.json({ ...out, sessionId });

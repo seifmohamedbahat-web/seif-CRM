@@ -1,7 +1,9 @@
 // A small MCP client: runs one tool of a service's own server (streamable HTTP) and gives its answer back as data.
 // Apollo and Metricool accept their sign-in only there, not on their normal API.
 const VERSION = '2025-06-18';
-type Reply = { id?: number; error?: { message: string }; result?: { protocolVersion?: string; content?: { type: string; text?: string }[]; structuredContent?: unknown; isError?: boolean; tools?: { name: string }[] } };
+type Reply = { id?: number; error?: { message: string }; result?: { protocolVersion?: string; content?: { type: string; text?: string }[]; structuredContent?: unknown; isError?: boolean; tools?: { name: string; inputSchema?: { properties?: Inputs } }[] } };
+/** What a tool says it accepts. */
+type Inputs = Record<string, { type?: string }>;
 
 /** The message with this id. A server may answer as JSON, or as a stream that it leaves open afterwards. */
 async function answer(r: Response, id: number): Promise<Reply> {
@@ -21,7 +23,8 @@ async function answer(r: Response, id: number): Promise<Reply> {
   }
 }
 
-export async function callTool<T>(url: string, token: string, name: string, args: Record<string, unknown> = {}, timeoutMs = 60_000): Promise<T> {
+/** `args` may be a function: it gets what the tool says it accepts, for a server that does not write its inputs down anywhere. */
+export async function callTool<T>(url: string, token: string, name: string, args: Record<string, unknown> | ((accepts: Inputs) => Record<string, unknown>) = {}, timeoutMs = 60_000): Promise<T> {
   const signal = AbortSignal.timeout(timeoutMs);
   let session = '', version = VERSION;
   const post = (body: object) => fetch(url, {
@@ -34,6 +37,7 @@ export async function callTool<T>(url: string, token: string, name: string, args
   session = hello.headers.get('mcp-session-id') ?? '';
   version = init.result?.protocolVersion ?? VERSION;
   await post({ method: 'notifications/initialized' }).then((r) => r.body?.cancel());
+  if (typeof args === 'function') args = args((await answer(await post({ id: 3, method: 'tools/list' }), 3)).result?.tools?.find((t) => t.name === name)?.inputSchema?.properties ?? {});
   const { error, result } = await answer(await post({ id: 2, method: 'tools/call', params: { name, arguments: args } }), 2);
   if (error) throw new Error(error.message);
   const text = (result?.content ?? []).filter((c) => c.type === 'text').map((c) => c.text ?? '');

@@ -75,6 +75,28 @@ test('past bookings come from the Cal.com key, page by page, with the price of t
   delete process.env.CAL_API_KEY;
 });
 
+test('with the Cal.com sign-in the bookings come without a key, asked the way its server wants to be asked, and a new one is announced', async () => {
+  const { encrypt } = await import('../src/lib/crypto'), { loadStoredKeys } = await import('../src/lib/stored-keys');
+  await sql`insert into integrations (provider, secret, meta, status) values ('signin:cal', ${encrypt(JSON.stringify({ access: 'c-1', client: { id: 'c' } }))}, ${sql.json({ key: 'CAL_API_KEY', token: 'https://mcp.cal.com/oauth/token', until: null })}, 'connected')`; await loadStoredKeys(true);
+  const old = globalThis.fetch, calls: { name: string; args: any }[] = [], soon = new Date(Date.now() + 2 * 864e5).toISOString();
+  let pages: object[][] = [Array.from({ length: 100 }, (_, i) => ({ uid: `s${i}`, title: 'Old call', status: 'accepted', start: '2026-10-01T10:00:00Z', end: '2026-10-01T10:30:00Z', createdAt: '2026-09-30T10:00:00Z', eventTypeId: 5, attendees: [{ name: 'G', email: `s${i}@example.test` }] })), [{ uid: 'new', title: 'Call', status: 'accepted', start: soon, end: soon, createdAt: new Date().toISOString(), eventTypeId: 5, attendees: [{ name: 'Mona Adel', email: 'mona@example.test' }] }]];
+  globalThis.fetch = (async (u: string, init: RequestInit = {}) => {
+    assert.match(String(u), /^https:\/\/mcp\.cal\.com\/mcp(\?|$)/); assert.equal((init.headers as Record<string, string>).authorization, 'Bearer c-1');
+    const m = JSON.parse(String(init.body)), say = (id: number, o: unknown) => Response.json({ id, result: o });
+    if (m.method === 'initialize') return say(m.id, { protocolVersion: '2025-06-18' });
+    if (m.method === 'tools/list') return say(m.id, { tools: [{ name: 'get_event_types', inputSchema: { properties: {} } }, { name: 'get_bookings', inputSchema: { properties: { take: { type: 'number' }, skip: { type: 'number' }, status: { type: 'string' } } } }] });
+    if (m.method !== 'tools/call') return new Response(null, { status: 202 });
+    calls.push({ name: m.params.name, args: m.params.arguments });
+    return say(m.id, { content: [{ type: 'text', text: JSON.stringify(m.params.name === 'get_event_types' ? { status: 'success', data: [{ id: 5, title: 'Paid call', price: 2000, currency: 'usd' }] } : { status: 'success', data: { bookings: pages[(m.params.arguments.skip ?? 0) / 100] ?? [] } }) }] });
+  }) as typeof fetch;
+  try {
+    assert.deepEqual(await syncCal(true), { bookings: 101 }); assert.deepEqual(calls.filter((c) => c.name === 'get_bookings').map((c) => c.args), [{ take: 100, skip: 0 }, { take: 100, skip: 100 }]);
+    const [r] = await sql`select count(*)::int n, min(price)::float price, min(event_type) type from meetings`; assert.deepEqual({ ...r }, { n: 101, price: 20, type: 'Paid call' });
+    const told = await sql`select title from notifications where kind = 'meeting'`; assert.equal(told.length, 1, 'the old ones are not news'); assert.match(told[0].title, /Mona Adel booked a call/);
+    await syncCal(true); assert.equal((await sql`select 1 from notifications where kind = 'meeting'`).length, 1, 'told once');
+  } finally { globalThis.fetch = old; await sql`delete from integrations where provider = 'signin:cal'`; await loadStoredKeys(true); }
+});
+
 test('the numbers: held, no-shows, cancelled, money, still to be paid, and who became a client', async () => {
   const [c] = await sql`insert into companies (name, is_client) values ('Nile', true) returning id`;
   const add = async (o: { days: number; price?: number; attended?: boolean | null; cancelled?: boolean; companyId?: string }) => {

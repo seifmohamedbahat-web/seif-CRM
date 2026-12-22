@@ -38,6 +38,12 @@ test('Instagram and Facebook that are linked in Metricool count as connected, an
   assert.equal(row('meta').configured, true); assert.match(row('meta').detail, /Metricool.*@seif\.shop.*Facebook/); assert.equal(row('tiktok').configured, false); assert.match(row('tiktok').detail, /inside Metricool/); assert.match(row('metricool').detail, /Instagram, Facebook/);
   await sql`delete from integrations where provider = 'signin:metricool'`; await loadStoredKeys(true); assert.equal((await connectorRows()).find((c) => c.id === 'meta')!.configured, false);
 });
+test('Cal.com is only connected when bookings can really come', async () => {
+  const row = async () => (await connectorRows()).find((c) => c.id === 'cal')!; process.env.CAL_WEBHOOK_SECRET = 'only-a-word';
+  let c = await row(); assert.equal(c.configured, false, 'a saved secret alone brings nothing'); assert.equal(c.signin?.id, 'cal'); assert.match(c.detail, /Sign in/);
+  await sql`insert into meetings (title, starts_at, source) values ('Call', now(), 'cal.com')`; c = await row(); assert.equal(c.configured, true, 'a booking arrived, so its webhook works');
+  await sql`delete from meetings`; delete process.env.CAL_WEBHOOK_SECRET;
+});
 test('the section is called Connectors everywhere, and links to the old address still work', async () => {
   const files = (readdirSync('src', { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)), bad = files.filter((f) => /\bConnections\b|settings\/connections/.test(readFileSync(`src/${f}`, 'utf8')));
   assert.deepEqual(bad, []); assert.ok(existsSync('src/app/(app)/settings/connectors/page.tsx'));

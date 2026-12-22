@@ -1,8 +1,10 @@
 // Consultations: the calls people book on your Cal.com page, who came, and what they paid.
-// Bookings arrive by webhook. With a Cal.com key the CRM also reads the older ones.
+// With the Cal.com sign-in or a key the CRM reads every booking. With a webhook a new one arrives the same second.
 import { sql } from './db';
-import { env, has } from './env';
+import { has } from './env';
 import { jfetch } from './integrations/http';
+import { callTool } from './integrations/mcp';
+import { access, SERVICES } from './integrations/signin';
 import { createMeeting, type NewMeeting } from './meetings';
 import { logActivity, SYSTEM, type Actor } from './activity';
 import { notify } from './notify';
@@ -48,6 +50,8 @@ type Hook = {
 };
 /** Prices at Cal.com are in the smallest unit of the currency. */
 const cents = (n?: number) => (n && n > 0 ? n / 100 : null);
+const announce = (did: 'booked' | 'moved', who: string | null | undefined, start: string, what: string | null | undefined, price?: number, currency?: string) =>
+  notify({ kind: 'meeting', title: `${who || 'Somebody'} ${did} a call: ${fmtDate(start)}`, body: `${what || 'Consultation'}${cents(price) ? `, ${money(cents(price)!, (currency ?? 'usd').toUpperCase())}` : ''}`, href: '/consultations' });
 
 export async function onCalEvent(event: string, p: Hook): Promise<void> {
   const uid = p.uid ?? p.bookingUid;
@@ -60,12 +64,12 @@ export async function onCalEvent(event: string, p: Hook): Promise<void> {
   switch (event) {
     case 'BOOKING_CREATED': case 'BOOKING_RESCHEDULED': {
       if (!p.startTime) return;
-      const m = await save(), when = fmtDate(p.startTime), who = guest?.name ?? guest?.email ?? 'Somebody';
+      const m = await save();
       if (m.companyId) {
         await sql`update companies set status = 'meeting_booked', updated_at = now() where id = ${m.companyId} and status in ('new','researched','demo_ready','contacted','followup_1','followup_2','replied')`;
         await sql`update messages set status = 'skipped' where company_id = ${m.companyId} and direction = 'out' and status in ('draft','approved')`;
       }
-      if (m.created || event === 'BOOKING_RESCHEDULED') await notify({ kind: 'meeting', title: `${who} ${event === 'BOOKING_CREATED' ? 'booked' : 'moved'} a call: ${when}`, body: `${p.eventTitle ?? p.title ?? 'Consultation'}${cents(p.price) ? `, ${money(cents(p.price)!, (p.currency ?? 'usd').toUpperCase())}` : ''}`, href: '/consultations' });
+      if (m.created || event === 'BOOKING_RESCHEDULED') await announce(event === 'BOOKING_CREATED' ? 'booked' : 'moved', guest?.name ?? guest?.email, p.startTime, p.eventTitle ?? p.title, p.price, p.currency);
       await logActivity(SYSTEM, `meeting ${event === 'BOOKING_CREATED' ? 'booked' : 'rescheduled'} via Cal.com`, 'company', m.companyId ?? undefined, { startTime: p.startTime });
       return;
     }
@@ -82,23 +86,39 @@ export async function onCalEvent(event: string, p: Hook): Promise<void> {
   }
 }
 
-// ───── Reading older bookings with a key ─────
+// ───── Reading every booking, with the sign-in or with a key ─────
 const V2 = 'https://api.cal.com/v2';
 let readAt = 0;
-type ApiBooking = { uid: string; title: string; status: string; start: string; end: string; eventTypeId?: number; eventType?: { slug?: string }; meetingUrl?: string; location?: string; attendees?: { name?: string; email?: string; absent?: boolean; phoneNumber?: string }[] };
+type ApiType = { id: number; title: string; price?: number; currency?: string };
+type ApiBooking = { createdAt?: string; uid: string; title: string; status: string; start: string; end: string; eventTypeId?: number; eventType?: { slug?: string }; meetingUrl?: string; location?: string; attendees?: { name?: string; email?: string; absent?: boolean; phoneNumber?: string }[] };
 
-/** Every booking of the account. At most once an hour unless asked by hand. */
+/** The list inside an answer, however deep the service wrapped it. */
+const listIn = <T>(r: unknown, deep = 2): T[] => (Array.isArray(r) ? r : r && typeof r === 'object' && deep ? Object.values(r).map((v) => listIn<T>(v, deep - 1)).find((l) => l.length) ?? [] : []);
+/** A key opens Cal.com's API. The sign-in opens only its server for AI apps, which gives the same lists. */
+async function reader(): Promise<{ types: () => Promise<ApiType[]>; page: (skip: number) => Promise<ApiBooking[]> }> {
+  const a = await access('cal');
+  if (a.token) {
+    const ask = async <T>(tool: string, args?: Parameters<typeof callTool>[3]) => listIn<T>(await callTool(`${SERVICES.cal.mcp}?toolsets=bookings,event-types`, a.token, tool, args));
+    return { types: () => ask('get_event_types'), page: (skip) => ask('get_bookings', (accepts) => ({ ...(accepts.take && { take: 100 }), ...(accepts.skip && { skip }) })) };
+  }
+  const get = async <T>(path: string, version: string) => (await jfetch<{ data: T[] }>(V2 + path, { headers: { authorization: `Bearer ${a.key}`, 'cal-api-version': version } })).data;
+  return { types: () => get('/event-types', '2024-06-14'), page: (skip) => get(`/bookings?take=100&skip=${skip}&status=upcoming,recurring,past,cancelled,unconfirmed`, '2024-08-13') };
+}
+/** Every booking of the account. At most every five minutes unless asked by hand. A new one is announced. */
 export async function syncCal(force = false): Promise<{ bookings: number }> {
-  if (!has('CAL_API_KEY') || (!force && Date.now() - readAt < 3_600_000)) return { bookings: 0 };
+  if (!has('CAL_API_KEY') || (!force && Date.now() - readAt < 300_000)) return { bookings: 0 };
   readAt = Date.now();
-  const get = <T>(path: string, version: string) => jfetch<{ data: T }>(V2 + path, { headers: { authorization: `Bearer ${env('CAL_API_KEY')}`, 'cal-api-version': version } }).then((r) => r.data);
-  const types = new Map((await get<{ id: number; title: string; price?: number; currency?: string }[]>('/event-types', '2024-06-14')).map((t) => [t.id, t]));
-  let n = 0;
+  const cal = await reader(), types = new Map((await cal.types()).map((t) => [t.id, t]));
+  let n = 0, first = '';
   for (let skip = 0; skip < 2000; skip += 100) {
-    const page = await get<ApiBooking[]>(`/bookings?take=100&skip=${skip}&status=upcoming,recurring,past,cancelled,unconfirmed`, '2024-08-13');
+    const page = await cal.page(skip);
+    if (!page.length || page[0].uid === first) break; // the end, or a server that cannot turn the page
+    first = page[0].uid;
     for (const b of page) {
       const t = types.get(b.eventTypeId ?? -1), g = b.attendees?.[0], link = b.meetingUrl ?? b.location;
-      await saveBooking({ uid: b.uid, title: b.title, type: t?.title ?? b.eventType?.slug, start: b.start, end: b.end, link: link && /^https?:/.test(link) ? link : null, name: g?.name, email: g?.email, phone: g?.phoneNumber, price: cents(t?.price), currency: t?.currency, cancelled: ['cancelled', 'rejected'].includes(b.status), absent: g?.absent });
+      const gone = ['cancelled', 'rejected'].includes(b.status);
+      const saved = await saveBooking({ uid: b.uid, title: b.title, type: t?.title ?? b.eventType?.slug, start: b.start, end: b.end, link: link && /^https?:/.test(link) ? link : null, name: g?.name, email: g?.email, phone: g?.phoneNumber, price: cents(t?.price), currency: t?.currency, cancelled: gone, absent: g?.absent });
+      if (saved.created && !gone && b.createdAt && Date.now() - Date.parse(b.createdAt) < 864e5 && Date.parse(b.start) > Date.now()) await announce('booked', g?.name ?? g?.email, b.start, t?.title ?? b.title, t?.price, t?.currency);
     }
     n += page.length;
     if (page.length < 100) break;

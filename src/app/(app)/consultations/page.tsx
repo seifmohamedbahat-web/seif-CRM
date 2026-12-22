@@ -75,16 +75,17 @@ export default async function Consultations({ searchParams }: { searchParams: Pr
         {full && <Card><CardHead title="Money" sub={`${range.label}, in EGP`} /><div className="p-5"><Columns label="Money from consultations over time" format="egp" points={points.map((p) => ({ key: p.key, label: p.label, values: { money: p.money } }))} series={[{ key: 'money', name: 'Consultations', color: SERIES[3] }]} /></div></Card>}
       </div>
       <div className="space-y-4">
-        {!any.yes && (
+        {!any.yes && !has('CAL_API_KEY') && (
           <Card>
             <CardHead title="Connect your Cal.com page" sub="Once. After that every booking comes here by itself" />
-            <ol className="list-decimal space-y-2 p-5 pl-10 text-sm text-white/75">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm text-white/75"><p>Press Sign in, then Allow in Cal.com. Your bookings, with the guest and the price, then come here within five minutes. No key is needed.</p><a className="btn-primary btn-sm" href="/api/signin/cal">Sign in to Cal.com</a></div>
+            <details className="border-t border-line p-5 text-sm text-white/75"><summary className="cursor-pointer text-white/60">Or with a webhook, so a new booking is here the same second</summary>
+            <ol className="mt-3 list-decimal space-y-2 pl-5">
               <li>In Cal.com open Settings, Developer, Webhooks, then New.</li>
               <li>Subscriber URL: <code className="break-all font-mono text-xs text-brand-400" dir="ltr">{publicUrl()}/api/webhooks/cal</code> <CopyButton text={`${publicUrl()}/api/webhooks/cal`} />{!linksArePublic() && <span className="block text-xs text-amber-300">This address only works on this computer. Use the online one.</span>}</li>
               <li>Events: Booking created, rescheduled, cancelled, paid, and No-show updated.</li>
               <li>Secret: the same text you saved in <Link href="/settings/connectors" className="text-brand-400 underline">Connectors</Link>, row Cal.com.{!has('CAL_WEBHOOK_SECRET') && ' Nothing is saved there yet.'}</li>
-              <li>To also read older bookings, make an API key in Cal.com (Settings, Developer, API keys) and paste it in the same row.</li>
-            </ol>
+            </ol></details>
           </Card>
         )}
         <Card><CardHead title="Coming" />{coming.length ? table(coming) : <Empty title="No calls booked" sub={booking ? 'Send people your booking link.' : 'Save your Cal.com link in Connectors, then share it.'} />}</Card>

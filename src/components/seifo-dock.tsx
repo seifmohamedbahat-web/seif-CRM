@@ -4,10 +4,10 @@ import { Maximize2, MessageSquare, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/util';
-import { heardWake, heardWakeUp, isBye, saidNo, saidYes } from '@/lib/wake';
+import { heardWake, heardWakeUp, isBye, saidNo, saidYes, stuck } from '@/lib/wake';
 import { HELLO, type Lang } from '@/lib/hello';
 import { claimVoice, prepareLine, talkLive } from '@/lib/live-client';
-import { ownEar, type CanListen } from '@/lib/own-ear';
+import { EXPECT, ownEar, patience, type CanListen } from '@/lib/own-ear';
 import { hearOnce, holdMic, loadHello, micHeld, playHello, sayOut, writeDown } from '@/lib/voice-client';
 import { add, askSeifo, confirmStep, dismissStep, langOf, readNews, thread, useThread, waiting } from './seifo-thread';
 import { LogoMark } from './logo';
@@ -17,7 +17,7 @@ import { useToast } from './toast';
 
 type Phrase = new (text: string, boost: number) => unknown;
 type Rec = { /** Chrome: hear it on this computer, and which words to expect. */ processLocally?: boolean; phrases?: unknown[]; start(): void; abort(): void; lang: string; continuous: boolean; interimResults: boolean; onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null };
-type Ear = 'starting' | 'on' | 'blocked' | 'none';
+type Ear = 'starting' | 'on' | 'blocked' | 'none' | 'resting';
 
 /** With the CRM open in several tabs only one listens: the one you used last. */
 function useLastUsedTab() {
@@ -43,24 +43,27 @@ const canLoad = async () => {
 };
 
 /** Always listens for "Hey Seif" and for nothing else. It lets go of the microphone while Seifo talks or a meeting is recorded. On this computer when the browser can, and then no sound leaves it. */
-function useWake(onWake: (news: boolean) => void): [Ear, boolean, () => void] {
+function useWake(onWake: (news: boolean) => Promise<boolean>): [Ear, boolean, () => void] {
   const cb = useRef(onWake);
   cb.current = onWake;
-  const [ear, setEar] = useState<Ear>('starting'), [own, setOwn] = useState(false), [busy, setBusy] = useState(false), [again, setAgain] = useState(0), mine = useLastUsedTab();
+  const [ear, setEar] = useState<Ear>('starting'), [own, setOwn] = useState(false), [busy, setBusy] = useState(false), [again, setAgain] = useState(0), [rest, setRest] = useState(0), calm = useRef(patience()), mine = useLastUsedTab();
+  useEffect(() => { if (!rest) return; const t = setTimeout(() => setRest(0), Math.max(0, rest - Date.now())); return () => clearTimeout(t); }, [rest]);
   useEffect(() => { const f = () => setBusy(micHeld()); f(); window.addEventListener('seifo:mic', f); return () => window.removeEventListener('seifo:mic', f); }, []);
   useEffect(() => {
     if (busy || !mine) return;
+    if (rest) { setEar('resting'); return; }
     const w = window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec; SpeechRecognitionPhrase?: Phrase }, C = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!C || /Android|iPhone|iPad/i.test(navigator.userAgent)) { setEar('none'); return; } // on a phone it beeps at every start and empties the battery, so there Seifo waits for a press
     let live = true, failed = 0, restart: ReturnType<typeof setTimeout> | undefined, pause: ReturnType<typeof setTimeout> | undefined;
     const r = new C();
     // English on purpose: tried with recordings, Chrome writes «هاي سيف» as "hi safe" then, but as «عايز سيف» or «هيثم» when it listens for Arabic.
     r.lang = 'en-US'; r.continuous = true; r.interimResults = true;
-    const fire = (news = false) => { if (!live) return; live = false; clearTimeout(pause); r.abort(); cb.current(news); };
+    const fire = (news = false) => { if (!live) return; live = false; clearTimeout(pause); r.abort(); void cb.current(news).then((talked) => { const until = calm.current(talked); if (until) setRest(until); }); };
     r.onresult = (e) => {
       failed = 0; setEar('on');
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const said = e.results[i][0].transcript;
+        if (stuck(said)) { clearTimeout(pause); try { r.phrases = []; } catch { /* it has none */ } r.abort(); return; } // starts again, and expects nothing this time
         if (heardWakeUp(said)) return fire(true);
         const rest = heardWake(said);
         if (rest === null) continue;
@@ -82,12 +85,12 @@ function useWake(onWake: (news: boolean) => void): [Ear, boolean, () => void] {
     void canLoad().then((may) => ownEar(C as unknown as CanListen, may, () => { if (live) setAgain((n) => n + 1); })).then((here) => {
       if (!live) return;
       const P = w.SpeechRecognitionPhrase;
-      if (here) { r.processLocally = true; if (P) try { r.phrases = ['hey Seif', 'hey Seifo', 'Seifo'].map((x) => new P(x, 8)); } catch { /* it listens without them */ } }
+      if (here) { r.processLocally = true; if (P) try { r.phrases = EXPECT.words.map((x) => new P(x, EXPECT.boost)); } catch { /* it listens without them */ } }
       try { r.start(); setEar('on'); setOwn(here); } catch { /* already running */ }
     });
     return () => { live = false; clearTimeout(restart); clearTimeout(pause); try { r.abort(); } catch { /* not running */ } };
-  }, [busy, again, mine]);
-  return [ear, own, () => setAgain((n) => n + 1)];
+  }, [busy, again, mine, rest]);
+  return [ear, own, () => { setRest(0); setAgain((n) => n + 1); }];
 }
 
 const WORDS = { 'ar-EG': { bye: 'تمام، أنا موجود لو احتجتني.', no: 'تمام، مش هعملها.', done: 'تم.', wait: 'ثواني.', yes: 'أعملها؟ قول أيوه أو لأ.' }, 'en-US': { bye: 'Okay, I am here if you need me.', no: 'Okay, I will not do it.', done: 'Done.', wait: 'One moment.', yes: 'Shall I do it? Say yes or no.' } };
@@ -101,14 +104,14 @@ const greeting = (owner: boolean) => (owner ? hello++ % 3 : 1 + (hello++ % 2));
 function useTalk(voice: string, owner: boolean) {
   const [talk, setTalk] = useState<Talk | null>(null), ctl = useRef<AbortController | null>(null);
   const stop = useCallback(() => { ctl.current?.abort(); ctl.current = null; holdMic('voice', false); setTalk(null); }, []);
-  const start = useCallback(async (o: { news?: boolean; /** Woken by the name, so another window may have heard it too. */ called?: boolean } = {}) => {
+  const start = useCallback(async (o: { news?: boolean; /** Woken by the name, so another window may have heard it too. */ called?: boolean } = {}): Promise</* somebody talked */ boolean> => {
     ctl.current?.abort();
     const mine = new AbortController(), { signal } = mine;
     ctl.current = mine; holdMic('voice', true);
-    let lang = spoken(), note = '', greeted = false, over = false;
+    let lang = spoken(), note = '', greeted = false, over = false, talked = false;
     const show = (x: Partial<Talk>) => { if (!signal.aborted) setTalk((t) => ({ state: 'thinking', said: '', answer: '', ...t, ...x, note })); };
     const speak = async (t: string, keep = false, s = signal) => { show({ state: 'speaking', answer: t }); note = await sayOut(t, s, keep); if (note) show({}); };
-    const learn = (t: string) => { lang = langOf(t); localStorage.setItem('seifo.lang', lang); };
+    const learn = (t: string) => { talked = true; lang = langOf(t); localStorage.setItem('seifo.lang', lang); };
     const hi = async (s: AbortSignal) => { if (greeted || o.news) return; greeted = true;
       const n = greeting(owner), t = HELLO[lang][n], either = AbortSignal.any([s, signal]);
       show({ state: 'speaking', answer: t });
@@ -116,7 +119,7 @@ function useTalk(voice: string, owner: boolean) {
       if (played === null) await speak(t, true, either); else if (played) { note = played; show({}); }
     };
     try {
-      if (o.called && !(await claimVoice())) { if (ctl.current === mine) stop(); return; }
+      if (o.called && !(await claimVoice())) { if (ctl.current === mine) stop(); return true; }
       show({ state: 'speaking' });
       const news = o.news ? readNews(lang) : null;
       let first: Blob | null = null;
@@ -157,10 +160,11 @@ function useTalk(voice: string, owner: boolean) {
         }
       }
     } catch (e) { note = signal.aborted ? '' : e instanceof Error ? e.message : 'Something went wrong'; }
-    if (ctl.current !== mine) return;
+    if (ctl.current !== mine) return true; // stopped by hand, or another talk began
     holdMic('voice', false); ctl.current = null;
-    if (!note && !waiting()) { setTalk(null); return; }
-    setTalk((t) => (t ? { ...t, state: 'over', note } : t)); // stays, so that a question or a reason can still be read
+    if (!note && !waiting()) setTalk(null);
+    else setTalk((t) => (t ? { ...t, state: 'over', note } : t)); // stays, so that a question or a reason can still be read
+    return talked;
   }, [stop, voice, owner]);
   useEffect(() => stop, [stop]);
   return { talk, start, stop };
@@ -171,7 +175,7 @@ const STATE = { hearing: 'Listening', thinking: 'Thinking', speaking: 'Speaking'
 export function SeifoDock({ ready, voice, callAt }: { ready: boolean; /** The voice of a live conversation. */ voice: string; /** Owner only: when Seifo rings inside the CRM. undefined = never. */ callAt?: string | null }) {
   const [open, setOpen] = useState(false), toast = useToast(), path = usePathname(), said = useThread();
   const { talk, start, stop } = useTalk(voice, callAt !== undefined);
-  const [ear, own, listen] = useWake((news) => void start({ news, called: true }));
+  const [ear, own, listen] = useWake((news) => start({ news, called: true }));
   // A pass for the live voice and the greetings are kept ready while the page is on the screen, so Seifo answers the moment he is called or the button is pressed.
   useEffect(() => {
     if (!ready || talk) return;
@@ -221,7 +225,7 @@ export function SeifoDock({ ready, voice, callAt }: { ready: boolean; /** The vo
       )}
       {/* The page of the chat has its own buttons in this place. */}
       <div className={cn(path === '/seifo' ? 'hidden' : 'flex', 'fixed bottom-[calc(var(--tabs)+0.75rem)] right-4 z-40 items-stretch overflow-hidden rounded-lg border border-line2 bg-raised text-sm font-medium sm:bottom-[calc(var(--tabs)+1.25rem)] sm:right-6')}>
-        <button onClick={() => (talk ? stop() : ear === 'blocked' ? allow() : void start())} title={`Say “Hey Seif” / «هي سيف» and Seifo answers. “Hey Seif, wake up” reads your news. You can also press here and talk. ${own ? 'The name is heard on this computer. After it, the talk goes to Google.' : 'Your browser listens for the name at Google.'}`} className="flex items-center gap-2 border-r border-line2 px-3 text-xs text-white/70 hover:bg-surface2 hover:text-white">
+        <button onClick={() => { if (talk) return stop(); if (ear === 'blocked') return void allow(); if (ear === 'resting') listen(); void start(); }} title={`${ear === 'resting' ? 'Seifo was called three times and nobody talked, so he listens for his name again in five minutes. Press to talk now. ' : ''}Say “Hey Seif” / «هي سيف» and Seifo answers. “Hey Seif, wake up” reads your news. You can also press here and talk. ${own ? 'The name is heard on this computer. After it, the talk goes to Google.' : 'Your browser listens for the name at Google.'}`} className="flex items-center gap-2 border-r border-line2 px-3 text-xs text-white/70 hover:bg-surface2 hover:text-white">
           <span className={cn('h-2 w-2 rounded-full', talk ? 'bg-blue-400' : ear === 'on' ? 'bg-emerald-400' : ear === 'blocked' ? 'bg-amber-400' : 'bg-white/30')} />
           {talk ? 'Stop' : ear === 'blocked' ? 'Allow the microphone' : ear === 'on' ? 'Say “Hey Seif”' : 'Talk'}
         </button>

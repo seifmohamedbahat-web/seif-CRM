@@ -7,8 +7,13 @@ const CALL = String.raw`${HEY}|yo|ya|يا`;
 const S = String.raw`[\s,.!?،؟]+`, END = String.raw`(?=$|[\s,.!?،؟])`, START = String.raw`(?:^|[\s,.!?،؟])`;
 const RE = new RegExp(String.raw`${START}(?:(?:(?:${CALL})[\s,،]+)?(?:${NAME})|(?:${HEY})${S}(?:${SEIF})|(?:هاي|هي|هاى|هى)(?:سيف|صيف))${END}[\s,.!?،؟]*`, 'iu');
 
+const CALLS = new RegExp(String.raw`${START}(?:${NAME}|(?:${HEY})${S}(?:${SEIF}))(?=$|[\s,.!?،؟])`, 'giu');
+/** The ear inside Chrome can get stuck and write the name many times in a row out of nothing. Nobody calls three times in one breath. */
+export const stuck = (text: string) => (text.match(CALLS)?.length ?? 0) > 2;
+
 /** null = not called. Otherwise what was said after the name ('' when only the name was said). */
 export function heardWake(text: string): string | null {
+  if (stuck(text)) return null;
   const m = RE.exec(text);
   return m ? text.slice(m.index + m[0].length).trim() : null;
 }
@@ -17,7 +22,7 @@ export function heardWake(text: string): string | null {
 const ANY = String.raw`${NAME}|${SEIF}|steve`;
 const UP = String.raw`wake ?up|waked up|ويك ?[اأآ]ب|ويك ?ا ?ب|وي ?ك ?اب|وايك ?[اأ]ب|ويكب|اصح[ىي]|إصح[ىي]|صح[ىي] النوم`;
 const NEWS = new RegExp(String.raw`${START}(?:(?:${ANY})${S}(?:${UP})|(?:hey|هاي|هي|هاى)${S}(?:\S+${S})?(?:${UP})|(?:${UP})${S}(?:يا${S})?(?:${ANY}))${END}`, 'iu');
-export const heardWakeUp = (text: string) => NEWS.test(text);
+export const heardWakeUp = (text: string) => !stuck(text) && NEWS.test(text);
 
 /** Asking for the news in a normal sentence. */
 export const asksNews = (text: string) => text.length < 60 && /(what'?s|what is|tell me|give me).{0,12}\bnews\b|what'?s new|(ايه|إيه|اي|قول ?ل?ي|هات).{0,10}(ال)?[اأ]خبار|[اأ]خبار (النهارده|ايه|إيه)|(ايه|إيه) الجديد/iu.test(text);

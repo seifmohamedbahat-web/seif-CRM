@@ -5,6 +5,15 @@ const PACK: Pack = { langs: ['en-US'], processLocally: true };
 const loading = new WeakMap<object, Promise<void>>();
 let tell = () => {};
 
+/** The words Chrome should expect, and how strongly. With 8 its own ear wrote "hey Seif" again and again in a quiet room, and Seifo answered nobody. Up to 6 it never did, and with 4 it still heard every call (measured with Chrome 159). */
+export const EXPECT = { words: ['hey Seif', 'hey Seifo', 'Seifo'], boost: 4 };
+
+/** Being called again and again while nobody talks is a mistake, or a television. After three of those it says until when to rest. */
+export function patience(most = 3, restMs = 300_000) {
+  let empty = 0;
+  return (talked: boolean, now = Date.now()) => { empty = talked ? 0 : empty + 1; if (empty < most) return 0; empty = 0; return now + restMs; };
+}
+
 /** True when the browser can do it right now. If it still has to load the pack and may do so, it starts that, and `onReady` is called when it is there. */
 export async function ownEar(C: CanListen, mayLoad: boolean, onReady: () => void): Promise<boolean> {
   try {

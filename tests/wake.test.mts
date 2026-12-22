@@ -1,7 +1,7 @@
 // Which sentences wake Seifo, and which spoken words count as a yes. No network, no database.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { asksNews, heardWake, heardWakeUp, isBye, saidNo, saidYes, unclearYes } from '../src/lib/wake';
+import { asksNews, heardWake, heardWakeUp, isBye, saidNo, saidYes, unclearYes, stuck } from '../src/lib/wake';
 import { spokenParts } from '../src/lib/spoken';
 
 test('"Hey Seif" alone wakes, in every way speech recognition writes it', () => {
@@ -12,6 +12,11 @@ test('what is said after the name is the command', () => {
 });
 test('people who call Seif, or talk about him, do not wake it', () => {
   for (const t of ['يا سيف تعالى', 'سيف نزل', 'Seif is here', 'save the file', 'it is safe', 'صيف حار', 'هي سيفها حلو', 'هي راحت', 'hey Steve']) assert.equal(heardWake(t), null, t);
+});
+test('a listener that writes the name over and over has made it up, so nothing wakes', () => {
+  const loop = `Seifo ${'hey Seif '.repeat(32)}`.trim(); // what the ear inside Chrome wrote in a quiet room
+  for (const t of [loop, 'hey Seif hey Seif hey Seif', `${loop} wake up`]) { assert.equal(stuck(t), true, t); assert.equal(heardWake(t), null, t); assert.equal(heardWakeUp(t), false, t); }
+  assert.notEqual(heardWake('hey Seif, hey Seif'), null, 'called twice is still called'); assert.notEqual(heardWake('hey Seif, is it safe to save the file and close the safe'), null, 'words that only sound like the name do not count');
 });
 test('"wake up" still reads the news', () => {
   for (const t of ['Hey Seif wake up', 'هي سيف ويك اب', 'اصحى يا سيف']) assert.equal(heardWakeUp(t), true, t);

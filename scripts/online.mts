@@ -149,6 +149,10 @@ if (who?.ok && (process.argv.includes('--yes') || /^y/i.test(await line(`\nPut t
   mkdirSync('.vercel', { recursive: true });
   writeFileSync('.vercel/project.json', JSON.stringify({ projectId: p.id, orgId: p.accountId, projectName: NAME }));
   for (const [k, v] of vars) need(vercel(['env', 'add', k, 'production', '--force', '--sensitive', '--yes'], { input: v }), `save ${k}`);
+  // .vercelignore lets only the site through. This looks at the real list once more before anything is sent.
+  const listed = (() => { try { return (JSON.parse(vercel(['deploy', '--dry']).out).files as { path: string }[]).map((f) => f.path); } catch { return []; } })();
+  const secretFile = listed.find((f) => /^\.(?!vercelignore)/.test(f));
+  if (secretFile) fail(`Stopped before sending anything: "${secretFile}" must not leave this computer. Get .vercelignore back from GitHub and run this again.`);
   console.log('✔ Settings saved in Vercel. Building, about three minutes…');
   need(vercel(['deploy', '--prod', '--yes'], { show: true }), 'build');
   const names: string[] = project()?.targets?.production?.alias ?? [];

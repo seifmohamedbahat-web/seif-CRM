@@ -26,5 +26,9 @@ jobs:
             *) echo "stage=brief" >> $GITHUB_OUTPUT ;;
           esac
       - name: Call the CRM
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl --fail-with-body -sS -X POST -m 280 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ secrets.APP_URL }}/api/cron/daily?stage=${{ steps.s.outputs.stage }}"
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then echo "APP_URL and CRON_SECRET are not set in this repo, so there is nothing to call. Vercel still runs the daily one."; exit 0; fi
+          curl --fail-with-body -sS -X POST -m 280 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/daily?stage=${{ steps.s.outputs.stage }}"

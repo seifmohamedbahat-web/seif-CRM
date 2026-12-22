@@ -1,0 +1,13 @@
+# The upload to Vercel does not read .gitignore, so this is a list of what may go: only the site.
+# .data (your database and the app window) and .env files never leave this computer.
+/*
+!/db
+!/public
+!/src
+!/next.config.mjs
+!/package.json
+!/package-lock.json
+!/postcss.config.js
+!/tailwind.config.ts
+!/tsconfig.json
+!/vercel.json

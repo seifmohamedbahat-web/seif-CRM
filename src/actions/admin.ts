@@ -5,7 +5,7 @@ import { checkPassword, hashPassword, requireAccess, requireUser } from '@/lib/a
 import { logActivity, userActor } from '@/lib/activity';
 import { ROLES, type Role } from '@/lib/rbac';
 import { randomToken } from '@/lib/crypto';
-import { appUrl, env, fromEnv, has, signins, vercelReady } from '@/lib/env';
+import { appUrl, env, fromEnv, has, signins, storedKeys, vercelReady } from '@/lib/env';
 import { getSettings, saveSetting, type Settings } from '@/lib/settings';
 import { safe } from './safe';
 import { activeProvider, chat, claude, claudeError, pick, type Tier } from '@/lib/llm';
@@ -26,7 +26,8 @@ import * as meta from '@/lib/integrations/meta';
 import { creds as metaCredsFn } from '@/lib/integrations/meta';
 import * as postiz from '@/lib/integrations/postiz';
 import { listProjects } from '@/lib/integrations/supabase';
-import { listDomains } from '@/lib/integrations/namecheap';
+import { readKeys } from '@/lib/key-kinds';
+import { domainNames, isDomain, listDomains, namecheapConfigured } from '@/lib/integrations/namecheap';
 import { emailProvider } from '@/lib/integrations/email';
 import { googleStatus } from '@/lib/integrations/google';
 import { isLocal, linksArePublic, publicUrl } from '@/lib/local';
@@ -143,7 +144,7 @@ export async function connectionList(): Promise<Conn[]> {
     { id: 'impact', name: 'impact.com (affiliate)', group: 'Workspace', configured: has('IMPACT_ACCOUNT_SID', 'IMPACT_AUTH_TOKEN'), detail: 'Your programs, commissions and affiliate links. In impact.com: your profile → Settings → Technical → API → Create Access Token, with read access to Actions and Programs, and write access to Tracking Links', env: ['IMPACT_ACCOUNT_SID', 'IMPACT_AUTH_TOKEN'], docs: 'https://app.impact.com' },
     { id: 'google', name: 'Google (Calendar, Meet, Gmail, Drive, Sheets, Docs, YouTube)', group: 'Workspace', configured: g.connected, detail: g.connected ? `Connected as ${g.email}` : has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Ready. Click Connect' : 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'], free: 'Free', docs: 'https://console.cloud.google.com/apis/credentials' },
     { id: 'supabase', name: 'Supabase (all your projects)', group: 'Workspace', configured: has('SUPABASE_ACCESS_TOKEN'), detail: 'Shows your Supabase projects and their state in My accounts', env: ['SUPABASE_ACCESS_TOKEN'], docs: 'https://supabase.com/dashboard/account/tokens' },
-    { id: 'namecheap', name: 'Namecheap (domains)', group: 'Workspace', configured: has('NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP'), detail: 'Lists your domains and renewal dates. Turn on API access in Namecheap and whitelist your IP', env: ['NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP'], docs: 'https://ap.www.namecheap.com/settings/tools/apiaccess/' },
+    { id: 'namecheap', name: 'Namecheap (domains)', group: 'Workspace', configured: namecheapConfigured(), detail: 'Your domains and their renewal dates in My accounts. Type your domain names in the first box, with commas; no key is needed. The other three are for accounts where Namecheap allows its API', env: ['NAMECHEAP_DOMAINS', 'NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP'], docs: 'https://ap.www.namecheap.com/settings/tools/apiaccess/' },
     { id: 'github_hq', name: 'GitHub: your repos', group: 'Builder', configured: has('GITHUB_TOKEN_HQ'), detail: signins().github ? 'Uses the GitHub sign-in of this computer. Your site and CRM; the Builder opens pull requests' : 'Portfolio site + CRM (Builder agent opens PRs)', env: ['GITHUB_TOKEN_HQ'], free: 'Free', docs: 'https://github.com/settings/personal-access-tokens/new' },
     { id: 'github_clients', name: 'GitHub: clients org', group: 'Builder', configured: has('GITHUB_TOKEN_CLIENTS'), detail: 'Client projects only (the only token Client builders can use)', env: ['GITHUB_TOKEN_CLIENTS'], free: 'Free' },
     { id: 'vercel', name: 'Vercel', group: 'Builder', configured: vercelReady(), detail: `${signins().vercel && !has('VERCEL_TOKEN') ? 'Uses the Vercel sign-in of this computer. ' : ''}Creates client projects; previews come from the GitHub integration`, env: ['VERCEL_TOKEN', 'VERCEL_TEAM_ID'], docs: 'https://vercel.com/account/tokens' },
@@ -157,7 +158,7 @@ export async function connectionList(): Promise<Conn[]> {
     { id: 'elevenlabs', name: 'ElevenLabs (Seifo\'s voice)', group: 'Voice', configured: has('ELEVENLABS_API_KEY'), detail: 'Natural Arabic and English speech. Without it Seifo uses the browser voice. Choose the voice in AI and voice', env: ['ELEVENLABS_API_KEY'], docs: 'https://elevenlabs.io/app/settings/api-keys' },
     { id: 'bland', name: 'Phone calls (Bland)', group: 'Voice', configured: has('BLAND_API_KEY'), detail: 'Paid and optional: a real call to your phone. Egypt needs at least $5 of Bland credit. For free, Seifo rings inside the CRM: Settings → Brand and site → Voice', env: ['BLAND_API_KEY'], docs: 'https://app.bland.ai/settings/account' },
   ];
-  const plainText = ['PUBLIC_URL', 'NAMECHEAP_API_USER', 'NAMECHEAP_CLIENT_IP', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'CAL_BOOKING_URL', 'VERCEL_TEAM_ID', 'SHOPIFY_PARTNER_ID', 'IMPACT_ACCOUNT_SID', 'POSTIZ_URL', 'GOOGLE_CLIENT_ID', 'LINKEDIN_CLIENT_ID', 'TIKTOK_CLIENT_KEY'];
+  const plainText = ['PUBLIC_URL', 'NAMECHEAP_DOMAINS', 'NAMECHEAP_API_USER', 'NAMECHEAP_CLIENT_IP', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'CAL_BOOKING_URL', 'VERCEL_TEAM_ID', 'SHOPIFY_PARTNER_ID', 'IMPACT_ACCOUNT_SID', 'POSTIZ_URL', 'GOOGLE_CLIENT_ID', 'LINKEDIN_CLIENT_ID', 'TIKTOK_CLIENT_KEY'];
   return list.map((c) => ({ ...c, keys: c.env.filter(isStorable).map((name) => ({ name, secret: !plainText.includes(name), set: fromEnv(name) ? 'env' as const : isStored(name) ? 'saved' as const : null })) }));
 }
 
@@ -169,11 +170,44 @@ export async function saveKeysAction(fd: FormData) {
     for (const [k, v] of fd.entries()) if (isStorable(k) && typeof v === 'string' && v.trim()) values[k] = v.trim();
     if (!Object.keys(values).length) throw new Error('Paste at least one value');
     if (values.PUBLIC_URL && !/^https:\/\/[^\s/]+\/?$/.test(values.PUBLIC_URL)) throw new Error('Paste the address like https://crm.example.com');
+    if (values.NAMECHEAP_DOMAINS) {
+      const names = domainNames(values.NAMECHEAP_DOMAINS), wrong = names.find((d) => !isDomain(d));
+      if (wrong || names.length > 40) throw new Error(wrong ? `"${wrong}" is not a domain name. Write them like shop.com, other.net` : 'Up to 40 domains');
+      values.NAMECHEAP_DOMAINS = names.join(', ');
+    }
     if (values.ANTHROPIC_API_KEY) await claude(values.ANTHROPIC_API_KEY).models.list({ limit: 1 }).catch((e) => { throw claudeError(e); });
     if (values.IMPACT_ACCOUNT_SID || values.IMPACT_AUTH_TOKEN) await impact.programs({ sid: values.IMPACT_ACCOUNT_SID ?? env('IMPACT_ACCOUNT_SID') ?? '', token: values.IMPACT_AUTH_TOKEN ?? env('IMPACT_AUTH_TOKEN') ?? '' });
     await storeKeys(values);
     await logActivity(userActor(me), `connected ${Object.keys(values).join(', ')}`, 'integration');
     revalidatePath('/', 'layout');
+  }, 'Saved and encrypted');
+}
+/** One box for any key: finds out whose it is, saves it, and asks that service for a real answer. */
+export async function pasteKeyAction(fd: FormData) {
+  return safe(async () => {
+    await requireAccess('team', 'full');
+    const found = readKeys(String(fd.get('key') ?? ''), String(fd.get('service') ?? ''));
+    const form = new FormData();
+    for (const [k, v] of Object.entries(found)) form.set(k, v);
+    const names = Object.keys(found), before = Object.fromEntries(names.filter(isStored).map((n) => [n, storedKeys()[n]]));
+    const saved = await saveKeysAction(form);
+    if (!saved.ok) throw new Error(saved.error);
+    const out: string[] = [];
+    for (const c of (await connectionList()).filter((x) => x.env.some((e) => e in found))) {
+      if (!c.configured) { out.push(`${c.name}: saved. ${c.id === 'google' && has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Now press Connect Google on its row' : 'It needs one more value, on its row'}`); continue; }
+      const t = await testConnectionAction(c.id);
+      if (!t.ok) {
+        const why = (t.error.match(/"(?:message|details|error)"\s*:\s*"([^"]+)"/)?.[1] ?? t.error).replace(/\s+/g, ' ').slice(0, 200);
+        if (!/\b40[013]\b|invalid|unauthori|rejected|not valid/i.test(t.error)) throw new Error(`${c.name}: saved, but it did not answer. ${why}`);
+        // A refused key is not kept, because its row would look connected. The one before it comes back.
+        await forgetKeys(names);
+        if (Object.keys(before).length) await storeKeys(before);
+        revalidatePath('/', 'layout');
+        throw new Error(`${c.name} did not accept this key, so it was not kept: ${why}`);
+      }
+      out.push(`${c.name}: connected. ${t.data ?? ''}`.trim());
+    }
+    return out.join('\n');
   }, 'Saved and encrypted');
 }
 export async function forgetKeysAction(names: string[]) {
@@ -217,7 +251,7 @@ export async function testConnectionAction(id: string) {
       case 'impact': { const p = await impact.programs(); return `impact.com: ${p.filter((x) => /^active$/i.test(x.status)).length} active programs`; }
       case 'apify': return `Apify user: ${(await apify.whoami()).data.username}`;
       case 'supabase': return `Supabase: ${(await listProjects()).length} projects`;
-      case 'namecheap': return `Namecheap: ${(await listDomains()).length} domains`;
+      case 'namecheap': { const d = await listDomains(), bad = d.find((x) => x.note); if (bad) throw new Error(`${bad.name}: ${bad.note}`); return `${d.length} ${d.length === 1 ? 'domain' : 'domains'}, next renewal ${d.map((x) => x.expires).filter(Boolean).sort()[0] ?? 'not known'}`; }
       case 'hunter': { await hunter.account(); return 'Hunter OK'; }
       case 'github_hq': return `GitHub: ${(await gh.me('hq')).login}`;
       case 'github_clients': return `GitHub: ${(await gh.me('clients')).login}`;

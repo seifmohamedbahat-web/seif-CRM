@@ -1,6 +1,6 @@
 # Connect your accounts
 
-Everything below is pasted in the CRM under **Connections** (encrypted before it is saved). You can also set the same names as environment variables; those win.
+Everything below is pasted in the CRM under **Connections** (encrypted before it is saved). The box **Paste any key** at the top knows which service most keys are from, saves them and tries them at once. You can also set the same names as environment variables; those win.
 
 Replace `YOUR-APP` with your address. On your own computer that is `http://localhost:3000`.
 
@@ -65,11 +65,9 @@ https://vercel.com/account/tokens → create token → `VERCEL_TOKEN` (+ `VERCEL
 Resend free (100/day): verify a **separate lookalike domain** → `RESEND_API_KEY` + `OUTREACH_FROM="Seif Mohamed <seif@yourlookalike.com>"`. Never your main domain or personal Gmail. Add the reply webhook shown in Connections.
 
 ## 7. Namecheap
-1. Namecheap → Profile → Tools → **API Access** → turn it on. Namecheap only allows it for some accounts (it asks for a minimum balance, number of domains or past spending).
-2. Whitelist the public IP address the CRM runs from.
-3. Connections → Namecheap → paste your username, the API key and that same IP. The CRM only reads your domain list.
+Connections → Namecheap → type your domain names in the first box, for example `shop.com, other.net`. My accounts then shows when each one renews, from the public domain registry. No key is needed, and it works online too.
 
-On Vercel the outgoing IP changes, so Namecheap works from your computer or from a host with a fixed IP.
+Namecheap opens its API only to some accounts (it asks for a minimum balance, number of domains or past spending). If yours shows it: Profile → Tools → **API Access** → turn it on, whitelist the public IP address the CRM runs from, and paste your username, the key and that IP. The CRM only reads your domain list. On Vercel the outgoing IP changes, so this way works only from your computer.
 
 ## 8. Supabase projects
 https://supabase.com/dashboard/account/tokens → create a token → Connections → **Supabase (all your projects)**. This only fills My accounts; the CRM's own database is `DATABASE_URL`.

@@ -13,7 +13,7 @@ const { createMeeting, cancelMeeting, syncCalendar } = await import('../src/lib/
 const { encrypt } = await import('../src/lib/crypto');
 const { runTool } = await import('../src/lib/agents/tools');
 const { checkPayValue } = await import('../src/lib/payments');
-const { parseDomains } = await import('../src/lib/integrations/namecheap');
+const { parseDomains, domainNames, isDomain, listDomains } = await import('../src/lib/integrations/namecheap');
 
 const me = { type: 'user' as const, name: 'Test' };
 const owner = { id: '00000000-0000-0000-0000-000000000001', name: 'Test', email: 'o@example.test', role: 'owner' as const };
@@ -102,6 +102,23 @@ test('Namecheap answers are read, and its errors are shown', () => {
   const ok = '<ApiResponse Status="OK"><Domain ID="1" Name="seif.dev" User="u" Expires="03/09/2027" IsExpired="false" AutoRenew="true" /></ApiResponse>';
   assert.deepEqual(parseDomains(ok), [{ name: 'seif.dev', expires: '2027-03-09', expired: false, autoRenew: true }]);
   assert.throws(() => parseDomains('<ApiResponse Status="ERROR"><Errors><Error Number="1">Invalid request IP</Error></Errors></ApiResponse>'), /Invalid request IP/);
+});
+
+test('domains without the Namecheap API: names are cleaned and the public registry gives the dates', async () => {
+  assert.deepEqual(domainNames(' https://Shop.com/cart, www.other.net\nshop.com '), ['shop.com', 'other.net']);
+  assert.deepEqual(['shop.com', 'a.co.uk', 'shop', 'a b.com', '-x.com', '127.0.0.1'].map(isDomain), [true, true, false, false, false, false]);
+  const real = globalThis.fetch;
+  process.env.NAMECHEAP_DOMAINS = 'late.net, shop.com, x.zz';
+  globalThis.fetch = (async (u: string) => Response.json(u.includes('iana.org') ? { services: [[['com', 'net'], ['http://old.test/', 'https://registry.test/v1/']]] } : u === 'https://registry.test/v1/domain/shop.com'
+    ? { status: ['client transfer prohibited'], events: [{ eventAction: 'registration', eventDate: '2026-01-02T00:00:00Z' }, { eventAction: 'expiration', eventDate: '2099-01-02T10:00:00Z' }] }
+    : { status: ['client hold'], events: [{ eventAction: 'expiration', eventDate: '2020-05-06T00:00:00Z' }] })) as typeof fetch;
+  try {
+    const [x, late, shop] = await listDomains(); // one name without a date never hides the others
+    assert.match(x.note!, /\.zz has no public list/);
+    assert.deepEqual([late, shop], [{ name: 'late.net', expires: '2020-05-06', expired: true, onHold: true }, { name: 'shop.com', expires: '2099-01-02', expired: false, onHold: false }]);
+    globalThis.fetch = (async () => new Response('', { status: 404 })) as typeof fetch;
+    assert.equal((await listDomains())[1].note, 'Nobody owns this name');
+  } finally { globalThis.fetch = real; delete process.env.NAMECHEAP_DOMAINS; }
 });
 
 test('gross and net profit: project costs, running costs, months in Cairo time, and currencies only joined at typed rates', async () => {

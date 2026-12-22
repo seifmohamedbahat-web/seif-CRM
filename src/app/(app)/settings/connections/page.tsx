@@ -8,7 +8,8 @@ import { appUrl, env, fromEnv, signins } from '@/lib/env';
 import { isLocal } from '@/lib/local';
 import { isStored } from '@/lib/stored-keys';
 import { Card, CardHead, PageHeader } from '@/components/ui';
-import { CheckAll, ConnRow, MetaWizard, SigninButton } from '@/components/misc-ui';
+import { CheckAll, ConnRow, MetaWizard, PasteKey, SigninButton } from '@/components/misc-ui';
+import { NO_SHAPE } from '@/lib/key-kinds';
 
 export const metadata = { title: 'Connections' };
 export const dynamic = 'force-dynamic';
@@ -21,10 +22,11 @@ export default async function Connections({ searchParams }: { searchParams: Prom
   const done = list.filter((c) => c.configured).length;
   return (
     <>
-      <PageHeader title="Connections" sub={`${done} of ${list.length} connected. Paste a key here and it is encrypted before it is saved, or set it as an environment variable (that one wins).`} />
+      <PageHeader title="Connections" sub={`${done} of ${list.length} connected. Keys are encrypted before they are saved. An environment variable with the same name wins.`} />
       {sp.connected && <div className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">Connected: {sp.connected}</div>}
       {sp.error && <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{sp.error}</div>}
       <div className="space-y-4">
+        <PasteKey services={Object.entries(NO_SHAPE)} />
         <CheckAll count={done} />
         {groups.map(([g, items]) => (
           <Card key={g}>

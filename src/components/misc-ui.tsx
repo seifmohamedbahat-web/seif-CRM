@@ -4,7 +4,7 @@ import { Check, ExternalLink, Loader2, PlugZap, Undo2, Eye } from 'lucide-react'
 import { ActionButton, ActionForm } from './action';
 import { Tag } from './ui';
 import { useToast } from './toast';
-import { changeRequestAction, checkAllAction, connectMetaAction, disconnectMetaAction, forgetKeysAction, saveKeysAction, testConnectionAction, useSigninAction, type Conn } from '@/actions/admin';
+import { changeRequestAction, checkAllAction, connectMetaAction, disconnectMetaAction, forgetKeysAction, pasteKeyAction, saveKeysAction, testConnectionAction, useSigninAction, type Conn } from '@/actions/admin';
 import { syncSocialAction, updateProjectAction, weeklyReportAction } from '@/actions/crm';
 
 export type CR = { id: string; scope: string; repo: string; pr_number: number; pr_url: string; title: string; status: string; preview_url: string | null; created_by: string | null; created_at: string };
@@ -22,6 +22,23 @@ export function ChangeRequestRow({ c, canAct }: { c: CR; canAct: boolean }) {
         {canAct && c.status === 'merged' && <ActionButton className="btn-danger btn-sm" confirm="Open a revert PR for this change?" run={() => changeRequestAction(c.id, 'revert')}><Undo2 className="h-3.5 w-3.5" />Revert</ActionButton>}
       </div>
     </li>
+  );
+}
+
+/** Any key goes in the same box. */
+export function PasteKey({ services }: { services: [name: string, label: string][] }) {
+  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
+  return (
+    <section className="card p-5">
+      <h2 className="text-sm font-semibold">Paste any key</h2>
+      <p className="mt-0.5 text-xs text-muted">The CRM sees which service it is from, saves it encrypted, and tries it.</p>
+      <ActionForm action={pasteKeyAction} className="mt-3 flex flex-col gap-2 sm:flex-row" onDone={(r) => setRes({ ok: r.ok, text: r.ok ? String(r.data ?? 'Saved') : r.error })}>
+        <input name="key" type="password" className="field min-w-0 flex-1" dir="ltr" autoComplete="off" spellCheck={false} placeholder="Claude, Gemini, ChatGPT, Apify, Resend, ElevenLabs, GitHub…" aria-label="Key" />
+        <select name="service" className="field sm:w-56" aria-label="Service"><option value="">Find out by itself</option>{services.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        <button className="btn-primary">Connect</button>
+      </ActionForm>
+      {res && <p className={`mt-3 whitespace-pre-line text-xs ${res.ok ? 'text-emerald-300' : 'text-red-300'}`} role="status">{res.text}</p>}
+    </section>
   );
 }
 

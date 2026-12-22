@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { badArgs, resolveEdits, runTool, toolsFor, TOOLS } from '../src/lib/agents/tools';
 import { decrypt, encrypt } from '../src/lib/crypto';
 import { isStorable } from '../src/lib/stored-keys';
+import { readKeys } from '../src/lib/key-kinds';
 
 const repo: Record<string, string> = { 'a.ts': 'const x = 1;\nconst y = 1;\n' };
 const read = async (p: string) => repo[p] ?? null;
@@ -38,4 +39,19 @@ test('stored keys: encrypted, tamper-proof, and core secrets are off limits', ()
   assert.throws(() => decrypt(e.slice(0, -4) + 'AAAA'));
   for (const k of ['DATABASE_URL', 'AUTH_SECRET', 'CRON_SECRET', 'SETUP_TOKEN']) assert.equal(isStorable(k), false);
   assert.equal(isStorable('ANTHROPIC_API_KEY'), true);
+});
+
+test('a pasted key finds its own service, and unknown ones are asked about', () => {
+  // Made of pieces, so that no scanner takes them for real keys.
+  const x = 'x'.repeat(40), hex = 'a1'.repeat(24), of = (k: string, s?: string) => Object.keys(readKeys(k, s)).join();
+  const kinds: [string, string][] = [['sk-' + 'ant-api03-' + x, 'ANTHROPIC_API_KEY'], ['AI' + 'za' + x, 'GEMINI_API_KEY'], ['A' + 'Q.' + x, 'GEMINI_API_KEY'], ['sk-' + 'or-v1-' + x, 'OPENROUTER_API_KEY'], ['sk-' + 'proj-' + x, 'OPENAI_API_KEY'],
+    ['gs' + 'k_' + x, 'GROQ_API_KEY'], ['apify' + '_api_' + x, 'APIFY_TOKEN'], ['r' + 'e_' + x, 'RESEND_API_KEY'], ['s' + 'k_' + hex, 'ELEVENLABS_API_KEY'], ['gh' + 'p_' + x, 'GITHUB_TOKEN_HQ'], ['sb' + 'p_' + hex, 'SUPABASE_ACCESS_TOKEN'], ['12-ab.apps.googleusercontent.com', 'GOOGLE_CLIENT_ID'], ['GOC' + 'SPX-' + x, 'GOOGLE_CLIENT_SECRET']];
+  for (const [k, name] of kinds) assert.equal(of(` "${k}" `), name);
+  assert.equal(of(`${kinds[1][0]}\n${kinds[6][0]}`), 'GEMINI_API_KEY,APIFY_TOKEN');
+  assert.deepEqual(readKeys('APOLLO_API_KEY=abc DATABASE'.split(' ')[0]), { APOLLO_API_KEY: 'abc' });
+  assert.throws(() => readKeys('plainrandomtext123'), /Choose it in the list/);
+  assert.equal(of('plainrandomtext123', 'APOLLO_API_KEY'), 'APOLLO_API_KEY');
+  assert.throws(() => readKeys('DATABASE_URL=postgres://x'), /cannot tell/); // core secrets can never be saved from here
+  assert.throws(() => readKeys('plainrandomtext123', 'DATABASE_URL'), /cannot tell/);
+  assert.throws(() => readKeys('  '), /Paste a key/);
 });

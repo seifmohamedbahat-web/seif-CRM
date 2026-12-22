@@ -6,7 +6,8 @@ import { agentActor, logActivity, userActor } from '@/lib/activity';
 import type { LeadMode } from '@/lib/settings';
 import { safe } from './safe';
 import { notify } from '@/lib/notify';
-import { markClient } from '@/lib/clients';
+import { recordPayment, type MoneyFrom } from '@/lib/income';
+import { cairoToday } from '@/lib/range';
 import { upsertLead, startResearch, syncRun, syncAllRunning } from '@/lib/agents/leads';
 import { ensureDemo } from '@/lib/agents/demo';
 import { approveForCompany, approveMessage, createDrafts, editMessage, handleInbound, markSentManually, readReplies, rejectMessage, sendDueEmails, sendReplyNow } from '@/lib/agents/outreach';
@@ -174,17 +175,12 @@ export async function syncGmailAction() {
 export async function logPaymentAction(fd: FormData) {
   return safe(async () => {
     const u = await requireAccess('money', 'edit');
-    const companyId = s(fd.get('company_id'));
-    const amount = Number(fd.get('amount'));
-    const kind = String(fd.get('kind') ?? 'deposit');
-    if (!(amount > 0)) throw new Error('Enter an amount');
-    await sql`insert into payments (company_id, kind, amount, currency, method, note, logged_by) values (${companyId}, ${kind}, ${amount}, ${s(fd.get('currency')) ?? 'EGP'}, ${s(fd.get('method'))}, ${s(fd.get('note'))}, ${u.name})`;
-    if (companyId && kind === 'deposit') await sql`update companies set status = 'deposit_paid', updated_at = now() where id = ${companyId} and status in ('replied','meeting_booked','meeting_confirmed')`;
-    if (companyId && kind === 'balance') await sql`update companies set status = 'paid_full', updated_at = now() where id = ${companyId}`;
-    if (companyId && (kind === 'deposit' || kind === 'balance')) await markClient(companyId);
-    await logActivity(userActor(u), `logged ${kind} ${amount}`, 'payment', companyId ?? undefined);
-    rv('/finances', '/clients', '/dashboard', companyId ? `/leads/${companyId}` : '/leads');
-  }, 'Payment logged');
+    const companyId = s(fd.get('company_id')), kind = (s(fd.get('kind')) ?? 'deposit') as 'deposit' | 'balance' | 'other', day = s(fd.get('date'));
+    if (day && !(/^20\d\d-\d\d-\d\d$/.test(day) && Date.parse(day))) throw new Error('Choose a date');
+    await recordPayment({ companyId, projectId: s(fd.get('project_id')), source: (s(fd.get('source')) ?? 'website') as MoneyFrom, kind, amount: Number(fd.get('amount')), currency: s(fd.get('currency')) ?? 'EGP', method: s(fd.get('method')), note: s(fd.get('note')), by: u.name, at: day && day !== cairoToday() ? new Date(`${day}T12:00:00Z`) : undefined });
+    await logActivity(userActor(u), `logged ${kind} ${fd.get('amount')}`, 'payment', companyId ?? undefined);
+    revalidatePath('/', 'layout');
+  }, 'Payment recorded');
 }
 
 export async function meetingOutcomeAction(id: string, patch: { confirmed?: boolean; attended?: boolean; outcome?: string }) {

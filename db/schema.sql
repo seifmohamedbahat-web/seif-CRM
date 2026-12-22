@@ -461,3 +461,56 @@ create table if not exists money_in (
 );
 create index if not exists money_in_status_idx on money_in(status, arrived_at desc);
 alter table money_in enable row level security;
+
+-- ── Where money comes from: affiliate commissions, Shopify Partner, websites, consultations. ──
+alter table payments add column if not exists source text not null default 'website';
+alter table payments drop constraint if exists payments_source_check;
+alter table payments add constraint payments_source_check check (source in ('shopify_affiliate','shopify_partner','website','consultation','other'));
+alter table payments add column if not exists meeting_id uuid references meetings(id) on delete set null;
+create index if not exists payments_paid_idx on payments(paid_at desc);
+create index if not exists payments_company_idx on payments(company_id);
+alter table payment_requests add column if not exists source text not null default 'website';
+alter table payment_requests drop constraint if exists payment_requests_source_check;
+alter table payment_requests add constraint payment_requests_source_check check (source in ('shopify_affiliate','shopify_partner','website','consultation','other'));
+alter table payment_requests add column if not exists project_id uuid references client_projects(id) on delete set null;
+alter table payment_requests add column if not exists meeting_id uuid references meetings(id) on delete set null;
+
+-- Read from impact.com and Shopify Partner. Only approved ones count as money in.
+create table if not exists earnings (
+  external_id text primary key,
+  source text not null check (source in ('shopify_affiliate','shopify_partner')),
+  amount numeric not null,
+  currency text not null,
+  state text not null default 'approved' check (state in ('pending','approved','reversed')),
+  kind text,
+  label text,
+  at timestamptz not null,
+  updated_at timestamptz not null default now()
+);
+create index if not exists earnings_at_idx on earnings(source, at desc);
+alter table earnings enable row level security;
+
+-- ── Consultations: bookings from Cal.com, what they cost and who came. attended: yes = held, no = did not show up. ──
+alter table meetings add column if not exists guest_name text;
+alter table meetings add column if not exists guest_phone text;
+alter table meetings add column if not exists event_type text;
+alter table meetings add column if not exists price numeric;
+alter table meetings add column if not exists currency text;
+alter table meetings add column if not exists consultation boolean; -- empty = every booking from Cal.com is one
+create index if not exists meetings_starts_idx on meetings(starts_at desc);
+create index if not exists meetings_company_idx on meetings(company_id);
+
+-- ── The deal: what was agreed with a client, for how much, and where the finished site is. ──
+alter table client_projects add column if not exists scope text;
+alter table client_projects add column if not exists price numeric;
+alter table client_projects add column if not exists currency text not null default 'EGP';
+alter table client_projects add column if not exists deposit numeric;
+alter table client_projects add column if not exists due_at date;
+alter table client_projects add column if not exists delivered_at timestamptz;
+alter table client_projects add column if not exists closed_at timestamptz;
+alter table client_projects add column if not exists lost_reason text;
+alter table client_projects drop constraint if exists client_projects_status_check;
+alter table client_projects add constraint client_projects_status_check check (status in ('offer','in_progress','review','delivered','handed_over','lost'));
+create index if not exists client_projects_company_idx on client_projects(company_id, created_at desc);
+-- A demo you built somewhere else. The CRM link still counts who opens it and then sends them there.
+alter table demos add column if not exists url text;

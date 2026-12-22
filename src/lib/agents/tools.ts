@@ -2,6 +2,7 @@
 // the chat engine only *offers* tools the user's role allows, and run() re-checks server-side before executing.
 import { CATEGORIES, cleanCategory } from '../profit';
 import { profit } from '../money';
+import { bySource, isMoneyFrom, MONEY_FROM, recordPayment, type MoneyFrom } from '../income';
 import * as impact from '../integrations/impact';
 import { sql } from '../db';
 import { can, type Level, type Resource, type Role } from '../rbac';
@@ -171,16 +172,15 @@ export const TOOLS: Tool[] = [
     run: async (a, u) => { if (a.user_confirmed !== true) throw new Error('Needs explicit user confirmation. Ask first.'); return sendDueEmails({ type: 'agent', name: u.name + ' via Seifo' }); },
   },
   {
-    def: { name: 'log_payment', description: 'Log a payment (deposit/balance) for a lead.', parameters: obj({ lead: S('Lead id or name'), amount: { type: 'number' }, kind: S('deposit|balance|other'), currency: S('EGP default') }, ['lead', 'amount']) },
+    def: { name: 'log_payment', description: 'Write down money that came in. For a client website give the lead. For other money the lead is optional.', parameters: obj({ lead: S('Lead or client, id or name'), amount: { type: 'number' }, kind: S('deposit|balance|other. Default deposit for a website, other for the rest'), currency: S('EGP default'), source: S(`Where it came from: ${Object.keys(MONEY_FROM).join(', ')}. Default website`), method: S('How it was paid, for example InstaPay or cash') }, ['amount']) },
     needs: ['money', 'edit'],
     run: async (a, u) => {
-      const c = await findLead(u, a.lead);
-      const kind = ['deposit', 'balance', 'other'].includes(String(a.kind)) ? String(a.kind) : 'deposit';
-      await sql`insert into payments (company_id, kind, amount, currency, logged_by) values (${c.id}, ${kind}, ${num(a.amount, 0)}, ${str(a.currency) ?? 'EGP'}, ${u.name})`;
-      if (kind === 'deposit') await sql`update companies set status = 'deposit_paid', updated_at = now() where id = ${c.id} and status in ('replied','meeting_booked','meeting_confirmed')`;
-      if (kind === 'balance') await sql`update companies set status = 'paid_full', updated_at = now() where id = ${c.id}`;
-      await logActivity({ type: 'agent', name: u.name + ' via Seifo' }, `logged ${kind} ${a.amount}`, 'company', c.id);
-      if (kind !== 'other') await markClient(c.id);
+      const source = (str(a.source) ?? 'website') as MoneyFrom;
+      if (!isMoneyFrom(source)) throw new Error(`Unknown source. Use one of: ${Object.keys(MONEY_FROM).join(', ')}`);
+      if (source === 'website' && !str(a.lead)) throw new Error('Which client paid? Give the lead.');
+      const c = str(a.lead) ? await findLead(u, a.lead) : null, kind = (['deposit', 'balance', 'other'].includes(String(a.kind)) ? a.kind : source === 'website' ? 'deposit' : 'other') as 'deposit' | 'balance' | 'other';
+      await recordPayment({ companyId: (c?.id as string) ?? null, source, kind, amount: num(a.amount, 0), currency: (str(a.currency) ?? 'EGP').toUpperCase(), method: str(a.method), by: u.name });
+      await logActivity({ type: 'agent', name: u.name + ' via Seifo' }, `logged ${kind} ${a.amount}`, 'payment', (c?.id as string) ?? undefined);
       return { ok: true };
     },
   },

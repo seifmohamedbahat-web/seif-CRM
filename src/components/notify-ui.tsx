@@ -11,6 +11,7 @@ import { useToast } from './toast';
 const KINDS: [keyof Settings['notify']['email'], string][] = [
   ['access', 'Someone asks for access'], ['lead', 'A new lead is added'], ['client', 'A new client is added'],
   ['agent', 'An agent finishes a task, or fails'], ['reply', 'A lead replies'], ['payment', 'A client says they paid'],
+  ['meeting', 'Somebody books or moves a consultation'],
 ];
 
 /** Turns notifications on or off for the phone or browser this page is open in. */

@@ -8,7 +8,7 @@ import { linksArePublic, publicUrl } from './local';
 import { later } from './later';
 import { errMsg } from './util';
 
-export const NOTE_KINDS = ['access', 'lead', 'client', 'agent', 'reply', 'payment'] as const;
+export const NOTE_KINDS = ['access', 'lead', 'client', 'agent', 'reply', 'payment', 'meeting'] as const;
 export type NoteKind = (typeof NOTE_KINDS)[number];
 export type Note = { id: string; kind: NoteKind; title: string; body: string | null; href: string | null; read_at: string | null; created_at: string };
 

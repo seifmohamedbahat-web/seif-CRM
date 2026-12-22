@@ -19,7 +19,7 @@ export type Settings = {
   /** GitHub and Vercel sign-ins of this computer that the CRM may use. */
   signins: { github: boolean; vercel: boolean };
   /** The bell always shows everything. These choose what else is sent, and where. */
-  notify: { to: string; push: boolean; email: Record<'access' | 'lead' | 'client' | 'agent' | 'reply' | 'payment', boolean> };
+  notify: { to: string; push: boolean; email: Record<'access' | 'lead' | 'client' | 'agent' | 'reply' | 'payment' | 'meeting', boolean> };
   payments: { methods: PayMethod[] };
   /** How much one unit of a currency is worth in EGP, typed by the owner. */
   finance: { rates: Record<string, number> };
@@ -66,7 +66,7 @@ export const DEFAULTS: Settings = {
   voice: { dailyCall: true, callAt: '09:00', elevenVoice: '' },
   computer: { enabled: true },
   signins: { github: false, vercel: false },
-  notify: { to: '', push: true, email: { access: true, lead: true, client: true, agent: true, reply: true, payment: true } },
+  notify: { to: '', push: true, email: { access: true, lead: true, client: true, agent: true, reply: true, payment: true, meeting: true } },
   payments: { methods: [] },
   finance: { rates: {} },
 };

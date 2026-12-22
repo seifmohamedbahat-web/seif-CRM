@@ -8,7 +8,7 @@ import { sql } from './db';
 import { safeEqual, sign } from './crypto';
 import { getSettings } from './settings';
 import { jfetch } from './integrations/http';
-import { markClient } from './clients';
+import { recordPayment, type MoneyFrom } from './income';
 import { notify } from './notify';
 import { errMsg, money } from './util';
 
@@ -105,13 +105,14 @@ export async function arrived(t: Arrival): Promise<boolean> {
 
 // ───── Adding it to your payments ─────
 /** Closes a payment link as paid and records the payment, once. */
-export async function settleRequest(id: string, by: string, via?: string): Promise<{ company_id: string | null; payment_id: string }> {
-  const [r] = await sql`with q as (update payment_requests set status = 'paid', paid_at = now(), payer_method = coalesce(payer_method, ${via ?? null}) where id = ${id} and status in ('open','submitted') returning *)
-    insert into payments (company_id, kind, amount, currency, method, note, logged_by) select company_id, kind, amount, currency, payer_method, concat_ws(' · ', title, payer_ref), ${by} from q returning id, company_id, kind`;
+export async function settleRequest(id: string, by: string, via?: string, at?: Date): Promise<{ company_id: string | null; payment_id: string }> {
+  const [was] = await sql`select status, payer_method from payment_requests where id = ${id}`;
+  const [r] = await sql`update payment_requests set status = 'paid', paid_at = now(), payer_method = coalesce(payer_method, ${via ?? null}) where id = ${id} and status in ('open','submitted') returning *`;
   if (!r) throw new Error('This request is already closed');
-  if (r.company_id) await markClient(r.company_id);
-  if (r.company_id) await sql`update companies set updated_at = now(), status = case when ${r.kind} = 'balance' then 'paid_full' when ${r.kind} = 'deposit' and status in ('new','researched','demo_ready','contacted','followup_1','followup_2','replied','meeting_booked','meeting_confirmed') then 'deposit_paid' else status end where id = ${r.company_id}`;
-  return { company_id: r.company_id, payment_id: r.id };
+  try {
+    const payment = await recordPayment({ companyId: r.company_id, projectId: r.project_id, meetingId: r.meeting_id, source: r.source, kind: r.kind, amount: Number(r.amount), currency: r.currency, method: r.payer_method, note: [r.title, r.payer_ref].filter(Boolean).join(' · '), by, at });
+    return { company_id: r.company_id, payment_id: payment };
+  } catch (e) { await sql`update payment_requests set status = ${was.status}, paid_at = null, payer_method = ${was.payer_method} where id = ${id}`; throw e; }
 }
 
 /** New arrivals, each with the open payment link it fits: same amount and currency, the one the client reported first. */
@@ -119,18 +120,14 @@ export const waiting = () => sql`select m.*, q.id request_id, q.title request_ti
   left join lateral (select * from payment_requests r where r.status in ('open','submitted') and r.amount = m.amount and r.currency = m.currency order by (r.status = 'submitted') desc, r.created_at limit 1) q on true
   left join companies c on c.id = q.company_id where m.status = 'new' order by m.arrived_at desc limit 50`;
 
-/** `requestId`: the payment link it pays. Without one it is recorded as other income, for `companyId` when given. */
-export async function addArrival(id: string, by: string, to: { requestId?: string | null; companyId?: string | null } = {}) {
+/** `requestId`: the payment link it pays. Without one it is recorded as money from `source`, for `companyId` when given. */
+export async function addArrival(id: string, by: string, to: { requestId?: string | null; companyId?: string | null; source?: MoneyFrom } = {}) {
   const [m] = await sql`update money_in set status = 'added' where id = ${id} and status = 'new' returning *`;
   if (!m) throw new Error('This one is already handled');
   try {
     let payment: string, company = to.companyId ?? null;
-    if (to.requestId) { const r = await settleRequest(to.requestId, by, SOURCES[m.source]); payment = r.payment_id; company = r.company_id; }
-    else {
-      const [p] = await sql`insert into payments (company_id, kind, amount, currency, method, note, logged_by, paid_at) values (${company}, 'other', ${m.amount}, ${m.currency}, ${SOURCES[m.source] ?? m.source}, ${[m.sender && `From ${m.sender}`, m.ref].filter(Boolean).join(' · ') || null}, ${by}, ${m.arrived_at}) returning id`;
-      payment = p.id;
-      if (company) await markClient(company);
-    }
+    if (to.requestId) { const r = await settleRequest(to.requestId, by, SOURCES[m.source], m.arrived_at); payment = r.payment_id; company = r.company_id; }
+    else payment = await recordPayment({ companyId: company, source: to.source ?? 'other', kind: 'other', amount: Number(m.amount), currency: m.currency, method: SOURCES[m.source] ?? m.source, note: [m.sender && `From ${m.sender}`, m.ref].filter(Boolean).join(' · ') || null, by, at: m.arrived_at });
     await sql`update money_in set payment_id = ${payment} where id = ${id}`;
     return company;
   } catch (e) { await sql`update money_in set status = 'new' where id = ${id}`; throw e; }

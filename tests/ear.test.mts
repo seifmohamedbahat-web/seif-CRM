@@ -28,11 +28,14 @@ test('nothing goes out in a quiet room, and a sentence goes out from just before
   const e = ear(); e.play(3, 0.002); assert.equal(e.out.length, 0);
   e.play(0.9, 0.1); assert.equal(kinds(e.out), 'start'); assert.ok(e.sound().length / 8000 > 0.8, 'it is sent while it is being said');
   e.play(2, 0.002); assert.equal(kinds(e.out), 'start end');
-  const secs = e.sound().length / 8000; assert.ok(secs > 0.9 + 0.3 + 0.9 && secs < 2.6, `${secs} s went out, at 8,000 samples a second`);
+  const secs = e.sound().length / 8000; assert.ok(secs > 0.9 + 0.3 + 0.6 && secs < 2.1, `${secs} s went out, at 8,000 samples a second`);
   const n = e.out.length; e.play(3, 0.002); assert.equal(e.out.length, n);
 });
+test('Seifo learns quickly that a sentence is over', () => {
+  const e = ear(); e.play(1, 0.002); e.play(1, 0.1); e.play(0.9, 0.002); assert.equal(kinds(e.out), 'start end', 'less than a second after the last word');
+});
 test('a short pause inside a sentence does not end it', () => {
-  const e = ear(); e.play(1, 0.002); e.play(0.8, 0.1); e.play(0.7, 0.002); e.play(1.2, 0.1); e.play(1.5, 0.002);
+  const e = ear(); e.play(1, 0.002); e.play(0.8, 0.1); e.play(0.6, 0.002); e.play(1.2, 0.1); e.play(1.5, 0.002);
   assert.equal(kinds(e.out), 'start end'); assert.ok(e.sound().length / 8000 > 2.7);
 });
 test('clicks and a steady fan are not speech', () => {

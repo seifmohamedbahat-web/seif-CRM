@@ -1,4 +1,4 @@
-import { pageAccess } from '@/lib/auth';
+import { openPage } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
 import { Card, CardHead, PageHeader } from '@/components/ui';
 import { PasswordForm, SettingsForms } from '@/components/settings-forms';
@@ -7,7 +7,7 @@ export const metadata = { title: 'Brand and site' };
 export const dynamic = 'force-dynamic';
 
 export default async function SiteSettings() {
-  await pageAccess('team', 'full');
+  await openPage('/settings/site');
   const s = await getSettings();
   return (
     <>

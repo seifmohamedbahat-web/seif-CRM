@@ -1,5 +1,6 @@
 // The numbers of the CRM. One question per function, always for the dates you choose.
 import { sql } from './db';
+import type { SiteKind } from './payments';
 import { inPounds, rates } from './fx';
 import { income, type MoneyFrom } from './income';
 import { bucketOf, within } from './period';
@@ -108,14 +109,15 @@ export async function moneyStats(r: Range) {
 
 // ───── Deals ─────
 /** A deal is a website you offered, build or delivered, with its own price. */
-export async function dealStats(r: Dates) {
+export async function dealStats(r: Dates, kind?: SiteKind) {
+  const only = kind ? sql`kind = ${kind}` : sql`true`;
   const [[n], offered, left, average] = await Promise.all([
     sql`select count(*) filter (where status = 'offer')::int offers, count(*) filter (where status in ('in_progress', 'review'))::int active, count(*) filter (where status not in ('offer', 'lost') and ${within('created_at', r)})::int won,
       count(*) filter (where status = 'lost' and ${within('closed_at', r)})::int lost, count(*) filter (where status in ('in_progress', 'review') and due_at < (now() at time zone ${TZ})::date)::int late,
-      count(*) filter (where ${within('delivered_at', r)})::int delivered, round(avg(extract(epoch from delivered_at - created_at) / 86400) filter (where ${within('delivered_at', r)}))::int days from client_projects`,
-    sql`select currency, sum(price)::float total from client_projects where status = 'offer' and price > 0 group by 1`,
-    sql`select currency, sum(greatest(price - paid, 0))::float total from (select p.currency, p.price, coalesce((select sum(amount) from payments y where y.project_id = p.id and y.currency = p.currency), 0) paid from client_projects p where p.status not in ('offer', 'lost') and p.price > 0) x group by 1 having sum(greatest(price - paid, 0)) > 0`,
-    sql`select currency, round(avg(price))::float total from client_projects where status not in ('offer', 'lost') and price > 0 and ${within('created_at', r)} group by 1`,
+      count(*) filter (where ${within('delivered_at', r)})::int delivered, round(avg(extract(epoch from delivered_at - created_at) / 86400) filter (where ${within('delivered_at', r)}))::int days from client_projects where ${only}`,
+    sql`select currency, sum(price)::float total from client_projects where status = 'offer' and price > 0 and ${only} group by 1`,
+    sql`select currency, sum(greatest(price - paid, 0))::float total from (select p.currency, p.price, coalesce((select sum(amount) from payments y where y.project_id = p.id and y.currency = p.currency), 0) paid from client_projects p where p.status not in ('offer', 'lost') and p.price > 0 and ${only}) x group by 1 having sum(greatest(price - paid, 0)) > 0`,
+    sql`select currency, round(avg(price))::float total from client_projects where status not in ('offer', 'lost') and price > 0 and ${only} and ${within('created_at', r)} group by 1`,
   ]);
   const plain = (x: Iterable<unknown>) => [...x].map((y) => ({ ...(y as Sum) }));
   return { ...(n as unknown as { offers: number; active: number; won: number; lost: number; late: number; delivered: number; days: number | null }), winRate: n.won + n.lost ? rate(n.won, n.won + n.lost) : null, offered: plain(offered), left: plain(left), average: plain(average) };

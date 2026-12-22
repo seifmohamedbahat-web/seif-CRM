@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { sql } from '@/lib/db';
-import { pageAccess } from '@/lib/auth';
+import { openPage } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { linksArePublic, publicUrl } from '@/lib/local';
 import { moneySecret, SOURCES, waiting } from '@/lib/money-in';
@@ -8,12 +8,12 @@ import { getSettings } from '@/lib/settings';
 import { Card, CardHead, Delta, Empty, PageHeader, Stat, Stats, Tag } from '@/components/ui';
 import { Rows } from '@/components/charts';
 import { RangePicker } from '@/components/range-picker';
-import { MoneyBySource } from '@/components/source-card';
+import { MoneyBySource, Websites } from '@/components/source-card';
 import { ArrivalButtons, EditPayment, RefreshIncome } from '@/components/money-ui';
 import { bySource, income, syncEarnings } from '@/lib/income';
 import { has } from '@/lib/env';
 import { later } from '@/lib/later';
-import { MONEY_FROM } from '@/lib/payments';
+import { isWebsite, MONEY_FROM } from '@/lib/payments';
 import { within } from '@/lib/period';
 import { nice, rangeOf, type RangeQuery } from '@/lib/range';
 import { dealStats, moneyStats } from '@/lib/stats';
@@ -28,7 +28,7 @@ export const dynamic = 'force-dynamic';
 const KIND: Record<string, string> = { deposit: 'Deposit', balance: 'Final payment', other: 'Other' };
 
 export default async function Finances({ searchParams }: { searchParams: Promise<RangeQuery> }) {
-  const u = await pageAccess('money', 'view');
+  const u = await openPage('/finances');
   const full = can(u.role, 'money', 'full');
   const edit = can(u.role, 'money', 'edit');
   const range = rangeOf(await searchParams, 30);
@@ -49,7 +49,7 @@ export default async function Finances({ searchParams }: { searchParams: Promise
   return (
     <>
       <PageHeader title="Finances" sub={full ? 'Money in from every source, money out, and what clients still owe you.' : 'Record payments you collected. Amounts are visible to the owner only.'}
-        actions={edit && <QuickAdd kinds={['payment']} label="Record a payment" />} />
+        actions={edit && <>{full && <a href="#methods" className="btn-ghost btn-sm">Bank accounts and payment methods</a>}<QuickAdd kinds={['payment']} label="Record a payment" /></>} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><RangePicker range={range} />{full && <RefreshIncome />}</div>
       {full && m && all && d && (
         <>
@@ -60,6 +60,7 @@ export default async function Finances({ searchParams }: { searchParams: Promise
             <Stat label="Clients still owe you" value={sums(d.left, '0 EGP')} hint={t?.waiting ? `${sums(t.waiting)} in open payment links` : 'From your deals'} />
           </Stats>
           <div className="mb-4"><MoneyBySource m={m} all={all} label={range.label} than={than} off={off} /></div>
+          <div className="mb-4"><Websites range={range} m={m} all={all} than={than} /></div>
           <div className="mb-4 grid gap-4 lg:grid-cols-3">
             <Card><CardHead title="Best clients" sub={`${range.label}, in EGP`} /><div className="p-5"><Rows format="egp" rows={m.clients.slice(0, 6).map((c) => ({ name: c.name, value: c.total, href: `/leads/${c.id}` }))} /></div></Card>
             <Card><CardHead title="How they paid you" sub={`${range.label}, in EGP`} /><div className="p-5"><Rows format="egp" rows={m.methods.slice(0, 6).map((x) => ({ name: x.name, value: x.total }))} /></div></Card>
@@ -112,7 +113,7 @@ export default async function Finances({ searchParams }: { searchParams: Promise
         {pays.length === 0 ? <Empty title="No payments in these dates" /> : (
           <div className="overflow-x-auto"><table className="w-full min-w-[720px]"><thead><tr className="border-b border-line"><th className="th">Date</th><th className="th">Source</th><th className="th">From</th>{full && <th className="th text-right">Amount</th>}<th className="th">Paid with</th><th className="th">Note</th>{full && <th className="th" aria-label="Actions" />}</tr></thead>
             <tbody className="divide-y divide-line">{pays.map((p) => <tr key={p.id}>
-              <td className="td whitespace-nowrap text-xs text-white/60">{fmtDate(p.at)}</td><td className="td whitespace-nowrap">{MONEY_FROM[p.source as keyof typeof MONEY_FROM]}<div className="text-xs text-white/60">{p.source === 'website' && p.kind ? KIND[p.kind] : ''}</div></td>
+              <td className="td whitespace-nowrap text-xs text-white/60">{fmtDate(p.at)}</td><td className="td whitespace-nowrap">{MONEY_FROM[p.source as keyof typeof MONEY_FROM]}<div className="text-xs text-white/60">{isWebsite(p.source) && p.kind ? KIND[p.kind] : ''}</div></td>
               <td className="td">{p.cid ? <Link href={`/leads/${p.cid}`} className="font-medium hover:text-brand-400">{p.name}</Link> : <span dir="auto">{p.kind ? '—' : p.label ?? '—'}</span>}{p.deal && <div dir="auto" className="text-xs text-white/60">{p.deal}</div>}</td>
               {full && <td className="td whitespace-nowrap text-right font-medium tabular-nums">{money(p.amount, p.currency)}</td>}<td className="td">{p.method ?? '—'}</td><td dir="auto" className="td max-w-[220px] truncate text-xs text-white/60" title={p.note ?? undefined}>{p.note}</td>
               {full && <td className="td text-right">{p.kind ? <EditPayment p={{ id: p.id, amount: p.amount, currency: p.currency, source: p.source, kind: p.kind, method: p.method, note: p.note, day: p.day, project_id: p.project_id }} deals={p.deals ?? []} /> : <span className="text-xs text-white/45">By itself</span>}</td>}
@@ -125,7 +126,7 @@ export default async function Finances({ searchParams }: { searchParams: Promise
             <CardHead title="Expenses" sub="The latest five" right={<Link href="/expenses" className="btn-ghost btn-sm">All expenses and profit</Link>} />
             {expenses.length === 0 ? <Empty title="No expenses yet" /> : <ul className="divide-y divide-line">{expenses.map((e) => <li key={e.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><div className="min-w-0"><div dir="auto" className="truncate">{e.title}</div><div className="text-xs text-white/60">{categoryLabel(e.category)}, {fmtDate(e.spent_at)}</div></div><span className="shrink-0 tabular-nums">{money(e.amount, e.currency)}</span></li>)}</ul>}
           </Card>
-          <Card><CardHead title="How clients pay you" sub="Shown on your payment links. The CRM never logs in to these accounts." /><PayMethods initial={methods} /></Card>
+          <div id="methods" className="scroll-mt-20"><Card><CardHead title="How clients pay you" sub="Shown on your payment links. The CRM never logs in to these accounts." /><PayMethods initial={methods} /></Card></div>
         </div>
       )}
     </>

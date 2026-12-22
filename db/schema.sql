@@ -378,6 +378,8 @@ alter table builds add constraint builds_kind_check check (kind in ('site','demo
 alter table builds enable row level security;
 
 -- ── "Create an account" on the sign-in page: waits as pending until the owner approves ──
+alter table users drop constraint if exists users_role_check;
+alter table users add constraint users_role_check check (role in ('owner','partner','sales','finance','leads','content','client_builder'));
 alter table users drop constraint if exists users_status_check;
 alter table users add constraint users_status_check check (status in ('invited','pending','active','disabled'));
 
@@ -394,6 +396,9 @@ create table if not exists notifications (
 );
 create index if not exists notifications_created_idx on notifications(created_at desc);
 alter table notifications enable row level security;
+-- Private ones are about the owner's own mailbox, phone or devices. A partner does not see them. Everybody has read their own.
+alter table notifications add column if not exists personal boolean not null default false;
+alter table notifications add column if not exists read_by uuid[] not null default '{}';
 
 -- One row per phone or browser that allowed notifications.
 create table if not exists push_devices (
@@ -463,16 +468,28 @@ create index if not exists money_in_status_idx on money_in(status, arrived_at de
 alter table money_in enable row level security;
 
 -- ── Where money comes from: affiliate commissions, Shopify Partner, websites, consultations. ──
-alter table payments add column if not exists source text not null default 'website';
+-- The websites are of two kinds. What was saved before is sorted once, by its name; after that the owner decides.
+alter table client_projects add column if not exists scope text;
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'client_projects' and column_name = 'kind') then
+    alter table client_projects add column kind text not null default 'custom' constraint client_projects_kind_check check (kind in ('shopify','custom'));
+    update client_projects set kind = 'shopify' where concat_ws(' ', name, scope) ~* 'shopify|شوبيفاي|شوبي فاي';
+  end if;
+end $$;
+alter table payments add column if not exists source text not null default 'website_custom';
 alter table payments drop constraint if exists payments_source_check;
-alter table payments add constraint payments_source_check check (source in ('shopify_affiliate','shopify_partner','website','consultation','other'));
+update payments x set source = 'website_' || coalesce((select kind from client_projects where id = x.project_id), (select kind from client_projects where company_id = x.company_id order by created_at desc limit 1), 'custom') where source = 'website';
+alter table payments alter column source set default 'website_custom';
+alter table payments add constraint payments_source_check check (source in ('shopify_affiliate','shopify_partner','website_shopify','website_custom','consultation','other'));
 alter table payments add column if not exists meeting_id uuid references meetings(id) on delete set null;
 create index if not exists payments_paid_idx on payments(paid_at desc);
 create index if not exists payments_company_idx on payments(company_id);
-alter table payment_requests add column if not exists source text not null default 'website';
+alter table payment_requests add column if not exists source text not null default 'website_custom';
 alter table payment_requests drop constraint if exists payment_requests_source_check;
-alter table payment_requests add constraint payment_requests_source_check check (source in ('shopify_affiliate','shopify_partner','website','consultation','other'));
 alter table payment_requests add column if not exists project_id uuid references client_projects(id) on delete set null;
+update payment_requests x set source = 'website_' || coalesce((select kind from client_projects where id = x.project_id), (select kind from client_projects where company_id = x.company_id order by created_at desc limit 1), 'custom') where source = 'website';
+alter table payment_requests alter column source set default 'website_custom';
+alter table payment_requests add constraint payment_requests_source_check check (source in ('shopify_affiliate','shopify_partner','website_shopify','website_custom','consultation','other'));
 alter table payment_requests add column if not exists meeting_id uuid references meetings(id) on delete set null;
 
 -- Read from impact.com and Shopify Partner. Only approved ones count as money in.
@@ -531,5 +548,81 @@ create table if not exists meeting_parts (
 );
 alter table meeting_parts enable row level security;
 
+-- ── The laptop is the only admin. Other phones and computers of the owner wait here until the laptop lets them in. ──
+create table if not exists owner_devices (
+  id uuid primary key default gen_random_uuid(),
+  token text not null unique, -- only its hash
+  name text not null,
+  status text not null default 'waiting' check (status in ('waiting','allowed','refused')),
+  asked_at timestamptz,
+  last_seen_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table owner_devices enable row level security;
+
 -- Rows that were copied in keep their own numbers and do not move the counter. So it goes behind the highest one, and never back.
 select setval('activity_log_id_seq', greatest((select coalesce(max(id), 1) from activity_log), (select last_value from activity_log_id_seq)));
+
+-- What a project cost, so its real profit is known.
+alter table expenses add column if not exists project_id uuid references client_projects(id) on delete set null;
+create index if not exists expenses_project_idx on expenses (project_id) where project_id is not null;
+-- Things that are paid again every month or year. On its day one becomes an expense by itself; `day` keeps the 31st after a short month.
+create table if not exists subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  amount numeric not null check (amount > 0),
+  currency text not null default 'EGP',
+  every text not null default 'month' check (every in ('month','year')),
+  next_on date not null,
+  day int not null,
+  note text,
+  active boolean not null default true,
+  reminded_for date,
+  created_at timestamptz not null default now()
+);
+alter table subscriptions enable row level security;
+alter table expenses add column if not exists subscription_id uuid references subscriptions(id) on delete set null;
+
+-- What came in the owner's own mailbox, so that a booking or a client in there is noticed. Only one line about each email is kept, never its text.
+create table if not exists inbox (
+  id text primary key,
+  sender text,
+  subject text,
+  kind text not null default 'other' check (kind in ('booking','client','money','deadline','other')),
+  summary text,
+  event_at timestamptz,
+  seen_at timestamptz not null default now()
+);
+alter table inbox enable row level security;
+
+-- The reports Seifo writes by itself. One for every week (Friday to Thursday) and one for every month.
+create table if not exists reports (
+  id bigint generated always as identity primary key,
+  kind text not null check (kind in ('weekly','monthly')),
+  from_day date not null,
+  to_day date not null,
+  report text not null,
+  plan jsonb not null default '[]',
+  spoken text not null,
+  numbers jsonb not null default '{}',
+  made_at timestamptz not null default now(),
+  unique (kind, from_day)
+);
+alter table reports enable row level security;
+
+-- Every time Seifo rang the owner. The unique key keeps two servers from calling twice.
+create table if not exists phone_calls (
+  id bigint generated always as identity primary key,
+  kind text not null check (kind in ('daily','weekly','monthly','now')),
+  period text not null,
+  attempt int not null,
+  state text not null default 'placing' check (state in ('placing','placed','answered','missed','refused','rung')),
+  call_id text,
+  starts_at timestamptz not null,
+  price numeric,
+  error text,
+  created_at timestamptz not null default now(),
+  unique (kind, period, attempt)
+);
+alter table phone_calls enable row level security;
+alter table inbox add column if not exists done_at timestamptz;

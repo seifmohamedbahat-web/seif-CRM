@@ -6,6 +6,8 @@ import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, sta
 import { createServer as createHttp } from 'node:http';
 import { connect, createServer } from 'node:net';
 import { join, resolve } from 'node:path';
+import { addressOf, alwaysOn, askApp, pipeOf, readAsk, type Ask } from '../src/lib/app-window';
+import { newKey } from '../src/lib/house-key';
 
 const root = resolve(import.meta.dirname, '..');
 process.chdir(root);
@@ -55,12 +57,16 @@ $s.Save(); $s.FullName`;
 }
 
 if (process.argv[2] !== 'open') {
+  // An open app still uses the old version. It closes first, and starts again when the new one is ready.
+  const was = await askApp('stop', PORT);
+  for (let i = 0; was && i < 40 && (await isUp()); i++) await sleep(500);
   if (updated()) {
     console.log('Preparing Seifo CRM…');
     forgetOldPages();
     if (spawnSync(process.execPath, buildArgs, { stdio: 'inherit', env: { ...process.env, NEXT_DIST: DIST } }).status !== 0) { console.error('The build failed. The messages above say why.'); process.exit(1); }
   }
   console.log(`✔ Icon created: ${makeShortcut()}`);
+  if (was) spawn(wscript, launch, { detached: true, stdio: 'ignore' }).unref();
   process.exit(0);
 }
 if (process.argv[3] !== 'hidden') {
@@ -73,13 +79,23 @@ if (process.argv[3] !== 'hidden') {
 // ── From here on there is no terminal. Messages go to a file, and the app window says what is happening. ──
 mkdirSync('.data', { recursive: true });
 const LOG = resolve('.data/seifo.log');
+/** Started by Windows itself: only the bar comes, not the window. */
+const quiet = process.argv[4] === 'quiet';
+let chrome: ReturnType<typeof spawn> | null = null;
 let server: ReturnType<typeof spawn> | null = null, ready = false, closing = false, problem = '';
 
 /** One copy at a time. A second click on the icon asks the first copy to show its window. */
-const PIPE = `\\\\.\\pipe\\seifo-crm-${PORT}`;
+const PIPE = pipeOf(PORT);
+function did(a: Ask) {
+  if (a.do === 'open') openWindow(a.path); else if (a.do === 'bar') { if (a.on) openBar(); } else stopAll();
+}
 async function first(): Promise<boolean> {
   for (let i = 0; i < 60; i++) {
-    const s = createServer((c) => { c.on('error', () => {}); c.end(closing ? 'closing' : 'ok'); if (ready && !closing) openWindow(); });
+    const s = createServer((c) => {
+      let t = '', over = false;
+      const go = () => { if (over) return; over = true; const a = readAsk(t); c.end(closing ? 'closing' : 'ok'); if (!closing && (ready || a.do === 'stop')) did(a); };
+      c.on('error', () => {}).on('data', (d) => { t += d; if (t.includes('\n') || t.length > 300) go(); }); setTimeout(go, 400); // an older icon says nothing
+    });
     if (await new Promise<boolean>((ok) => { s.once('error', () => ok(false)); s.listen(PIPE, () => ok(true)); })) return true;
     const answer = await new Promise<string>((ok) => { let t = ''; connect(PIPE).on('data', (d) => { t += d; }).on('error', () => ok('')).on('close', () => ok(t)); });
     if (answer === 'ok') return false;
@@ -137,12 +153,19 @@ function allowNotifications() {
     writeFileSync(file, JSON.stringify(p));
   } catch (e) { say(`notifications: ${(e as Error).message}`); }
 }
-function openWindow() {
-  if (!browser) { spawn('explorer.exe', [URL_], { stdio: 'ignore' }).on('error', () => {}); return; }
+function openWindow(path = '/dashboard', size = '') {
+  // The key opens the CRM as the owner, once, so this laptop never shows a login page.
+  const address = addressOf(URL_, newKey(), path);
+  if (!browser) { spawn('explorer.exe', [address], { stdio: 'ignore' }).on('error', () => {}); return; }
   if (!windowOpen()) allowNotifications(); // an open window would write its own copy over this
   // Its own profile: the microphone is allowed once for this app only, and Seifo may speak without a click first.
-  spawn(browser, [`--app=${URL_}/window.html`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'], { stdio: 'ignore' }).on('error', (e) => say(e.message));
+  const p = spawn(browser, [`--app=${address}`, ...(size ? [`--window-size=${size}`] : []), `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'], { stdio: 'ignore' }); if (!chrome || chrome.exitCode !== null) chrome = p; p.on('error', (e) => say(e.message));
 }
+/** The bar that listens while the window is closed. */
+let bars = 0;
+function openBar() { if (browser && Date.now() - bars > 20_000) { bars = Date.now(); openWindow('/bar', '460,320'); } }
+/** Closes the windows of this app as their X does. Everything else ends after that by itself. */
+function stopAll() { closing = true; if (chrome?.pid && chrome.exitCode === null) spawn('taskkill', ['/PID', String(chrome.pid)], { stdio: 'ignore', windowsHide: true }).on('error', () => {}); }
 /** The browser keeps this file for as long as a window of this profile is open. */
 const windowOpen = () => existsSync(join(profile, 'lockfile'));
 
@@ -157,17 +180,17 @@ function reason(): string {
   return `${text.trim().split('\n').slice(-4).join('\n').slice(-500)}\n\nClose this window and open Seifo CRM again. All messages are in .data\\seifo.log`;
 }
 
-if (await isUp()) openWindow(); // started somewhere else, for example with npm run local
+if (await isUp()) { if (!quiet) openWindow(); } // started somewhere else, for example with npm run local
 else {
   const building = updated();
   let room = await waitingRoom(building);
   if (!room) { say(`Port ${PORT} is used by another program on this computer.`); process.exit(1); }
-  openWindow();
+  if (!quiet) openWindow();
   const fail = async () => { problem = reason(); room = await waitingRoom(false); if (!room) process.exit(1); };
   if (building) forgetOldPages();
   if (building && (await done(run(buildArgs))) !== 0) problem = reason();
   else {
-    await room.seen();
+    if (!quiet) await room.seen();
     await room.close();
     const s = server = run([...nodeArgs, 'scripts/local.mts', '--prod']);
     s.once('exit', () => { server = null; if (!closing) void fail(); });
@@ -175,11 +198,15 @@ else {
   }
 }
 ready = true;
+if (alwaysOn() && (await isUp())) { if (!quiet) await sleep(4000); openBar(); }
 
 // Closing the app window also stops the CRM that this icon started.
 if (!browser) await new Promise(() => {});
 for (let i = 0; i < 60 && !windowOpen(); i++) await sleep(500);
-for (let gone = 0; gone < 2; gone = windowOpen() ? 0 : gone + 1) await sleep(700);
+for (let gone = 0; gone < 2; gone = windowOpen() ? 0 : gone + 1) {
+  await sleep(700);
+  if (!windowOpen() && !closing && server && alwaysOn()) { bars = 0; openBar(); await sleep(8000); } // the bar was closed too, or the browser broke
+}
 closing = true;
 if (server) { const over = done(server); server.send('stop'); await Promise.race([over, sleep(8000)]); server?.kill(); }
 process.exit(0);

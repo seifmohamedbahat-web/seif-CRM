@@ -3,15 +3,16 @@ import { sql } from './db';
 import { logActivity, SYSTEM, type Actor } from './activity';
 import { markClient } from './clients';
 import { CURRENCIES, DEAL_STATUS, type DealStatus } from './deal-status';
+import { isSiteKind, SITE_KINDS, type SiteKind } from './payments';
 import { rand, slugify } from './util';
 
 export { CURRENCIES, DEAL_STATUS, type DealStatus } from './deal-status';
 export type DealInput = {
-  id?: string | null; companyId?: string | null; name?: string | null; scope?: string | null; price?: number | null; currency?: string | null; deposit?: number | null; /** 2027-01-15 */ due?: string | null;
+  id?: string | null; companyId?: string | null; name?: string | null; /** Shopify, or coded by hand. */ kind?: SiteKind | null; scope?: string | null; price?: number | null; currency?: string | null; deposit?: number | null; /** 2027-01-15 */ due?: string | null;
   status?: DealStatus | null; live?: string | null; repo?: string | null; drive?: string | null; notes?: string | null; lostReason?: string | null;
 };
 export type Deal = {
-  id: string; company_id: string | null; company: string | null; name: string; scope: string | null; price: number | null; currency: string; deposit: number | null; due: string | null; status: DealStatus; late: boolean;
+  id: string; company_id: string | null; company: string | null; name: string; kind: SiteKind; scope: string | null; price: number | null; currency: string; deposit: number | null; due: string | null; status: DealStatus; late: boolean;
   live_url: string | null; repo_url: string | null; drive_url: string | null; notes: string | null; lost_reason: string | null; delivered_at: Date | null; created_at: Date; paid: number; left: number | null;
 };
 
@@ -28,16 +29,19 @@ export async function saveDeal(d: DealInput, actor: Actor = SYSTEM): Promise<str
   if ((!d.id || d.name != null) && !name) throw new Error('Give the deal a name, for example Website');
   for (const [what, n] of [['price', d.price], ['deposit', d.deposit]] as const) if (n != null && !(n >= 0 && n < 1e9)) throw new Error(`The ${what} is not a number`);
   if (currency && !CURRENCIES.includes(currency)) throw new Error(`Unknown currency. Use one of: ${CURRENCIES.join(', ')}`);
+  if (d.kind && !isSiteKind(d.kind)) throw new Error(`Unknown kind of website. Use one of: ${Object.keys(SITE_KINDS).join(', ')}`);
   if (d.status && !Object.hasOwn(DEAL_STATUS, d.status)) throw new Error(`Unknown status. Use one of: ${Object.keys(DEAL_STATUS).join(', ')}`);
   if (d.due && !(/^20\d\d-\d\d-\d\d$/.test(d.due) && Date.parse(d.due))) throw new Error('The delivery date must be a date like 2027-01-31');
   const live = link(d.live, 'The live site'), repo = link(d.repo, 'The GitHub link'), drive = link(d.drive, 'The Drive link');
-  const set: Record<string, unknown> = { name: name || undefined, scope: d.scope, price: d.price, currency, deposit: d.deposit, due_at: d.due === '' ? null : d.due, status: d.status ?? undefined, vercel_url: live, repo_url: repo, repo: repo == null ? repo : repo.replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\/$/, ''), drive_folder_url: drive, notes: d.notes, lost_reason: d.lostReason };
+  const set: Record<string, unknown> = { name: name || undefined, kind: d.kind ?? undefined, scope: d.scope, price: d.price, currency, deposit: d.deposit, due_at: d.due === '' ? null : d.due, status: d.status ?? undefined, vercel_url: live, repo_url: repo, repo: repo == null ? repo : repo.replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\/$/, ''), drive_folder_url: drive, notes: d.notes, lost_reason: d.lostReason };
   const given = Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined && (d.id ? true : v !== null)).map(([k, v]) => [k, v === '' ? null : v]));
   let row;
   if (d.id) {
     [row] = await sql`update client_projects set ${Object.keys(given).length ? sql(given) : sql`id = id`} where id = ${d.id} returning id, company_id, name, status`;
     if (!row) throw new Error('This deal does not exist any more');
   } else [row] = await sql`insert into client_projects ${sql({ ...given, status: d.status ?? 'offer', company_id: d.companyId ?? null, created_by: actor.name })} returning id, company_id, name, status`;
+  // The money of a deal is counted under its kind.
+  if (d.id && d.kind) for (const t of ['payments', 'payment_requests']) await sql`update ${sql(t)} set source = ${`website_${d.kind}`} where project_id = ${d.id} and source in ('website_shopify', 'website_custom')`;
   if (d.status || !d.id) {
     await sql`update client_projects set delivered_at = case when status in ('delivered', 'handed_over') then coalesce(delivered_at, now()) when status in ('offer', 'in_progress', 'review') then null else delivered_at end,
       closed_at = case when status in ('lost', 'handed_over') then coalesce(closed_at, now()) end, handed_over = (status = 'handed_over') where id = ${row.id}`;
@@ -55,7 +59,7 @@ async function moveLead(id: string, status: DealStatus) {
   await markClient(id);
 }
 
-const DEAL = () => sql`p.id, p.company_id, c.name company, p.name, p.scope, p.price::float price, p.currency, p.deposit::float deposit, to_char(p.due_at, 'YYYY-MM-DD') due, p.status, p.vercel_url live_url, p.repo_url, p.drive_folder_url drive_url, p.notes, p.lost_reason, p.delivered_at, p.created_at,
+const DEAL = () => sql`p.id, p.company_id, c.name company, p.name, p.kind, p.scope, p.price::float price, p.currency, p.deposit::float deposit, to_char(p.due_at, 'YYYY-MM-DD') due, p.status, p.vercel_url live_url, p.repo_url, p.drive_folder_url drive_url, p.notes, p.lost_reason, p.delivered_at, p.created_at,
   (p.status in ('in_progress', 'review') and p.due_at < (now() at time zone 'Africa/Cairo')::date) late, y.paid, case when p.price > 0 then greatest(p.price::float - y.paid, 0) end "left"`;
 const FROM = () => sql`from client_projects p left join companies c on c.id = p.company_id left join lateral (select coalesce(sum(amount), 0)::float paid from payments where project_id = p.id and currency = p.currency) y on true`;
 export const dealsFor = async (companyId: string) => (await sql`select ${DEAL()} ${FROM()} where p.company_id = ${companyId} order by (p.status = 'lost'), p.created_at desc`) as unknown as Deal[];

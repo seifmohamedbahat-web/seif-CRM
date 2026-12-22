@@ -34,6 +34,11 @@ public static class Pc {
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint a);
+  [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint flags);
+  [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr r, bool now);
+  [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+  [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int a, int b, int c, int d, int w, int h);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int size);
 
   // Real pixels, also on a screen that is set to 125 %.
@@ -62,6 +67,20 @@ public static class Pc {
     Send(new IN { type = 0 }); // Windows lets only the program that gave the last input bring a window to the front
     SetForegroundWindow(h); Thread.Sleep(250);
     return GetForegroundWindow() == h;
+  }
+
+  // The bar is a window of Chrome. Its frame is cut away, it leaves the taskbar, and it lies on the desktop at the top. While Seifo talks it is above everything.
+  public static bool Bar(double w, double h, double top, double side, bool up) {
+    var bar = IntPtr.Zero;
+    EnumWindows((x, p) => { var s = new StringBuilder(60); GetWindowText(x, s, 60); if (s.ToString() == "Seifo bar") { var a = About(x).app.ToLower(); if (a == "chrome" || a == "msedge") { bar = x; return false; } } return true; }, IntPtr.Zero);
+    if (bar == IntPtr.Zero) return false;
+    var look = GetWindowLong(bar, -20); if ((look & 0x80) == 0) { ShowWindow(bar, 0); SetWindowLong(bar, -20, (look | 0x80) & ~0x40000); ShowWindow(bar, 8); }
+    if (IsIconic(bar)) ShowWindow(bar, 4);
+    var k = GetDpiForWindow(bar) / 96.0; var area = Screen.PrimaryScreen.WorkingArea; int W = (int)((w + 2 * side) * k), H = (int)((h + top + side) * k), r = (int)(28 * k);
+    SetWindowRgn(bar, CreateRoundRectRgn((int)(side * k), (int)(top * k), (int)((side + w) * k) + 1, (int)((top + h) * k) + 1, r, r), true);
+    SetWindowPos(bar, new IntPtr(up ? -1 : -2), area.Left + (area.Width - W) / 2, area.Top + (int)((8 - top) * k), W, H, 0x10);
+    if (!up) SetWindowPos(bar, new IntPtr(1), 0, 0, 0, 0, 0x13);
+    return true;
   }
 
   public static string Shot(int width, out int w, out int h) {
@@ -198,6 +217,7 @@ while ($null -ne ($line = $in.ReadLine())) {
       'keys' { for ($i = 0; $i -lt [Math]::Max(1, [int]$a.times); $i++) { [Pc]::Keys([int[]]$a.vk) }; @{ done = $true } }
       'type' { [Pc]::Type([string]$a.text); @{ done = $true } }
       'say' { [Pc]::Say([string]$a.text); @{ done = $true } }
+      'bar' { @{ done = [Pc]::Bar([double]$a.w, [double]$a.h, [double]$a.top, [double]$a.side, [bool]$a.up) } }
       'brightness' { @{ brightness = Brightness ([int]$a.by) } }
       'facts' { Facts }
       'clip' { Clip $a.text }

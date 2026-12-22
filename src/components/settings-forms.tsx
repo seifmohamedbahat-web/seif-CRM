@@ -1,11 +1,8 @@
 'use client';
 import { useState } from 'react';
-import { Copy, UserPlus } from 'lucide-react';
 import { ActionButton, ActionForm } from './action';
 import { Field } from './ui';
-import { useToast } from './toast';
-import { changePasswordAction, changeRoleAction, inviteAction, saveSettingsAction, setUserStatusAction, declineUserAction } from '@/actions/admin';
-import { ROLES, ROLE_LABEL, type Role } from '@/lib/rbac';
+import { changePasswordAction, saveSettingsAction } from '@/actions/admin';
 import type { Settings } from '@/lib/settings';
 
 function Section({ title, sub, children, onSave }: { title: string; sub?: string; children: React.ReactNode; onSave: () => ReturnType<typeof saveSettingsAction> }) {
@@ -22,7 +19,6 @@ export function SettingsForms({ s }: { s: Settings }) {
   const [brand, setBrand] = useState(s.brand);
   const [offer, setOffer] = useState(s.offer);
   const [out, setOut] = useState(s.outreach);
-  const [voice, setVoice] = useState(s.voice);
   const b = (k: keyof Settings['brand'], label: string, full = false) => <div className={full ? 'sm:col-span-2' : ''}><Field label={label}><input className="field" dir="auto" value={brand[k]} onChange={(e) => setBrand({ ...brand, [k]: e.target.value })} /></Field></div>;
   return (
     <div className="divide-y divide-line">
@@ -45,40 +41,8 @@ export function SettingsForms({ s }: { s: Settings }) {
         <Field label="Follow-up 2 after (days)"><input className="field" type="number" min={2} value={out.followupDays[1]} onChange={(e) => setOut({ ...out, followupDays: [out.followupDays[0], Number(e.target.value)] })} /></Field>
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3.5 text-sm sm:col-span-2"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-blue-600" checked={out.autoApprove} onChange={(e) => setOut({ ...out, autoApprove: e.target.checked })} /><span><b>Auto-approve drafts</b><br /><span className="text-xs text-muted">Emails then send daily with no review. Keep OFF until your replies and spam-rate look healthy.</span></span></label>
       </Section>
-      <Section title="Voice" sub="Seifo can ring you inside the CRM and read your news out loud, for free." onSave={() => saveSettingsAction('voice', voice)}>
-        <label className="flex cursor-pointer items-center gap-3 text-sm sm:col-span-2"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={voice.dailyCall} onChange={(e) => setVoice({ ...voice, dailyCall: e.target.checked })} />Ring me in the CRM every day with my news <span className="text-xs text-muted">(free)</span></label>
-        <Field label="Ring at (Cairo time)" hint="While the CRM is open. When it is online, a phone with notifications on gets the call at about 9 in the morning."><input type="time" className="field" value={voice.callAt} onChange={(e) => setVoice({ ...voice, callAt: e.target.value || '09:00' })} /></Field>
-        <div className="flex items-end"><button type="button" className="btn-ghost btn-sm" onClick={() => window.dispatchEvent(new Event('seifo:call'))}>Call me now</button></div>
-      </Section>
     </div>
   );
-}
-
-export function InviteForm() {
-  const [link, setLink] = useState('');
-  const toast = useToast();
-  return (
-    <div className="space-y-3 p-5">
-      <ActionForm action={inviteAction} className="space-y-3" onDone={(r) => r.ok && setLink((r.data as { link: string }).link)}>
-        <Field label="Email"><input name="email" type="email" required className="field" dir="ltr" /></Field>
-        <Field label="Role"><select name="role" className="field" defaultValue="sales">{ROLES.filter((r) => r !== 'owner').map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></Field>
-        <button className="btn-primary w-full"><UserPlus className="h-4 w-4" />Create invite</button>
-      </ActionForm>
-      {link && <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] p-3"><p className="mb-2 text-xs text-emerald-200">Send this link (valid 7 days):</p><code className="block break-all font-mono text-xs text-emerald-100" dir="ltr">{link}</code><button className="btn-ghost btn-sm mt-2" onClick={() => { navigator.clipboard?.writeText(link); toast('Link copied'); }}><Copy className="h-3.5 w-3.5" />Copy</button></div>}
-    </div>
-  );
-}
-
-export function RoleSelect({ id, role, self }: { id: string; role: Role; self: boolean }) {
-  const toast = useToast();
-  const [v, setV] = useState(role);
-  return <select disabled={self} className="field !w-auto !py-1.5 text-xs" value={v} onChange={async (e) => { const n = e.target.value as Role; setV(n); const r = await changeRoleAction(id, n); toast(r.ok ? 'Role updated' : r.error, r.ok); }}>{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select>;
-}
-
-export function UserToggle({ id, status, self }: { id: string; status: string; self: boolean }) {
-  if (self || status === 'invited') return null;
-  if (status === 'pending') return <><ActionButton className="btn-primary btn-sm" run={() => setUserStatusAction(id, 'active')}>Approve</ActionButton><ActionButton className="btn-danger btn-sm" confirm="Remove this request?" run={() => declineUserAction(id)}>Decline</ActionButton></>;
-  return status === 'disabled' ? <ActionButton run={() => setUserStatusAction(id, 'active')}>Enable</ActionButton> : <ActionButton className="btn-danger btn-sm" confirm="Disable this user? They are logged out immediately." run={() => setUserStatusAction(id, 'disabled')}>Disable</ActionButton>;
 }
 
 export function PasswordForm() {

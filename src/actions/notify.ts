@@ -2,13 +2,12 @@
 import { revalidatePath } from 'next/cache';
 import { sql } from '@/lib/db';
 import { requireAccess } from '@/lib/auth';
-import { addDevice, email, notify, noteSender, ownerEmail, pushKey } from '@/lib/notify';
+import { addDevice, email, markRead, notify, noteSender, ownerEmail, pushKey } from '@/lib/notify';
 import { safe } from './safe';
 
 export async function readNotificationsAction(id?: string) {
   return safe(async () => {
-    await requireAccess('team', 'full');
-    await sql`update notifications set read_at = now() where read_at is null ${id ? sql`and id = ${id}` : sql``}`;
+    await markRead(await requireAccess('team', 'full'), id);
     revalidatePath('/dashboard');
   });
 }

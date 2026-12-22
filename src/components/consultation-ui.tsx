@@ -46,14 +46,14 @@ function Pay({ id, price, currency }: { id: string; price: number | null; curren
 }
 export type Call = { id: string; attended: boolean | null; cancelled: boolean; coming: boolean; paid: boolean; price: number | null; currency: string | null; client: boolean };
 /** The next useful step for this call is a button, the rest is under More. */
-export function CallButtons({ c, money, leads }: { c: Call; /** May record payments. */ money: boolean; /** May add clients. */ leads: boolean }) {
+export function CallButtons({ c, edit, money, leads }: { c: Call; /** May say who came, and cancel. */ edit: boolean; /** May record payments. */ money: boolean; /** May add clients. */ leads: boolean }) {
   const [more, setMore] = useState(false);
   return (
     <div className="flex flex-wrap justify-end gap-2">
       {!c.paid && !c.cancelled && c.attended !== false && money && <Pay id={c.id} price={c.price} currency={c.currency} />}
-      {!c.coming && !c.cancelled && c.attended === null && <><ActionButton run={() => meetingOutcomeAction(c.id, { attended: true })}>They came</ActionButton><ActionButton run={() => meetingOutcomeAction(c.id, { attended: false })}>No-show</ActionButton></>}
+      {edit && !c.coming && !c.cancelled && c.attended === null && <><ActionButton run={() => meetingOutcomeAction(c.id, { attended: true })}>They came</ActionButton><ActionButton run={() => meetingOutcomeAction(c.id, { attended: false })}>No-show</ActionButton></>}
       {!c.client && !c.cancelled && c.attended !== false && !c.coming && leads && <ActionButton run={() => guestToClientAction(c.id)}>Make client</ActionButton>}
-      {more ? <>
+      {!edit ? null : more ? <>
         {c.attended !== null && !c.cancelled && <ActionButton run={() => meetingOutcomeAction(c.id, { attended: !c.attended })}>{c.attended ? 'No-show after all' : 'They came after all'}</ActionButton>}
         {c.coming && !c.cancelled && <ActionButton confirm="Cancel this call here? If it is on Google Calendar the guest is told. A booking on Cal.com is cancelled there." run={() => cancelMeetingAction(c.id)}>Cancel</ActionButton>}
         <ActionButton run={() => setConsultationAction(c.id, false)}>Not a consultation</ActionButton>

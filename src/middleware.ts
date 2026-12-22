@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { jwtVerify } from 'jose';
 
-const PUBLIC = ['/login', '/signup', '/setup', '/accept-invite', '/unsubscribe', '/demo', '/pay', '/preview', '/api/webhooks', '/api/cron', '/api/unsubscribe', '/oauth-client.json', '/api/demo', '/favicon.png', '/robots.txt', '/manifest.webmanifest', '/sw.js', '/window.html', '/icons'];
+const PUBLIC = ['/login', '/signup', '/setup', '/accept-invite', '/unsubscribe', '/demo', '/pay', '/preview', '/api/webhooks', '/api/cron', '/api/unsubscribe', '/oauth-client.json', '/api/demo', '/favicon.png', '/robots.txt', '/manifest.webmanifest', '/sw.js', '/window.html', '/icons', '/api/open'];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;

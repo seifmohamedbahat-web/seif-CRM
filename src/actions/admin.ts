@@ -1,10 +1,13 @@
 'use server';
+import * as bland from '@/lib/integrations/bland';
+import { callNow } from '@/lib/phone-calls';
 import { revalidatePath } from 'next/cache';
 import { sql } from '@/lib/db';
 import { checkPassword, hashPassword, requireAccess, requireUser } from '@/lib/auth';
 import { logActivity, userActor } from '@/lib/activity';
-import { ROLES, type Role } from '@/lib/rbac';
-import { randomToken } from '@/lib/crypto';
+import type { Role } from '@/lib/rbac';
+import { changeRole, invite, setPerson } from '@/lib/people';
+import { decideDevice, forgetDevice } from '@/lib/devices';
 import { appUrl, env, has, signedIn, storedKeys } from '@/lib/env';
 import { getSettings, saveSetting, type Settings } from '@/lib/settings';
 import { safe } from './safe';
@@ -19,6 +22,7 @@ import * as apollo from '@/lib/integrations/apollo';
 import { findVercel, githubLogin } from '@/lib/computer-login';
 import { syncWallets } from '@/lib/money-in';
 import { syncCal } from '@/lib/consultations';
+import { askApp, setAlways } from '@/lib/app-window';
 import { setStart } from '@/lib/autostart';
 import { fathomCheck } from '@/lib/meeting-notes';
 import * as gh from '@/lib/integrations/github';
@@ -37,7 +41,7 @@ import { linkedinStatus } from '@/lib/integrations/linkedin';
 import * as impact from '@/lib/integrations/impact';
 import { tiktokStats, tiktokStatus } from '@/lib/integrations/tiktok';
 import * as tomba from '@/lib/integrations/tomba';
-import { connectorRows } from '@/lib/connectors';
+import { connectorRows, OWN_SIGNIN } from '@/lib/connectors';
 import { confirmLabel, runTool } from '@/lib/agents/tools';
 
 const rv = (...p: string[]) => p.forEach((x) => revalidatePath(x));
@@ -45,41 +49,27 @@ const rv = (...p: string[]) => p.forEach((x) => revalidatePath(x));
 // ───── Team ─────
 export async function inviteAction(fd: FormData) {
   return safe(async () => {
-    const me = await requireAccess('team', 'full');
-    const email = String(fd.get('email') ?? '').trim().toLowerCase();
-    const role = String(fd.get('role')) as Role;
-    if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Enter a valid email');
-    if (!ROLES.includes(role)) throw new Error('Pick a role');
-    const token = randomToken(24);
-    const [exists] = await sql`select id, status from users where email = ${email}`;
-    if (exists && exists.status === 'active') throw new Error('That person already has an account');
-    if (exists) await sql`update users set role = ${role}, invite_token = ${token}, invite_expires = now() + interval '7 days', status = 'invited' where id = ${exists.id}`;
-    else await sql`insert into users (email, role, status, invite_token, invite_expires) values (${email}, ${role}, 'invited', ${token}, now() + interval '7 days')`;
-    await logActivity(userActor(me), `invited ${email} as ${role}`, 'user');
+    const r = await invite(await requireAccess('team', 'full'), String(fd.get('email') ?? ''), String(fd.get('role')) as Role);
     rv('/settings/team');
-    return { link: `${appUrl()}/accept-invite/${token}` };
-  }, 'Invite created. Copy the link and send it');
+    return r;
+  }, 'Added. Copy the link and send it');
 }
-
 export async function changeRoleAction(id: string, role: Role) {
-  return safe(async () => {
-    const me = await requireAccess('team', 'full');
-    if (!ROLES.includes(role)) throw new Error('bad role');
-    if (id === me.id && role !== 'owner') throw new Error("You can't demote yourself");
-    await sql`update users set role = ${role} where id = ${id}`;
-    await logActivity(userActor(me), `changed role → ${role}`, 'user', id);
-    rv('/settings/team');
-  });
+  return safe(async () => { await changeRole(await requireAccess('team', 'full'), id, role); rv('/settings/team'); });
 }
-
 export async function setUserStatusAction(id: string, status: 'active' | 'disabled') {
+  return safe(async () => { await setPerson(await requireAccess('team', 'full'), id, status); rv('/settings/team'); });
+}
+/** The laptop answers a phone or computer that wants to open the CRM as the owner. */
+export async function decideDeviceAction(id: string, yes: boolean) {
   return safe(async () => {
-    const me = await requireAccess('team', 'full');
-    if (id === me.id) throw new Error("You can't disable yourself");
-    await sql`update users set status = ${status} where id = ${id} and password_hash is not null`;
-    await logActivity(userActor(me), `${status === 'disabled' ? 'disabled' : 'enabled'} user`, 'user', id);
+    const me = await requireAccess('personal', 'full'), name = await decideDevice(id, yes);
+    await logActivity(userActor(me), `${yes ? 'let in' : 'refused'} ${name}`, 'device', id);
     rv('/settings/team');
-  });
+  }, yes ? 'It can open your CRM now' : 'It stays outside');
+}
+export async function forgetDeviceAction(id: string) {
+  return safe(async () => { await requireAccess('personal', 'full'); await forgetDevice(id); rv('/settings/team'); }, 'Removed');
 }
 
 /** Removes a request for an account. Only rows that were never approved. */
@@ -113,17 +103,20 @@ export async function changePasswordAction(fd: FormData) {
 // ───── Settings ─────
 export async function saveSettingsAction<K extends keyof Settings>(key: K, value: Settings[K]) {
   return safe(async () => {
-    const me = await requireAccess('team', 'full');
+    const me = key === 'computer' ? await requireAccess('personal', 'full') : await requireAccess('team', 'full');
     await saveSetting(key, value);
     await logActivity(userActor(me), `saved ${key} settings`, 'settings');
     rv('/settings/site', '/settings/ai', '/settings/notifications', '/agents', '/outreach', '/dashboard');
   }, 'Saved');
 }
 
-/** Opens the CRM when Windows starts. Only on the owner's own laptop. */
-export async function startWithWindowsAction(on: boolean) {
-  return safe(async () => { await requireAccess('team', 'full'); setStart(on); rv('/settings/ai'); return on ? 'Seifo opens when Windows starts' : 'Seifo no longer opens by itself'; }, 'Saved');
+/** Seifo listens while the CRM is closed, and after the laptop was off. Only on the owner's own laptop. */
+export async function alwaysListenAction(on: boolean) {
+  return safe(async () => { await requireAccess('personal', 'full'); setStart(on); setAlways(on); if (on) await askApp('bar on'); rv('/settings/ai'); return on ? 'Seifo is always there now' : 'Seifo listens only while the CRM is open'; }, 'Saved');
 }
+
+/** A real call to the owner's own phone. It costs money, so only the owner, by hand. */
+export async function callNowAction() { return safe(async () => { await requireAccess('personal', 'full'); const r = await callNow(); rv('/settings/notifications'); return `Calling ${r.calling}`; }, 'Calling'); }
 
 // ───── Connectors ─────
 /** Saves keys pasted in a Connectors row (owner only). */
@@ -240,6 +233,7 @@ export async function testConnectionAction(id: string) {
         if (!last) throw new Error('No booking has arrived yet. Open Consultations for the four steps in Cal.com');
         return `Last booking arrived ${fmtDate(last.created_at)}`;
       }
+      case 'bland': { const a = await bland.account(); return `Bland: ${a.balance === null ? 'works' : `${a.balance.toFixed(2)} left`}`; }
       case 'elevenlabs': return `ElevenLabs: ${(await listVoices()).length} voices`;
       case 'shopify': return `Shopify: ${(await transactions()).length} recent transactions`;
       case 'impact': { const p = await impact.programs(); return `impact.com: ${p.filter((x) => /^active$/i.test(x.status)).length} active programs`; }

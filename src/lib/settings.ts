@@ -14,7 +14,9 @@ export type Settings = {
     followupDays: [number, number]; igDailyDraftCap: number;
   };
   research: { dailyEnabled: boolean; presets: { mode: LeadMode; query: string; location: string; max: number }[] };
-  voice: { /** Rings inside the CRM, free */ dailyCall: boolean; callAt: string; elevenVoice: string; /** The voice of a live conversation, one of Google's */ liveVoice: string };
+  /** When Seifo rings, on the clock in Cairo. `phone`: a real call with Bland, when it is connected. */
+  calls: Record<'daily' | 'weekly' | 'monthly', { on: boolean; at: string }> & { phone: boolean; number: string; maxMinutes: number; /** Dollars. */ monthlyCap: number };
+  voice: { elevenVoice: string; /** The voice of a live conversation, one of Google's */ liveVoice: string };
   computer: { enabled: boolean };
   /** GitHub and Vercel sign-ins of this computer that the CRM may use. */
   signins: { github: boolean; vercel: boolean };
@@ -63,7 +65,8 @@ export const DEFAULTS: Settings = {
       { mode: 'instagram', query: 'interior design', location: 'Alexandria', max: 20 },
     ],
   },
-  voice: { dailyCall: true, callAt: '09:00', elevenVoice: '', liveVoice: 'Charon' },
+  calls: { daily: { on: true, at: '08:00' }, weekly: { on: true, at: '23:00' }, monthly: { on: true, at: '22:00' }, phone: true, number: '', maxMinutes: 3, monthlyCap: 10 },
+  voice: { elevenVoice: '', liveVoice: 'Charon' },
   computer: { enabled: true },
   signins: { github: false, vercel: false },
   notify: { to: '', push: true, email: { access: true, lead: true, client: true, agent: true, reply: true, payment: true, meeting: true } },

@@ -10,6 +10,7 @@ const KINDS: [RegExp, string][] = [
   [/^(ghp_|github_pat_)/, 'GITHUB_TOKEN_HQ'],
   [/^vcp_/, 'VERCEL_TOKEN'],
   [/^sbp_/, 'SUPABASE_ACCESS_TOKEN'],
+  [/^org_[0-9a-f]{40,}$/, 'BLAND_API_KEY'],
   [/^\d+-\w+\.apps\.googleusercontent\.com$/, 'GOOGLE_CLIENT_ID'],
   [/^GOCSPX-/, 'GOOGLE_CLIENT_SECRET'],
   [/^prtapi_/, 'SHOPIFY_PARTNER_TOKEN'],
@@ -19,7 +20,7 @@ const KINDS: [RegExp, string][] = [
 /** Keys that look like any other random text. */
 export const NO_SHAPE: Record<string, string> = { APOLLO_API_KEY: 'Apollo', FATHOM_API_KEY: 'Fathom', IMPACT_AUTH_TOKEN: 'impact.com' };
 /** Services this CRM does not use any more, because they cost money or were only a trial. */
-const GONE: [RegExp, string][] = [[/^sk-ant-/, 'Claude'], [/^sk-(proj-|svcacct-)?[\w-]{20,}$/, 'ChatGPT'], [/^gsk_/, 'Groq'], [/^org_[0-9a-f]{40,}$/, 'Bland']];
+const GONE: [RegExp, string][] = [[/^sk-ant-/, 'Claude'], [/^sk-(proj-|svcacct-)?[\w-]{20,}$/, 'ChatGPT'], [/^gsk_/, 'Groq']];
 
 /** What people and files write around a value. Never - or _, because keys can end with those. */
 const bare = (w: string) => w.replace(/^["'`([{<*]+|["'`)\]}>*.!?:]+$/g, '');

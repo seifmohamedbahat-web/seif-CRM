@@ -3,7 +3,7 @@ import { aiReady, chat, type Msg } from '../llm';
 import { getSettings } from '../settings';
 import { nextOf, nothingRead } from '../after-yes';
 import { confirmLabel, toolsFor, runTool, type ToolUser } from './tools';
-import { ROLE_LABEL } from '../rbac';
+import { AGENT, ROLE_LABEL, type Role } from '../rbac';
 import { errMsg, TZ } from '../util';
 
 export type Step = { tool: string; args: Record<string, unknown>; ok: boolean; result: unknown; /** Set when a person has to press Confirm before the tool runs. */ confirm?: string };
@@ -17,9 +17,15 @@ export const NOT_YET = 'NOT RUN YET. It is now on the user\'s screen and runs on
 /** The light model otherwise stays in the language the conversation began in. */
 const inLetters = (last: string) => (!last ? '' : /[\u0600-\u06ff]/.test(last) ? '\nThe last message is in Arabic: answer in Egyptian Arabic.' : '\nThe last message is in Latin letters: answer in the language it is in. English gets English. Only Egyptian written in Latin letters gets Egyptian Arabic.');
 
+/** The agent of a role knows whose part it is. Its tools are limited to that part anyway. */
+const PART: Partial<Record<Role, string>> = {
+  sales: 'leads, clients, outreach messages, follow-ups and meetings', finance: 'payments, payment links, expenses, profit, deals and consultations', leads: 'finding, adding and studying leads', content: 'posts and the content calendar',
+};
+const partOf = (u: ToolUser) => (PART[u.role] ? `\nHere you are the ${AGENT[u.role]}: you help ${u.name} with ${PART[u.role]}. Everything else belongs to other people. When asked for it, say that it is not in this role.` : '');
+
 export async function system(u: ToolUser, voice: boolean, last = '') {
   const s = await getSettings();
-  return `You are ${s.brand.agent}, the AI operating system of ${s.brand.name}'s web agency (${s.brand.services}). You work inside Seif's CRM and talk to ${u.name} (role: ${ROLE_LABEL[u.role]}).
+  return `You are ${s.brand.agent}, the AI operating system of ${s.brand.name}'s web agency (${s.brand.services}). You work inside Seif's CRM and talk to ${u.name} (role: ${ROLE_LABEL[u.role]}).${partOf(u)}
 You act through tools: lead research (Google Maps, Instagram, LinkedIn via Apify), demo websites, outreach drafting/approval/sending, replies, meetings, consultations, deals, money, proposals, content, analytics, the owner's Google files and, on the owner's own computer, the computer itself. You do not build or change websites: the owner builds them elsewhere, and you save their links and the deal here.
 Rules:
 - Answer in the language of the user's LAST message, whatever language the names, the data or the earlier messages are in: English gets English, Arabic gets natural Egyptian Arabic (never formal Arabic, tech terms stay in English).

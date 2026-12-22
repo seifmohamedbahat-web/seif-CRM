@@ -2,13 +2,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActionButton } from './action';
 import { Field } from './ui';
-import { saveSettingsAction, startWithWindowsAction } from '@/actions/admin';
+import { saveSettingsAction, alwaysListenAction } from '@/actions/admin';
 import { VOICES } from '@/lib/hello';
 import { forgetLine } from '@/lib/live-client';
 import { playHello } from '@/lib/voice-client';
 import type { Settings } from '@/lib/settings';
 
-export function AiForm({ ai, voice, computer, voices, local, starts, eleven }: { ai: { model: string | null; note: string | null }; voice: Settings['voice']; computer: Settings['computer']; voices: { id: string; name: string }[]; local: boolean; /** The CRM opens when Windows starts. */ starts: boolean; eleven: string | null }) {
+export function AiForm({ ai, voice, computer, voices, local, starts, eleven }: { ai: { model: string | null; note: string | null }; voice: Settings['voice']; computer: Settings['computer']; voices: { id: string; name: string }[]; local: boolean; /** Seifo listens all the time. */ starts: boolean; eleven: string | null }) {
   const [talk, setTalk] = useState(voice.liveVoice), [v, setV] = useState(voice.elevenVoice), sound = useRef<AbortController | null>(null);
   const listen = (who: string) => { sound.current?.abort(); sound.current = new AbortController(); void playHello(who, 'ar-EG', 0, sound.current.signal); };
   useEffect(() => () => sound.current?.abort(), []);
@@ -37,7 +37,7 @@ export function AiForm({ ai, voice, computer, voices, local, starts, eleven }: {
         </ul> : <p className="mt-0.5 text-xs text-muted">This works in the app on your own laptop, not in the online copy.</p>}</div>
         <label className="flex cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={pc} onChange={(e) => setPc(e.target.checked)} />Allow it</label>
         <ActionButton className="btn-primary btn-sm" run={() => saveSettingsAction('computer', { enabled: pc })}>Save</ActionButton>
-        {local && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-sm"><span>{starts ? 'Seifo opens when Windows starts.' : 'Open Seifo when Windows starts, so “Hey Seif” works right after you turn the laptop on.'}</span><ActionButton className="btn-ghost btn-sm" run={() => startWithWindowsAction(!starts)}>{starts ? 'Do not open by itself' : 'Open with Windows'}</ActionButton></div>}
+        {local && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-sm"><span className="min-w-0 flex-1">{starts ? 'Seifo is always there: he listens for “Hey Seif” while the CRM is closed, and after you turn the laptop on. The small bar at the top of your desktop is him.' : 'Let Seifo listen for “Hey Seif” all the time, also while the CRM is closed and after you turn the laptop on.'}</span><ActionButton className={starts ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} run={async () => { const r = await alwaysListenAction(!starts); if (r.ok && starts) new BroadcastChannel('seifo').postMessage({ close: true }); return r; }}>{starts ? 'Only while the CRM is open' : 'Always listen'}</ActionButton></div>}
       </div>
     </div>
   );

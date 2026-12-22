@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Bell as BellIcon } from 'lucide-react';
 import { readNotificationsAction } from '@/actions/notify';
 import { useToast } from './toast';
+import { DeviceQuestion } from './team-ui';
 import { cn, timeAgo } from '@/lib/util';
 
 export type NoteItem = { id: string; kind: string; title: string; body: string | null; href: string | null; read_at: string | null; created_at: string };
@@ -12,16 +13,17 @@ export function Bell() {
   const [items, setItems] = useState<NoteItem[]>([]);
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState<{ id: string; name: string }[]>([]);
   const known = useRef<Set<string> | null>(null); // null until the first load, so old items are not announced again
   const box = useRef<HTMLDivElement>(null);
   const toast = useToast();
   const load = useCallback(async () => {
     if (document.hidden && known.current) return; // a hidden window gets the device notification instead
-    const j = await fetch('/api/notifications').then((r) => (r.ok ? r.json() : null)).catch(() => null) as { items: NoteItem[]; unread: number } | null;
+    const j = await fetch('/api/notifications').then((r) => (r.ok ? r.json() : null)).catch(() => null) as { items: NoteItem[]; unread: number; asking: { id: string; name: string }[] } | null;
     if (!j) return;
     if (known.current) j.items.filter((n) => !n.read_at && !known.current!.has(n.id)).slice(0, 3).forEach((n) => toast(n.title));
     known.current = new Set(j.items.map((n) => n.id));
-    setItems(j.items); setUnread(j.unread);
+    setItems(j.items); setUnread(j.unread); setAsking(j.asking);
   }, [toast]);
   useEffect(() => {
     void load();
@@ -43,6 +45,7 @@ export function Bell() {
   };
   return (
     <div className="relative" ref={box}>
+      {asking[0] && <DeviceQuestion key={asking[0].id} d={asking[0]} onDone={() => setAsking((x) => x.slice(1))} />}
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} className="relative rounded-lg p-2 text-white/70 hover:bg-tint2 hover:text-white">
         <BellIcon className="h-5 w-5" />
         {unread > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-red-600 px-1 text-center text-[11px] font-semibold leading-[18px] text-white">{unread > 99 ? '99+' : unread}</span>}

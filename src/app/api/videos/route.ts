@@ -17,7 +17,7 @@ const MAX = 2_000_000_000;
 
 export async function POST(req: Request) {
   const u = await getUser(); // this path skips the middleware, which would cut large files
-  if (!u || !can(u.role, 'team', 'full')) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!u || !can(u.role, 'personal')) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!isLocal()) return NextResponse.json({ error: 'Open Seifo CRM on your computer to send it videos.' }, { status: 400 });
   let asked = ''; try { asked = decodeURIComponent(req.headers.get('x-file-name') ?? ''); } catch { /* bad name */ }
   const name = asked.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/^[.\s]+/, '').slice(-140);

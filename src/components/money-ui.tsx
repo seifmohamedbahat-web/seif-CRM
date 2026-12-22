@@ -7,10 +7,10 @@ import { addArrivalAction, deletePaymentAction, ignoreArrivalAction, refreshInco
 import { CURRENCIES } from '@/lib/deal-status';
 import { MONEY_FROM } from '@/lib/payments';
 
-export const METHODS = ['InstaPay', 'Vodafone Cash', 'Telda', 'Crypto wallet', 'Bank transfer', 'Cash', 'PayPal', 'Cal.com'];
+export const METHODS = ['InstaPay', 'Vodafone Cash', 'Telda', 'Crypto wallet', 'Bank account (EUR)', 'Bank account (USD)', 'Bank account (GBP)', 'Bank transfer', 'Cash', 'PayPal', 'Cal.com'];
 export const cairoDay = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Cairo' });
 
-export const SourceField = ({ value = 'website', onChange }: { value?: string; onChange?: (v: string) => void }) => (
+export const SourceField = ({ value = 'website_custom', onChange }: { value?: string; onChange?: (v: string) => void }) => (
   <Field label="Where it came from"><select name="source" className="field" defaultValue={value} onChange={(e) => onChange?.(e.target.value)}>{Object.entries(MONEY_FROM).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>
 );
 export const AmountFields = ({ amount, currency = 'EGP', name = 'amount', label = 'Amount', required = true }: { amount?: number | null; currency?: string | null; name?: string; label?: string; required?: boolean }) => (

@@ -1,5 +1,5 @@
 import { sql } from '@/lib/db';
-import { pageAccess } from '@/lib/auth';
+import { openPage } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { getSettings } from '@/lib/settings';
 import { leadSender } from '@/lib/integrations/email';
@@ -21,7 +21,7 @@ export const metadata = { title: 'Outreach' };
 export const dynamic = 'force-dynamic';
 
 export default async function Outreach() {
-  const u = await pageAccess('messages', 'view');
+  const u = await openPage('/outreach');
   const canEdit = can(u.role, 'messages', 'edit'), price = can(u.role, 'money', 'full');
   const s = await getSettings();
   const month = rangeOf({ range: '30' });

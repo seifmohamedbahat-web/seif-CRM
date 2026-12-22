@@ -3,7 +3,8 @@ import { Card, CardHead, Delta } from './ui';
 import { Columns, Split } from './charts';
 import { MONEY_SERIES } from '@/lib/palette';
 import type { bySource } from '@/lib/income';
-import type { moneyStats } from '@/lib/stats';
+import { dealStats, type moneyStats } from '@/lib/stats';
+import type { Range } from '@/lib/range';
 import { inPounds } from '@/lib/fx';
 import { money, sums } from '@/lib/util';
 
@@ -38,6 +39,27 @@ export function MoneyBySource({ m, all, label, than, off = [], right, chart = tr
         {chart && <Columns label="Money in over time" format="egp" points={m.points} series={rows.map(({ key, name, color }) => ({ key, name, color }))} />}
         {m.missing.length > 0 && <p className="text-xs text-amber-300">Not counted, because the rate is unknown: {m.missing.join(', ')}. Type it in <Link href="/expenses" className="underline">Expenses</Link>.</p>}
       </div>
+    </Card>
+  );
+}
+
+/** The two kinds of websites next to each other: what came in, what was sold and what is still owed. */
+export async function Websites({ range, m, all, than }: { range: Range; m: Money; all: Sources; than?: string }) {
+  const kinds = await Promise.all((['shopify', 'custom'] as const).map(async (kind) => ({ kind, d: await dealStats(range, kind), s: MONEY_SERIES.find((x) => x.key === `website_${kind}`)! })));
+  return (
+    <Card>
+      <CardHead title="Websites" sub={`${range.label}. Shopify and custom code, side by side`} right={<Link href="/projects" className="btn-ghost btn-sm">Deals</Link>} />
+      <div className="grid divide-y divide-line md:grid-cols-2 md:divide-x md:divide-y-0">{kinds.map(({ kind, d, s }) => {
+        const now = m.sources.find((x) => x.source === s.key), ever = all.rows.filter((r) => r.source === s.key).reduce((n, r) => n + (inPounds(r.total, r.currency, m.rates) ?? 0), 0);
+        const facts: [string, string][] = [['All time', money(Math.round(ever))], ['Sold', `${d.won}${d.winRate === null ? '' : `, ${d.winRate}% said yes`}`], ['Average price', sums(d.average)], ['In progress', `${d.active}${d.late ? `, ${d.late} late` : ''}`], ['Offers waiting', String(d.offers)], ['Still to be paid', sums(d.left, '0 EGP')]];
+        return (
+          <section key={kind} className="p-5">
+            <h3 className="flex items-center gap-2.5 text-sm font-semibold"><span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: s.color }} />{s.name}</h3>
+            <div className="mt-2 flex items-baseline gap-2.5"><span className="text-2xl font-semibold tabular-nums">{money(Math.round(now?.total ?? 0))}</span><Delta now={now?.total ?? 0} before={now?.before} than={than} /></div>
+            <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">{facts.map(([k, v]) => <div key={k}><dt className="text-xs text-white/60">{k}</dt><dd className="mt-0.5 tabular-nums">{v}</dd></div>)}</dl>
+          </section>
+        );
+      })}</div>
     </Card>
   );
 }

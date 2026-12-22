@@ -10,7 +10,7 @@ export type Facts = { battery: number | null; charging: boolean; diskFreeGb: num
 type Point = { X: number; Y: number };
 type Does = {
   ready: unknown; front: Win; windows: Win[]; show: { done: boolean }; shot: { jpeg: string; w: number; h: number }; controls: Ctl[]; focus: Ctl; at: Ctl; cursor: Point; click: Point;
-  scroll: unknown; keys: unknown; type: unknown; say: unknown; brightness: { brightness: number }; facts: Facts; clip: { text?: string }; trash: { trashed: string };
+  scroll: unknown; keys: unknown; type: unknown; say: unknown; brightness: { brightness: number }; facts: Facts; clip: { text?: string }; trash: { trashed: string }; /** Cuts and places the small bar on the desktop. */ bar: { done: boolean };
 };
 export type Hands = <K extends keyof Does>(what: K, args?: Record<string, unknown>, limitMs?: number) => Promise<Does[K]>;
 

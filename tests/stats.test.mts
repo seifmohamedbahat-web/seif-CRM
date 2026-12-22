@@ -48,11 +48,11 @@ test('conversion follows the leads you first wrote to in the period, to the end'
 test('money: per source and point in time, in pounds, with what could not be converted named', async () => {
   const a = await lead({ name: 'Nile', client: true });
   await sql`insert into settings (key, value) values ('finance', ${sql.json({ rates: { USD: 50 } })})`;
-  await sql`insert into payments (company_id, amount, currency, source, paid_at, method) values (${a}, 1000, 'EGP', 'website', ${ago(1)}, 'InstaPay'), (${a}, 100, 'USD', 'consultation', ${ago(3)}, 'Cal.com'), (null, 7, 'BTC', 'other', ${ago(3)}, null), (${a}, 2000, 'EGP', 'website', ${ago(40)}, 'InstaPay')`;
+  await sql`insert into payments (company_id, amount, currency, source, paid_at, method) values (${a}, 1000, 'EGP', 'website_custom', ${ago(1)}, 'InstaPay'), (${a}, 100, 'USD', 'consultation', ${ago(3)}, 'Cal.com'), (null, 7, 'BTC', 'other', ${ago(3)}, null), (${a}, 2000, 'EGP', 'website_custom', ${ago(40)}, 'InstaPay')`;
   await sql`insert into expenses (title, category, amount, currency, spent_at) values ('Domain', 'domains', 500, 'EGP', ${ago(2)})`;
   const m = await S.moneyStats(rangeOf({ range: '30' }));
   assert.equal(m.total, 6000); assert.equal(m.before, 2000); assert.deepEqual(m.missing, ['BTC']);
-  assert.deepEqual(m.sources.map((s) => [s.source, s.total, s.before, s.share]), [['consultation', 5000, 0, 83], ['website', 1000, 2000, 17]]);
+  assert.deepEqual(m.sources.map((s) => [s.source, s.total, s.before, s.share]), [['consultation', 5000, 0, 83], ['website_custom', 1000, 2000, 17]]);
   assert.equal(m.points.length, 30); assert.equal(m.points.reduce((n, p) => n + (p.values.consultation ?? 0), 0), 5000);
   assert.deepEqual(m.clients.map((c) => [c.name, c.total]), [['Nile', 6000]]); assert.deepEqual(m.methods.map((x) => [x.name, x.total]), [['Cal.com', 5000], ['InstaPay', 1000]]);
   assert.equal(m.spent, 500); assert.equal(m.profit, 5500); assert.equal(m.margin, 92);

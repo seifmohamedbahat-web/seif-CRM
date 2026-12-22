@@ -1,6 +1,7 @@
 // The daily machine: research → ingest → demos → drafts → (auto-approve) → send → social sync → brief.
 // Triggered by Vercel cron (daily) and/or GitHub Actions (several times a day) through /api/cron/daily?stage=…
 import { sql } from '../db';
+import { remindSubscriptions, renewSubscriptions } from '../costs';
 import { googleStatus } from '../integrations/google';
 import { syncCalendar } from '../meetings';
 import { getSettings, sendNote } from '../settings';
@@ -60,6 +61,7 @@ export async function runStage(stage: Stage) {
     await step('ingest', () => syncAllRunning());
     await step('wallets', () => syncWallets(true));
     await step('earnings', () => syncEarnings(true));
+    await step('subscriptions', async () => ({ renewed: await renewSubscriptions(), reminded: await remindSubscriptions() }));
     await step('rates', async () => (await rates()).date);
     await step('bookings', () => syncCal(true));
     await step('meeting notes', () => syncNotes(true));
@@ -88,7 +90,6 @@ export async function runStage(stage: Stage) {
   if (stage === 'brief' || stage === 'all') {
     await step('brief', async () => {
       const b = await dailyBrief();
-      if (s.voice.dailyCall) await notify({ kind: 'agent', title: 'Seifo is calling with your news', body: 'Open it to listen.', href: '/dashboard?call=1' });
       return b;
     });
   }

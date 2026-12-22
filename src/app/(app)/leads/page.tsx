@@ -1,9 +1,10 @@
 import Link from 'next/link';
-import { AtSign, Briefcase, Mail, MessageCircle, Phone, Search } from 'lucide-react';
+import { AtSign, Briefcase, Mail, MessageCircle, Phone } from 'lucide-react';
 import { sql } from '@/lib/db';
-import { pageAccess } from '@/lib/auth';
+import { openPage } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { Card, Delta, Empty, PageHeader, Stat, Stats, Tag, StatusTag, STATUS_LABEL } from '@/components/ui';
+import { LeadFilters } from '@/components/lead-filters';
 import { AddLead } from '@/components/lead-forms';
 import { ScrapeLeads } from '@/components/scrape';
 import { ActionButton } from '@/components/action';
@@ -22,7 +23,7 @@ const PAGE = 40;
 const CH = { email: Mail, instagram: AtSign, whatsapp: MessageCircle, linkedin: Briefcase } as const;
 
 export default async function Leads({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; country?: string; industry?: string; sort?: string; page?: string }> }) {
-  const u = await pageAccess('leads', 'view');
+  const u = await openPage('/leads');
   const sp = await searchParams;
   const q = `%${sp.q ?? ''}%`;
   const page = Math.max(1, Number(sp.page) || 1);
@@ -38,7 +39,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
       from companies c ${siteAndDeal()} where ${where} order by ${sort} limit ${PAGE} offset ${(page - 1) * PAGE}`,
     sql`select status, count(*)::int n from companies c where ${scope ? sql`c.assigned_to = ${u.id}` : sql`true`} group by status`,
     sql`select count(*)::int n from companies c where ${where}`,
-    sql`select distinct country from companies where country is not null order by 1`,
+    sql`select country, count(*)::int n from companies where country is not null and country <> '' group by 1 order by n desc, 1`,
     sql`select industry, count(*)::int n from companies where industry is not null group by 1 order by n desc limit 25`,
   ]);
   const cnt = Object.fromEntries(counts.map((c) => [c.status, c.n]));
@@ -68,14 +69,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
       </div>
 
       <Card>
-        <form className="flex flex-wrap items-center gap-2 border-b border-line p-3" method="get">
-          <div className="relative min-w-[200px] flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/60" /><input name="q" defaultValue={sp.q} placeholder="Search name, industry, city, @instagram…" className="field !pl-9" /></div>
-          {sp.status && <input type="hidden" name="status" value={sp.status} />}
-          <select name="country" defaultValue={sp.country ?? ''} className="field !w-auto"><option value="">Country</option>{countries.map((c) => <option key={c.country} value={c.country}>{c.country}</option>)}</select>
-          <select name="industry" defaultValue={sp.industry ?? ''} className="field !w-auto max-w-[180px]"><option value="">Industry</option>{industries.map((c) => <option key={c.industry} value={c.industry}>{c.industry} ({c.n})</option>)}</select>
-          <select name="sort" defaultValue={sp.sort ?? ''} className="field !w-auto"><option value="">Best score</option><option value="new">Newest</option><option value="name">Name A–Z</option></select>
-          <button className="btn-ghost">Apply</button>
-        </form>
+        <LeadFilters now={{ q: sp.q, country: sp.country, industry: sp.industry, sort: sp.sort }} countries={countries.map((c) => ({ value: c.country, n: c.n }))} industries={industries.map((c) => ({ value: c.industry, n: c.n }))} />
 
         {rows.length === 0 ? (
           <Empty title="No leads match" sub="Press Scrape leads above, import a CSV, or add one by hand." />

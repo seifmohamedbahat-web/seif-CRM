@@ -1,7 +1,13 @@
 <!doctype html>
 <meta charset="utf-8"><title>Seifo CRM</title><style>body{background:#050505}</style>
 <script>
-// The desktop icon opens this page first: in the app window Seifo listens for its name from the start, unless it was turned off there.
-try { if (localStorage.getItem('seifo.wake') === null) localStorage.setItem('seifo.wake', '1'); } catch (e) { /* storage may be blocked */ }
-location.replace('/dashboard');
+// The desktop icon opens this page first, with a key that works once. With it this laptop goes straight to the Dashboard, without a login page.
+(async () => {
+  // In the app window Seifo listens for its name from the start, unless it was turned off there.
+  try { if (localStorage.getItem('seifo.wake') === null) localStorage.setItem('seifo.wake', '1'); } catch (e) { /* storage may be blocked */ }
+  const [key, to = ''] = location.hash.slice(1).split('|'), path = /^\/(?!\/)[\w/?=&.%-]*$/.test(to) ? to : '/dashboard';
+  history.replaceState(null, '', '/window.html');
+  if (key) await fetch('/api/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }).catch(() => {});
+  location.replace(path);
+})();
 </script>

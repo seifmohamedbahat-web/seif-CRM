@@ -1,13 +1,15 @@
 'use client';
 import { useActionState } from 'react';
 import { ArrowRight, Loader2 } from 'lucide-react';
+import { DeviceWait } from './device-wait';
 import { Field } from './ui';
 
-type State = { error?: string; done?: string; values?: Record<string, string> };
+type State = { error?: string; done?: string; /** The laptop has to let this device in. */ wait?: boolean; values?: Record<string, string> };
 type A = (s: unknown, fd: FormData) => Promise<State>;
 
 export function AuthForm({ action, fields, submit, hidden }: { action: A; fields: { name: string; label: string; type?: string; placeholder?: string; autoComplete?: string }[]; submit: string; hidden?: Record<string, string> }) {
   const [state, run, pending] = useActionState(action, {} as State);
+  if (state?.wait) return <DeviceWait next={hidden?.next || '/dashboard'} />;
   if (state?.done) return <p role="status" className="text-sm leading-relaxed text-white/80">{state.done}</p>;
   return (
     <form action={run} className="space-y-4">

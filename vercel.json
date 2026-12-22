@@ -1,5 +1,28 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["dub1"],
-  "crons": [{ "path": "/api/cron/daily?stage=all", "schedule": "0 7 * * *" }]
+  "regions": [
+    "dub1"
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/daily?stage=all",
+      "schedule": "0 7 * * *"
+    }
+  ],
+  "functions": {
+    "src/app/api/tick/route.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    }
+  },
+  "schedules": {
+    "tick": {
+      "schedule": "*/15 * * * *",
+      "timezone": "Africa/Cairo",
+      "function": "api/tick"
+    }
+  }
 }

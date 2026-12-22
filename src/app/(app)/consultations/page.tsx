@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import Link from 'next/link';
 import { sql } from '@/lib/db';
-import { pageAccess } from '@/lib/auth';
+import { openPage } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { env, has } from '@/lib/env';
 import { later } from '@/lib/later';
@@ -26,7 +26,7 @@ export const metadata = { title: 'Consultations' };
 export const dynamic = 'force-dynamic';
 
 export default async function Consultations({ searchParams }: { searchParams: Promise<RangeQuery> }) {
-  const u = await pageAccess('messages', 'view');
+  const u = await openPage('/consultations');
   const edit = can(u.role, 'messages', 'edit'), full = can(u.role, 'money', 'full'), pay = can(u.role, 'money', 'edit');
   const range = rangeOf(await searchParams, 30);
   const list = (where: ReturnType<typeof sql>, order: ReturnType<typeof sql>, limit: number) => sql`select m.id, m.title, m.event_type, m.starts_at, m.link, m.guest_name, m.guest_phone, m.attendee_email, m.company_id, m.price::float price, m.currency, m.attended, m.cancelled, m.source, ${NOTES_COLUMNS()}, c.name, coalesce(c.is_client, false) client,
@@ -43,7 +43,7 @@ export default async function Consultations({ searchParams }: { searchParams: Pr
   const comparable = before && s.money.length <= 1 && before.money.length <= 1 && (!s.money[0] || !before.money[0] || s.money[0].currency === before.money[0].currency);
   const table = (rows: typeof past) => (
     <div className="overflow-x-auto"><table className="w-full min-w-[820px]">
-      <thead><tr className="border-b border-line"><th className="th">When</th><th className="th">Who</th><th className="th">What</th>{full && <th className="th text-right">Price</th>}<th className="th">Status</th>{edit && <th className="th" aria-label="Actions" />}</tr></thead>
+      <thead><tr className="border-b border-line"><th className="th">When</th><th className="th">Who</th><th className="th">What</th>{full && <th className="th text-right">Price</th>}<th className="th">Status</th>{(edit || pay) && <th className="th" aria-label="Actions" />}</tr></thead>
       <tbody className="divide-y divide-line">{rows.map((m) => (<Fragment key={m.id}>
         <tr>
           <td className="td whitespace-nowrap tabular-nums">{fmtDate(m.starts_at)}</td>
@@ -51,9 +51,9 @@ export default async function Consultations({ searchParams }: { searchParams: Pr
           <td className="td"><div dir="auto">{m.event_type ?? m.title}</div>{m.coming && !m.cancelled && m.link && <a href={m.link} target="_blank" rel="noreferrer" className="text-xs text-brand-400 hover:underline">Join the call</a>}</td>
           {full && <td className="td whitespace-nowrap text-right tabular-nums">{m.paid_amount !== null ? <><div className="font-medium">{money(m.paid_amount, m.paid_currency)}</div><div className="text-xs text-white/60">{m.method ?? 'paid'}</div></> : m.price ? <span className="text-white/60">{money(m.price, m.currency)}</span> : '—'}</td>}
           <td className="td"><div className="flex flex-col gap-0.5">{m.cancelled ? <Tag tone="red">Cancelled</Tag> : m.attended === false ? <Tag tone="red">No-show</Tag> : m.coming ? <Tag tone="blue">Booked</Tag> : m.attended ? <Tag tone="green">They came</Tag> : <Tag>Took place</Tag>}{m.paid_amount !== null ? <Tag tone="green">Paid</Tag> : !m.cancelled && m.attended !== false && m.price ? <Tag tone="amber">Not paid yet</Tag> : null}{m.client && <Tag tone="green">Client</Tag>}</div></td>
-          {edit && <td className="td"><CallButtons money={pay} leads={can(u.role, 'leads', 'edit')} c={{ id: m.id, attended: m.attended, cancelled: m.cancelled, coming: m.coming, paid: m.paid_amount !== null, price: m.price, currency: m.currency, client: m.client }} />{m.coming && !m.cancelled && new Date(m.starts_at).getTime() - Date.now() < 15 * 60_000 && <div className="mt-2"><RecordButton meeting={{ id: m.id, title: m.guest_name ?? m.title }}>Record</RecordButton></div>}</td>}
+          {(edit || pay) && <td className="td"><CallButtons edit={edit} money={pay} leads={can(u.role, 'leads', 'edit')} c={{ id: m.id, attended: m.attended, cancelled: m.cancelled, coming: m.coming, paid: m.paid_amount !== null, price: m.price, currency: m.currency, client: m.client }} />{edit && m.coming && !m.cancelled && new Date(m.starts_at).getTime() - Date.now() < 15 * 60_000 && <div className="mt-2"><RecordButton meeting={{ id: m.id, title: m.guest_name ?? m.title }}>Record</RecordButton></div>}</td>}
         </tr>
-        <NotesRow m={m as unknown as WithNotes} cols={4 + Number(full) + Number(edit)} edit={edit} />
+        {can(u.role, 'messages') && <NotesRow m={m as unknown as WithNotes} cols={4 + Number(full) + Number(edit || pay)} edit={edit} />}
       </Fragment>))}</tbody></table></div>
   );
   return (
@@ -75,7 +75,7 @@ export default async function Consultations({ searchParams }: { searchParams: Pr
         {full && <Card><CardHead title="Money" sub={`${range.label}, in EGP`} /><div className="p-5"><Columns label="Money from consultations over time" format="egp" points={points.map((p) => ({ key: p.key, label: p.label, values: { money: p.money } }))} series={[{ key: 'money', name: 'Consultations', color: SERIES[3] }]} /></div></Card>}
       </div>
       <div className="space-y-4">
-        {!any.yes && !has('CAL_API_KEY') && (
+        {can(u.role, 'team', 'full') && !any.yes && !has('CAL_API_KEY') && (
           <Card>
             <CardHead title="Connect your Cal.com page" sub="Once. After that every booking comes here by itself" />
             <div className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm text-white/75"><p>Press Sign in, then Allow in Cal.com. Your bookings, with the guest and the price, then come here within five minutes. No key is needed.</p><a className="btn-primary btn-sm" href="/api/signin/cal">Sign in to Cal.com</a></div>

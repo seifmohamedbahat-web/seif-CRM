@@ -1,4 +1,5 @@
-// "Open Seifo when Windows starts": a copy of the Desktop icon in the Startup folder of this user. The owner switches it himself. The agent has no tool for it.
+// Part of "always listen": the Desktop icon in the Startup folder of this user, with one word more, so that only the small bar comes and no window. The owner switches it himself. The agent has no tool for it.
+import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -14,4 +15,5 @@ export function setStart(on: boolean) {
   const icon = ROOTS().filter((d) => basename(d) === 'Desktop').map((d) => join(d, ICON)).find((p) => existsSync(p));
   if (!icon) throw new Error('The Seifo CRM icon is not on your Desktop. Run npm run desktop once, then try again');
   copyFileSync(icon, startup());
+  execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:SEIFO_LINK); if ($s.Arguments -notmatch ' quiet$') { $s.Arguments += ' quiet'; $s.Save() }"], { windowsHide: true, env: { ...process.env, SEIFO_LINK: startup() } });
 }

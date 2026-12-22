@@ -1,5 +1,5 @@
 import { sql } from '@/lib/db';
-import { pageAccess } from '@/lib/auth';
+import { openPage } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { getSettings } from '@/lib/settings';
 import { aiNote, aiNow, aiReady } from '@/lib/llm';
@@ -17,7 +17,7 @@ export const metadata = { title: 'Agent hub' };
 export const dynamic = 'force-dynamic';
 
 export default async function Agents() {
-  const u = await pageAccess('agents', 'view');
+  const u = await openPage('/agents');
   const edit = can(u.role, 'agents', 'edit');
   const full = can(u.role, 'agents', 'full');
   const s = await getSettings();
@@ -30,7 +30,6 @@ export default async function Agents() {
     { name: 'Lead agent (Instagram)', desc: 'Instagram business accounts without a real website', ok: has('APIFY_TOKEN'), need: 'APIFY_TOKEN' },
     { name: 'Lead agent (LinkedIn)', desc: 'LinkedIn company pages with no website', ok: has('APIFY_TOKEN'), need: 'APIFY_TOKEN' },
     { name: 'Study agent', desc: 'Reads what is public about each lead and finds the line to open with', ok: true, limited: none, note: none ? 'Basic facts only until an AI is connected' : on },
-    { name: 'Demo pages', desc: 'A demo page for each lead at its own link, or the demo you built yourself. Tracks opens', ok: true, note: 'Ready' },
     { name: 'Copywriter', desc: 'Email + DM + follow-ups in Egyptian / Gulf Arabic or English', ok: true, limited: none, note: none ? 'Fixed templates until an AI is connected' : on },
     { name: 'Cold email outreach', desc: 'Sends approved emails daily, capped, with unsubscribe', ok: !block, need: block?.needs, note: from ? `Writes from ${from.address}` : undefined },
     { name: 'Instagram and LinkedIn messages', desc: 'Drafts messages you send by hand (no bulk automation)', ok: true },

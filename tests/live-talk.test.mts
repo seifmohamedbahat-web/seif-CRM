@@ -24,6 +24,10 @@ test('what was said before goes along, short, with the time and the page', () =>
   const text = JSON.stringify(o); assert.match(text, /The demo of Nour Clinic is ready/); assert.ok(!text.includes('old 3 ')); assert.ok(text.length < 9000, `${text.length}`);
   assert.equal(o.clientContent.turnComplete, true); assert.match(o.clientContent.turns.at(-1).parts[0].text, /^\[CRM\].*22:10.*Leads/s); assert.equal(o.clientContent.turns[0].role, 'user');
 });
+test('the numbers of the moment go along, so a simple question needs no tool', () => {
+  const o = opening([], 'Leads', new Date('2026-12-22T20:10:00Z'), 'Meetings tomorrow: 2, at 12:00 and 15:30.') as any, t = o.clientContent.turns.at(-1).parts[0].text;
+  assert.match(t, /Meetings tomorrow: 2/); assert.match(t, /without a tool/i); assert.doesNotMatch((opening([], 'Leads') as any).clientContent.turns.at(-1).parts[0].text, /without a tool/i);
+});
 test('a question, a tool and an answer become one exchange', async () => {
   const t = c(); answers.crm_overview = { ok: true, result: { leads: 90 } };
   t.receive(hears('عندي كام ')); t.receive(hears('ليد؟')); t.receive(tool('crm_overview')); t.receive(over); await later(5);

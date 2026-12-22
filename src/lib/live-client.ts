@@ -10,6 +10,9 @@ const post = async <T,>(at: string, o: object, ms: number): Promise<T> => {
   return j;
 };
 
+/** The answer of open_page: whoever shows pages listens for this. */
+export const goThere = <T extends { result: unknown }>(a: T): T => { const to = (a.result as { open_page?: string } | null)?.open_page; if (to) window.dispatchEvent(new CustomEvent('seifo:go', { detail: to })); return a; };
+
 let ready: { pass: Pass; until: number } | null = null, making: Promise<Pass> | null = null, hung: { failed?: string; why?: string } = {};
 /** Keeps a pass ready. Making one takes a second or more, so it is done before anybody calls Seifo. */
 export function prepareLine(): Promise<Pass> {
@@ -82,7 +85,7 @@ export async function talkLive(o: LiveTalk): Promise<{ how: 'over' | 'never' | '
     const pause = () => send({ realtimeInput: { audioStreamEnd: true } });
     const talk = conversation({
       send, play: (s) => { asked = 0; open = false; out.play(s); }, hush: out.hush, waiting: o.waiting, no: o.no, turn: o.turn, bye: () => { leaving = true; },
-      run: async (name, args, straight) => { running++; try { return await post<Answer>('tool', { name, args, straight: straight && o.clean() }, 290_000); } finally { running--; asked = performance.now(); } },
+      run: async (name, args, straight) => { running++; try { return await post<Answer>('tool', { name, args, straight: straight && o.clean() }, 290_000).then(goThere); } finally { running--; asked = performance.now(); } },
       yes: async () => { running++; try { return await o.yes(); } finally { running--; asked = performance.now(); } },
       show: (x) => { if (x.state) state(x.state); if (x.heard !== undefined) { open = true; o.show({ said: x.heard, answer: '' }); } if (x.said !== undefined) o.show({ answer: x.said }); },
     });
@@ -93,6 +96,7 @@ export async function talkLive(o: LiveTalk): Promise<{ how: 'over' | 'never' | '
       else if (pcm) push(pcm);
     };
     ear.createMediaStreamSource(mic).connect(node); node.connect(ear.destination); // it gives out silence, but without an exit it would not run
+    const facts = post<{ now: string }>('live', { now: true }, 5000).then((j) => j.now, () => ''); // asked while Seifo greets, so it costs no time
     const greeting = o.hello(hello.signal).catch(() => {}).finally(() => { greets = false; quiet = performance.now(); });
     const late = setTimeout(() => { if (!opened) end('never', 'The live voice took too long'); }, OPENS);
     void (async () => {
@@ -100,10 +104,10 @@ export async function talkLive(o: LiveTalk): Promise<{ how: 'over' | 'never' | '
       ready = null; // a pass is for one conversation
       const line = await dial(pass);
       if (gone || how) { line.close(1000); return; } // nobody waits for it any more
-      ws = line; clearTimeout(late); opened = true;
+      ws = line; clearTimeout(late);
       ws.onclose = (e) => { if (!how) hung = { failed: pass.model, why: e.reason }; end('cut', e.reason); };
       ws.onmessage = (e) => talk.receive(read(e));
-      send(opening(o.history, o.page)); if (early.length) { early.splice(0).forEach(push); if (!talking) pause(); }
+      send(opening(o.history, o.page, new Date(), await Promise.race([facts, new Promise<string>((r) => setTimeout(r, 500, ''))]))); opened = true; if (early.length) { early.splice(0).forEach(push); if (!talking) pause(); }
       void o.first?.then((t) => { if (t) { asked = performance.now(); talk.tell(t); } });
     })().catch((e: Error) => end('never', e.message));
     let loud = false;

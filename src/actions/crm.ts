@@ -14,6 +14,7 @@ import { ensureDemo } from '@/lib/agents/demo';
 import { approveForCompany, approveMessage, createDrafts, editMessage, handleInbound, markSentManually, readReplies, rejectMessage, sendDueEmails, sendReplyNow } from '@/lib/agents/outreach';
 import { writeProposal } from '@/lib/agents/proposals';
 import { generateCaptions, publishPost } from '@/lib/agents/content';
+import { writeReport } from '@/lib/reports';
 import { syncSocial, weeklyReport } from '@/lib/agents/analytics';
 import { syncPosts } from '@/lib/agents/social';
 import { runStage, type Stage } from '@/lib/agents/pipeline';
@@ -179,7 +180,7 @@ export async function logPaymentAction(fd: FormData) {
     const u = await requireAccess('money', 'edit');
     const companyId = s(fd.get('company_id')), kind = (s(fd.get('kind')) ?? 'deposit') as 'deposit' | 'balance' | 'other', day = s(fd.get('date'));
     if (day && !(/^20\d\d-\d\d-\d\d$/.test(day) && Date.parse(day))) throw new Error('Choose a date');
-    await recordPayment({ companyId, projectId: s(fd.get('project_id')), source: (s(fd.get('source')) ?? 'website') as MoneyFrom, kind, amount: Number(fd.get('amount')), currency: s(fd.get('currency')) ?? 'EGP', method: s(fd.get('method')), note: s(fd.get('note')), by: u.name, at: day && day !== cairoToday() ? new Date(`${day}T12:00:00Z`) : undefined });
+    await recordPayment({ companyId, projectId: s(fd.get('project_id')), source: (s(fd.get('source')) ?? 'website') as MoneyFrom | 'website', kind, amount: Number(fd.get('amount')), currency: s(fd.get('currency')) ?? 'EGP', method: s(fd.get('method')), note: s(fd.get('note')), by: u.name, at: day && day !== cairoToday() ? new Date(`${day}T12:00:00Z`) : undefined });
     await logActivity(userActor(u), `logged ${kind} ${fd.get('amount')}`, 'payment', companyId ?? undefined);
     revalidatePath('/', 'layout');
   }, 'Payment recorded');
@@ -249,6 +250,7 @@ export async function publishPostAction(id: string) {
 }
 
 // ───── Analytics ─────
-export async function syncSocialAction() { return safe(async () => { const u = await requireAccess('analytics', 'view'); const [r, posts] = [await syncSocial(userActor(u)), await syncPosts()]; for (const [k, v] of Object.entries(posts)) if (v.startsWith('failed')) r[k] = v; rv('/analytics'); rv('/content'); return r; }); }
+export async function syncSocialAction() { return safe(async () => { const u = await requireAccess('content', 'view'); const [r, posts] = [await syncSocial(userActor(u)), await syncPosts()]; for (const [k, v] of Object.entries(posts)) if (v.startsWith('failed')) r[k] = v; rv('/analytics'); rv('/content'); return r; }); }
+export async function writeReportAction(kind: 'weekly' | 'monthly') { return safe(async () => { await requireAccess('money', 'full'); await writeReport(kind === 'monthly' ? 'monthly' : 'weekly'); rv('/reports'); return 'Written and saved'; }, 'Written and saved'); }
 export async function weeklyReportAction() { return safe(async () => { const u = await requireAccess('analytics', 'view'); return { report: await weeklyReport(can(u.role, 'money', 'full')) }; }); }
 

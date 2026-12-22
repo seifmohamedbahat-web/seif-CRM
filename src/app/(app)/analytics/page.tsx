@@ -1,6 +1,9 @@
+import { projectProfits } from '@/lib/costs';
+import { ProjectProfits } from '@/components/project-profit';
 import Link from 'next/link';
-import { pageAccess } from '@/lib/auth';
-import { can } from '@/lib/rbac';
+import { openPage } from '@/lib/auth';
+import { can, type Role } from '@/lib/rbac';
+import { OPENS } from '@/lib/menu';
 import { has } from '@/lib/env';
 import { metaConfigured } from '@/lib/integrations/meta';
 import { consultationPoints, consultationStats } from '@/lib/consultations';
@@ -22,6 +25,9 @@ export const dynamic = 'force-dynamic';
 
 const TABS = { overview: 'Overview', outreach: 'Outreach', money: 'Money', meetings: 'Meetings and calls', content: 'Content', agents: 'Agents' } as const;
 type Tab = keyof typeof TABS;
+/** Sales sees the outreach part and finance the money part, on the overview too. */
+const sees = (r: Role) => ({ leads: can(r, 'leads'), mail: can(r, 'messages'), money: can(r, 'money', 'full'), proposals: can(r, 'proposals'), content: can(r, 'content'), agents: can(r, 'agents', 'full'), calls: OPENS['/consultations'](r) });
+type Sees = ReturnType<typeof sees>;
 const LANGUAGE: Record<string, string> = { 'ar-eg': 'Egyptian Arabic', 'ar-gulf': 'Gulf Arabic', en: 'English' };
 const SOURCE: Record<string, string> = { google_maps: 'Google Maps', instagram: 'Instagram', linkedin: 'LinkedIn', manual: 'By hand', csv: 'File', other: 'Other' };
 const countries = new Intl.DisplayNames(['en'], { type: 'region' });
@@ -30,11 +36,12 @@ const word = (s: string) => { const t = s.replace(/_/g, ' '); return t ? t[0].to
 const than = (r: ReturnType<typeof rangeOf>) => (r.prev ? `${nice(r.prev.from)} to ${nice(r.prev.to)}` : undefined);
 
 export default async function Analytics({ searchParams }: { searchParams: Promise<RangeQuery & { tab?: string }> }) {
-  const u = await pageAccess('analytics', 'view'), sp = await searchParams, full = can(u.role, 'money', 'full');
-  const tabs = (Object.keys(TABS) as Tab[]).filter((t) => (t !== 'money' && t !== 'agents') || full);
+  const u = await openPage('/analytics'), sp = await searchParams, see = sees(u.role);
+  const open: Record<Tab, boolean> = { overview: true, outreach: see.mail, money: see.money, meetings: see.mail || see.money, content: see.content, agents: see.agents };
+  const tabs = (Object.keys(TABS) as Tab[]).filter((t) => open[t]);
   const tab = tabs.find((t) => t === sp.tab) ?? 'overview', range = rangeOf(sp, 30);
   const href = (t: Tab) => { const p = new URLSearchParams(); if (t !== 'overview') p.set('tab', t); for (const k of ['range', 'from', 'to'] as const) if (typeof sp[k] === 'string') p.set(k, sp[k]); return `/analytics?${p}`; };
-  const body = { overview: () => <Overview range={range} full={full} />, outreach: () => <Outreach range={range} />, money: () => <Money range={range} />, meetings: () => <Meetings range={range} full={full} />, content: () => <Content range={range} />, agents: () => <Agents range={range} /> }[tab]();
+  const body = { overview: () => <Overview range={range} see={see} />, outreach: () => <Outreach range={range} />, money: () => <Money range={range} />, meetings: () => <Meetings range={range} see={see} />, content: () => <Content range={range} />, agents: () => <Agents range={range} /> }[tab]();
   return (
     <>
       <PageHeader title="Analytics" sub="Every number of the CRM, for the dates you choose. The small percentage says how it changed against the days before." actions={tab === 'content' ? <SyncSocial /> : undefined} />
@@ -46,34 +53,35 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
 }
 type P = { range: ReturnType<typeof rangeOf> };
 
-async function Overview({ range, full }: P & { full: boolean }) {
+async function Overview({ range, see }: P & { see: Sees }) {
   const { prev } = range, vs = than(range);
-  const [rows, before, mail, leads, leadsBefore, meets, f, deals, m, p, c] = await Promise.all([cohort(range), prev ? cohort(prev) : null, mailStats(range), leadStats(range), prev ? leadStats({ ...range, ...prev }) : null, meetingStats(range), followupStats(range), full ? dealStats(range) : null, full ? moneyStats(range) : null, proposalStats(range), full ? consultationStats(range) : null]);
+  const [rows, before, mail, leads, leadsBefore, meets, f, deals, m, p, c] = await Promise.all([see.leads ? cohort(range) : [], see.leads && prev ? cohort(prev) : null, see.mail ? mailStats(range) : null, see.leads ? leadStats(range) : null, see.leads && prev ? leadStats({ ...range, ...prev }) : null, see.mail || see.money ? meetingStats(range) : null, see.leads ? followupStats(range) : null, see.money ? dealStats(range) : null, see.money ? moneyStats(range) : null, see.proposals ? proposalStats(range) : null, see.money ? consultationStats(range) : null]);
   const t = conversion(rows), was = before && conversion(before), notes = standsOut({ rows, deals, followups: f, unmarked: c?.unmarked });
   return (
     <>
       <Stats>
         {m && <Stat label="Money in" value={money(Math.round(m.total))} delta={<Delta now={m.total} before={prev && m.before} than={vs} />} hint={m.margin === null ? undefined : `${m.margin}% is profit`} />}
-        <Stat label="New leads" value={leads.added} delta={leadsBefore && <Delta now={leads.added} before={leadsBefore.added} than={vs} />} hint={`${leads.withEmail}% have an email`} />
-        <Stat label="Answered" value={`${t.replyRate}%`} delta={was && was.contacted > 0 && t.contacted > 0 && <Delta now={t.replyRate} before={was.replyRate} than={vs} />} hint={`${t.replied} of ${t.contacted} leads`} />
-        <Stat label="Became clients" value={`${t.clientRate}%`} hint={`${t.clients} of ${t.contacted} leads`} />
-        <Stat label="Meetings" value={meets.booked} hint={meets.showRate === null ? undefined : `${meets.showRate}% showed up`} />
-        <Stat label="Follow-ups on time" value={f.due ? `${f.onTime}%` : '—'} hint={`${f.done} of ${f.due} done`} />
+        {leads && <Stat label="New leads" value={leads.added} delta={leadsBefore && <Delta now={leads.added} before={leadsBefore.added} than={vs} />} hint={`${leads.withEmail}% have an email`} />}
+        {leads && <Stat label="Answered" value={`${t.replyRate}%`} delta={was && was.contacted > 0 && t.contacted > 0 && <Delta now={t.replyRate} before={was.replyRate} than={vs} />} hint={`${t.replied} of ${t.contacted} leads`} />}
+        {leads && <Stat label="Became clients" value={`${t.clientRate}%`} hint={`${t.clients} of ${t.contacted} leads`} />}
+        {meets && <Stat label="Meetings" value={meets.booked} hint={meets.showRate === null ? undefined : `${meets.showRate}% showed up`} />}
+        {c && <Stat label="Consultations" value={c.booked} hint={`${sums(c.money, '0 EGP')} paid`} />}
+        {f && <Stat label="Follow-ups on time" value={f.due ? `${f.onTime}%` : '—'} hint={`${f.done} of ${f.due} done`} />}
         {deals && <Stat label="Deals won" value={deals.won} hint={deals.winRate === null ? undefined : `${deals.winRate}% win rate`} />}
-        <Stat label="Proposals" value={p.sent} hint={p.sent ? `${p.replyRate}% answered, ${p.winRate}% won` : 'None sent'} />
+        {p && <Stat label="Proposals" value={p.sent} hint={p.sent ? `${p.replyRate}% answered, ${p.winRate}% won` : 'None sent'} />}
       </Stats>
       {notes.length > 0 && <Card><CardHead title="What stands out" /><ul className="divide-y divide-line">{notes.map((n) => <li key={n.text} dir="auto" className="px-5 py-3 text-sm">{n.href ? <Link href={n.href} className="hover:text-brand-400">{n.text}</Link> : n.text}</li>)}</ul></Card>}
-      <div className="grid gap-4 lg:grid-cols-2">
+      {leads && <div className="grid gap-4 lg:grid-cols-2">
         <Card><CardHead title="From a message to a client" sub="Share of the leads you first wrote to in these dates" /><div className="p-5"><Conversions t={t} /></div></Card>
         <Card><CardHead title="New leads" sub={range.label} /><div className="p-5"><Columns label="New leads over time" points={leads.points} series={[{ key: 'leads', name: 'New leads' }]} /></div></Card>
-        <Card><CardHead title="Messages that went out" sub={`${mail.sent} sent, ${mail.failed} failed`} /><div className="p-5"><Columns label="Messages over time" points={mail.points} series={[{ key: 'sent', name: 'Messages' }]} /></div></Card>
-        <Card><CardHead title="Answers that came in" sub={`${mail.answers} answers`} /><div className="p-5"><Columns label="Answers over time" points={mail.points} series={[{ key: 'answers', name: 'Answers', color: SERIES[2] }]} /></div></Card>
+        {mail && <Card><CardHead title="Messages that went out" sub={`${mail.sent} sent, ${mail.failed} failed`} /><div className="p-5"><Columns label="Messages over time" points={mail.points} series={[{ key: 'sent', name: 'Messages' }]} /></div></Card>}
+        {mail && <Card><CardHead title="Answers that came in" sub={`${mail.answers} answers`} /><div className="p-5"><Columns label="Answers over time" points={mail.points} series={[{ key: 'answers', name: 'Answers', color: SERIES[2] }]} /></div></Card>}
         <Card><CardHead title="Where leads come from" sub={range.label} /><div className="p-5"><Rows rows={leads.sources.map((x) => ({ name: SOURCE[x.name] ?? x.name, value: x.value }))} /></div></Card>
         <Card><CardHead title="Leads by industry" sub={range.label} /><div className="p-5"><Rows rows={leads.industries.slice(0, 8)} /></div></Card>
         <Card><CardHead title="Leads by city" sub={range.label} /><div className="p-5"><Rows rows={leads.cities.slice(0, 8)} /></div></Card>
         <Card><CardHead title="Where every lead is now" sub="All leads that are not clients yet" /><div className="p-5"><Rows rows={leads.statuses.map((x) => ({ name: word(x.name), value: x.value, href: `/leads?status=${x.name}` }))} empty="No leads yet" /></div></Card>
-      </div>
-      <Card><CardHead title="Weekly report" sub="Written by the AI in Egyptian Arabic from the numbers of the last seven days" /><WeeklyReport /></Card>
+      </div>}
+      <Card><CardHead title="Weekly report" sub="The last seven days. The saved reports and plans of every week and month are in Reports" /><WeeklyReport /></Card>
     </>
   );
 }
@@ -112,14 +120,15 @@ async function Outreach({ range }: P) {
 }
 
 async function Money({ range }: P) {
-  const vs = than(range), [m, all, d, c] = await Promise.all([moneyStats(range), bySource({ from: null, to: null }), dealStats(range), consultationStats(range)]);
+  const vs = than(range), [m, all, d, c, projects] = await Promise.all([moneyStats(range), bySource({ from: null, to: null }), dealStats(range), consultationStats(range), projectProfits(range)]);
+  const direct = projects.reduce((n, p) => n + p.cost, 0);
   const off = [...(has('IMPACT_ACCOUNT_SID', 'IMPACT_AUTH_TOKEN') ? [] : ['shopify_affiliate']), ...(has('SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN') ? [] : ['shopify_partner'])];
   return (
     <>
       <Stats>
         <Stat label="Money in" value={money(Math.round(m.total))} delta={<Delta now={m.total} before={range.prev && m.before} than={vs} />} hint={`${m.count} payments`} />
-        <Stat label="Money out" value={money(Math.round(m.spent))} delta={<Delta now={m.spent} before={range.prev && m.spentBefore} than={vs} good="down" />} />
-        <Stat label="Profit" value={money(Math.round(m.profit))} hint={m.margin === null ? undefined : `${m.margin}% of the money in`} tone={m.profit < 0 ? 'warn' : 'default'} />
+        <Stat label="Money out" value={money(Math.round(m.spent))} delta={<Delta now={m.spent} before={range.prev && m.spentBefore} than={vs} good="down" />} hint={direct ? `${money(direct)} for projects, ${money(Math.round(m.spent - direct))} for everything else` : undefined} />
+        <Stat label="Final net profit" value={money(Math.round(m.profit))} hint={m.margin === null ? undefined : `${m.margin}% of the money in`} tone={m.profit < 0 ? 'warn' : 'default'} />
         <Stat label="Average payment" value={money(m.average)} />
         <Stat label="Deals won" value={d.won} hint={d.winRate === null ? undefined : `${d.winRate}% win rate, ${d.lost} lost`} />
         <Stat label="Average deal" value={sums(d.average)} hint={d.days ? `Delivered in ${d.days} days on average` : undefined} />
@@ -127,6 +136,7 @@ async function Money({ range }: P) {
         <Stat label="Average consultation" value={sums(c.average)} hint={`${c.paid} paid`} />
       </Stats>
       <MoneyBySource m={m} all={all} label={range.label} than={vs} off={off} />
+      <ProjectProfits list={projects} label={range.label} />
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card><CardHead title="Money out" sub={`${range.label}, in EGP`} /><div className="p-5"><Columns label="Money out over time" format="egp" points={m.points.map((p) => ({ key: p.key, label: p.label, values: { spent: p.spent } }))} series={[{ key: 'spent', name: 'Money out', color: SERIES[1] }]} /></div></Card>
         <Card><CardHead title="Where money went" sub={`${range.label}, in EGP`} /><div className="p-5"><Rows format="egp" rows={m.categories.map((x) => ({ name: categoryLabel(x.name), value: x.total }))} /></div></Card>
@@ -137,7 +147,7 @@ async function Money({ range }: P) {
   );
 }
 
-async function Meetings({ range, full }: P & { full: boolean }) {
+async function Meetings({ range, see: { money: full, calls } }: P & { see: Sees }) {
   const [m, c, points, before] = await Promise.all([meetingStats(range), consultationStats(range), consultationPoints(range), range.prev ? meetingStats({ ...range, ...range.prev }) : null]);
   const both = [{ key: 'held', name: 'Took place or coming', color: SERIES[0] }, { key: 'lost', name: 'No-show or cancelled', color: SERIES[1] }];
   return (
@@ -149,7 +159,7 @@ async function Meetings({ range, full }: P & { full: boolean }) {
       </Stats>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card><CardHead title="All meetings" sub={range.label} /><div className="p-5"><Columns label="Meetings over time" points={m.points} series={both} /></div></Card>
-        <Card><CardHead title="Consultations" sub={range.label} right={<Link href="/consultations" className="btn-ghost btn-sm">Open</Link>} /><div className="p-5"><Columns label="Consultations over time" points={points.map((p) => ({ key: p.key, label: p.label, values: p.calls }))} series={both} /></div></Card>
+        <Card><CardHead title="Consultations" sub={range.label} right={calls && <Link href="/consultations" className="btn-ghost btn-sm">Open</Link>} /><div className="p-5"><Columns label="Consultations over time" points={points.map((p) => ({ key: p.key, label: p.label, values: p.calls }))} series={both} /></div></Card>
         {full && <Card className="lg:col-span-2"><CardHead title="Money from consultations" sub={`${range.label}, in EGP`} /><div className="p-5"><Columns label="Money from consultations over time" format="egp" points={points.map((p) => ({ key: p.key, label: p.label, values: { money: p.money } }))} series={[{ key: 'money', name: 'Consultations', color: SERIES[3] }]} /></div></Card>}
       </div>
     </>

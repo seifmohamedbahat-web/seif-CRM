@@ -1,7 +1,6 @@
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { sql } from '@/lib/db';
-import { pageAccess } from '@/lib/auth';
+import { openPage } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { isClient } from '@/lib/clients';
 import { Card, Delta, Empty, PageHeader, Stat, Stats, StatusTag } from '@/components/ui';
@@ -16,8 +15,7 @@ export const metadata = { title: 'Clients' };
 export const dynamic = 'force-dynamic';
 
 export default async function Clients({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const u = await pageAccess('leads', 'view');
-  if (u.role === 'client_builder') redirect('/leads');
+  const u = await openPage('/clients');
   const { q = '' } = await searchParams;
   const like = `%${q}%`;
   const showMoney = can(u.role, 'money', 'full');

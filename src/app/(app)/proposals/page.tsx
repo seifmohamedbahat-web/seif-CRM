@@ -1,5 +1,5 @@
 import { sql } from '@/lib/db';
-import { pageAccess } from '@/lib/auth';
+import { openPage } from '@/lib/auth';
 import { Card, CardHead, Delta, Empty, PageHeader, Stat, Stats } from '@/components/ui';
 import { RangePicker } from '@/components/range-picker';
 import { rangeOf, type RangeQuery } from '@/lib/range';
@@ -10,7 +10,7 @@ export const metadata = { title: 'Proposals' };
 export const dynamic = 'force-dynamic';
 
 export default async function Proposals({ searchParams }: { searchParams: Promise<RangeQuery> }) {
-  await pageAccess('proposals', 'view');
+  await openPage('/proposals');
   const rows = (await sql`select id, platform, job_title, proposal, fiverr_version, screening_answers, status, created_at from proposals order by created_at desc limit 40`) as unknown as Prop[];
   const range = rangeOf(await searchParams, 90), [p, was] = await Promise.all([proposalStats(range), range.prev ? proposalStats(range.prev) : null]);
   return (

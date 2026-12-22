@@ -1,5 +1,5 @@
 import { sql } from '@/lib/db';
-import { pageAccess } from '@/lib/auth';
+import { openPage } from '@/lib/auth';
 import { profitIn } from '@/lib/money';
 import { SERIES } from '@/lib/palette';
 import { within } from '@/lib/period';
@@ -8,7 +8,9 @@ import { moneyStats } from '@/lib/stats';
 import { categoryLabel, type Statement } from '@/lib/profit';
 import { addExpenseAction } from '@/actions/work';
 import { ActionForm } from '@/components/action';
-import { ExpenseFields, ExpenseRow, RatesForm, type Expense } from '@/components/expense-ui';
+import { monthlyCost, projectProfits, subscriptions } from '@/lib/costs';
+import { ExpenseFields, ExpenseRow, RatesForm, Subscriptions, type Expense, type ProjectChoice } from '@/components/expense-ui';
+import { ProjectProfits } from '@/components/project-profit';
 import { Columns } from '@/components/charts';
 import { RangePicker } from '@/components/range-picker';
 import { Card, CardHead, Delta, Empty, PageHeader, Stat, Stats } from '@/components/ui';
@@ -18,14 +20,16 @@ export const metadata = { title: 'Expenses' };
 export const dynamic = 'force-dynamic';
 
 export default async function Expenses({ searchParams }: { searchParams: Promise<RangeQuery> }) {
-  await pageAccess('money', 'full');
+  await openPage('/expenses');
   const range = rangeOf(await searchParams, 'month'), label = range.label.toLowerCase();
-  const [p, m, rows, cats, mine] = await Promise.all([
+  const [p, m, rows, cats, mine, projects, deals, subs, monthly] = await Promise.all([
     profitIn(range), moneyStats(range),
-    sql`select id, title, category, amount::text amount, currency, note, direct, to_char(spent_at at time zone ${TZ}, 'YYYY-MM-DD') as day from expenses where ${within('spent_at', range)} order by spent_at desc limit 300`,
+    sql`select id, title, category, amount::text amount, currency, note, direct, project_id, (select name from client_projects where id = project_id) project, to_char(spent_at at time zone ${TZ}, 'YYYY-MM-DD') as day from expenses where ${within('spent_at', range)} order by spent_at desc limit 300`,
     sql`select category, currency, sum(amount)::float total from expenses where ${within('spent_at', range)} group by 1, 2`,
     sql`select category from expenses group by 1 order by count(*) desc limit 40`,
+    projectProfits(range), sql`select p.id, p.name, c.name company, p.price::float price, p.currency from client_projects p left join companies c on c.id = p.company_id where p.status <> 'lost' order by p.created_at desc limit 200`, subscriptions(), monthlyCost(),
   ]);
+  const choices = deals.map((d) => ({ ...d, cost: projects.find((x) => x.id === d.id)?.allCost ?? 0 })) as unknown as ProjectChoice[];
   const list = rows as unknown as Expense[], names = [...new Set(mine.map((m) => categoryLabel(m.category)))];
   const by = new Map<string, { currency: string; total: number }[]>();
   for (const c of cats) { const k = categoryLabel(c.category), have = by.get(k) ?? [], same = have.find((x) => x.currency === c.currency); if (same) same.total += c.total; else have.push({ currency: c.currency, total: c.total }); by.set(k, have); }
@@ -52,13 +56,15 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
           </div>
         )}
       </Card>
+      <div className="mb-4"><ProjectProfits list={projects} label={range.label} /></div>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
-        <Card><CardHead title="Add an expense" /><div className="p-5"><ActionForm action={addExpenseAction} className="grid gap-4 sm:grid-cols-2"><ExpenseFields mine={names} /><button className="btn-primary sm:col-span-2">Add expense</button></ActionForm></div></Card>
+        <Card><CardHead title="Add an expense" /><div className="p-5"><ActionForm action={addExpenseAction} className="grid gap-4 sm:grid-cols-2"><ExpenseFields mine={names} projects={choices} /><button className="btn-primary sm:col-span-2">Add expense</button></ActionForm></div></Card>
         <div className="space-y-4">
+          <div id="subscriptions" className="scroll-mt-20"><Card><CardHead title="Subscriptions" sub={subs.some((x) => x.active) ? `${money(monthly)} a month. Seifo reminds you 7 days before each one` : 'What you pay every month or year. Seifo reminds you 7 days before'} /><Subscriptions list={subs} /></Card></div>
           {by.size > 0 && <Card><CardHead title="Where it went" /><ul className="divide-y divide-line">{[...by].sort((a, b) => worth(b[1]) - worth(a[1])).map(([k, v]) => <li key={k} className="flex justify-between gap-3 px-5 py-2.5 text-sm"><span dir="auto" className="min-w-0 truncate">{k}</span><span className="shrink-0 tabular-nums">{sums(v)}</span></li>)}</ul></Card>}
           <Card>
             <CardHead title="Expenses" sub={range.label} />
-            {list.length ? <ul className="divide-y divide-line">{list.map((e) => <ExpenseRow key={e.id} e={e} amount={money(e.amount, e.currency)} mine={names} />)}</ul> : <Empty title={`No expenses: ${label}`} />}
+            {list.length ? <ul className="divide-y divide-line">{list.map((e) => <ExpenseRow key={e.id} e={e} amount={money(e.amount, e.currency)} mine={names} projects={choices} />)}</ul> : <Empty title={`No expenses: ${label}`} />}
           </Card>
         </div>
       </div>

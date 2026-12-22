@@ -1,8 +1,9 @@
 'use client';
+import type { RingKind, Rings } from '@/lib/ring-clock';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Maximize2, MessageSquare, X } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { cn } from '@/lib/util';
 import { heardWake, heardWakeUp, isBye, saidNo, saidYes, stuck } from '@/lib/wake';
 import { HELLO, type Lang } from '@/lib/hello';
@@ -20,11 +21,15 @@ type Rec = { /** Chrome: hear it on this computer, and which words to expect. */
 type Ear = 'starting' | 'on' | 'blocked' | 'none' | 'resting';
 
 /** With the CRM open in several tabs only one listens: the one you used last. */
-function useLastUsedTab() {
+function useLastUsedTab(/** The bar only listens while no window of the CRM does. */ last = false) {
   const [mine, setMine] = useState(false);
   useEffect(() => {
     if (!navigator.locks) { setMine(true); return; }
     let have = false, let_go = () => {}, gone = false;
+    if (last) { // it waits in the line, and gets the ear back whenever a window lets go of it
+      const wait = () => { if (!gone) navigator.locks.request('seifo-ear', () => { if (gone) return; setMine(true); return new Promise<void>((ok) => { let_go = ok; }); }).catch(() => {}).finally(() => { if (!gone) { setMine(false); setTimeout(wait, 400); } }); };
+      wait(); return () => { gone = true; let_go(); };
+    }
     const take = () => {
       if (have || gone || document.visibilityState !== 'visible') return;
       have = true;
@@ -32,7 +37,7 @@ function useLastUsedTab() {
     };
     take(); window.addEventListener('focus', take); document.addEventListener('visibilitychange', take);
     return () => { gone = true; let_go(); window.removeEventListener('focus', take); document.removeEventListener('visibilitychange', take); };
-  }, []);
+  }, [last]);
   return mine;
 }
 
@@ -43,10 +48,10 @@ const canLoad = async () => {
 };
 
 /** Always listens for "Hey Seif" and for nothing else. It lets go of the microphone while Seifo talks or a meeting is recorded. On this computer when the browser can, and then no sound leaves it. */
-function useWake(onWake: (news: boolean) => Promise<boolean>): [Ear, boolean, () => void] {
+export function useWake(onWake: (news: boolean) => Promise<boolean>, last = false): [Ear, boolean, () => void] {
   const cb = useRef(onWake);
   cb.current = onWake;
-  const [ear, setEar] = useState<Ear>('starting'), [own, setOwn] = useState(false), [busy, setBusy] = useState(false), [again, setAgain] = useState(0), [rest, setRest] = useState(0), calm = useRef(patience()), mine = useLastUsedTab();
+  const [ear, setEar] = useState<Ear>('starting'), [own, setOwn] = useState(false), [busy, setBusy] = useState(false), [again, setAgain] = useState(0), [rest, setRest] = useState(0), calm = useRef(patience()), mine = useLastUsedTab(last);
   useEffect(() => { if (!rest) return; const t = setTimeout(() => setRest(0), Math.max(0, rest - Date.now())); return () => clearTimeout(t); }, [rest]);
   useEffect(() => { const f = () => setBusy(micHeld()); f(); window.addEventListener('seifo:mic', f); return () => window.removeEventListener('seifo:mic', f); }, []);
   useEffect(() => {
@@ -101,10 +106,10 @@ const spoken = (): Lang => (localStorage.getItem('seifo.lang') === 'en-US' ? 'en
 const greeting = (owner: boolean) => (owner ? hello++ % 3 : 1 + (hello++ % 2));
 
 /** The conversation by voice. The live voice first: it answers about two seconds after the last word. Without it the slower way: record, write down, answer, speak. The language is the one you speak. */
-function useTalk(voice: string, owner: boolean) {
+export function useTalk(voice: string, owner: boolean) {
   const [talk, setTalk] = useState<Talk | null>(null), ctl = useRef<AbortController | null>(null);
   const stop = useCallback(() => { ctl.current?.abort(); ctl.current = null; holdMic('voice', false); setTalk(null); }, []);
-  const start = useCallback(async (o: { news?: boolean; /** Woken by the name, so another window may have heard it too. */ called?: boolean } = {}): Promise</* somebody talked */ boolean> => {
+  const start = useCallback(async (o: { news?: boolean; /** Which report to tell, in the place of the news. */ report?: RingKind; /** Woken by the name, so another window may have heard it too. */ called?: boolean } = {}): Promise</* somebody talked */ boolean> => {
     ctl.current?.abort();
     const mine = new AbortController(), { signal } = mine;
     ctl.current = mine; holdMic('voice', true);
@@ -121,7 +126,7 @@ function useTalk(voice: string, owner: boolean) {
     try {
       if (o.called && !(await claimVoice())) { if (ctl.current === mine) stop(); return true; }
       show({ state: 'speaking' });
-      const news = o.news ? readNews(lang) : null;
+      const news = o.news ? readNews(lang, o.report) : null;
       let first: Blob | null = null;
       for (let again = 0; again < 3 && !signal.aborted && !over; again++) {
         const r = await talkLive({
@@ -170,11 +175,11 @@ function useTalk(voice: string, owner: boolean) {
   return { talk, start, stop };
 }
 
-const STATE = { hearing: 'Listening', thinking: 'Thinking', speaking: 'Speaking', over: 'Seifo' };
+export const STATE = { hearing: 'Listening', thinking: 'Thinking', speaking: 'Speaking', over: 'Seifo' };
 
-export function SeifoDock({ ready, voice, callAt }: { ready: boolean; /** The voice of a live conversation. */ voice: string; /** Owner only: when Seifo rings inside the CRM. undefined = never. */ callAt?: string | null }) {
-  const [open, setOpen] = useState(false), toast = useToast(), path = usePathname(), said = useThread();
-  const { talk, start, stop } = useTalk(voice, callAt !== undefined);
+export function SeifoDock({ ready, voice, rings }: { ready: boolean; /** The voice of a live conversation. */ voice: string; /** Owner only: when Seifo rings inside the CRM. undefined = never. */ rings?: Rings | null }) {
+  const [open, setOpen] = useState(false), toast = useToast(), path = usePathname(), router = useRouter(), said = useThread();
+  const { talk, start, stop } = useTalk(voice, rings !== undefined);
   const [ear, own, listen] = useWake((news) => start({ news, called: true }));
   // A pass for the live voice and the greetings are kept ready while the page is on the screen, so Seifo answers the moment he is called or the button is pressed.
   useEffect(() => {
@@ -189,11 +194,17 @@ export function SeifoDock({ ready, voice, callAt }: { ready: boolean; /** The vo
     window.addEventListener('keydown', k); window.addEventListener('seifo:talk', t);
     return () => { window.removeEventListener('keydown', k); window.removeEventListener('seifo:talk', t); };
   }, [start, stop]);
+  // “Open my finances”, said here, in the chat, or to the bar while this window was somewhere else.
+  useEffect(() => {
+    const go = (e: Event) => router.push((e as CustomEvent<string>).detail), from = 'BroadcastChannel' in window ? new BroadcastChannel('seifo') : null;
+    if (from) from.onmessage = (e: MessageEvent<{ go?: string }>) => { if (typeof e.data?.go === 'string' && /^\/(?!\/)/.test(e.data.go)) router.push(e.data.go); };
+    window.addEventListener('seifo:go', go); return () => { window.removeEventListener('seifo:go', go); from?.close(); };
+  }, [router]);
   const allow = () => navigator.mediaDevices?.getUserMedia({ audio: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); listen(); }, () => toast('The microphone is blocked. Allow it with the icon next to the address of this page', false));
   const ask = talk && said.length ? waiting() : null;
   return (
     <>
-      {callAt !== undefined && <SeifoCall at={callAt} onAnswer={() => void start({ news: true })} />}
+      {rings !== undefined && <SeifoCall rings={rings} onAnswer={(k) => void start({ news: true, report: k })} />}
       {open && (
         <div className="fixed bottom-[calc(var(--tabs)+4.75rem)] right-4 z-50 flex h-[min(640px,calc(100dvh-var(--tabs)-8rem))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-xl sm:right-6">
           <div className="flex justify-end gap-1 px-3 pt-2">

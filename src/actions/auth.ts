@@ -1,8 +1,10 @@
 'use server';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { sql } from '@/lib/db';
-import { checkPassword, endSession, getUser, hashPassword, startSession } from '@/lib/auth';
-import { env } from '@/lib/env';
+import { checkPassword, endSession, getUser, hashPassword, startSession, type SessionUser } from '@/lib/auth';
+import { env, isProd } from '@/lib/env';
+import { askDevice, DEVICE, deviceAnswer, devicesChecked, firstDevice } from '@/lib/devices';
 import { safeEqual } from '@/lib/crypto';
 import { logActivity, SYSTEM } from '@/lib/activity';
 import type { Role } from '@/lib/rbac';
@@ -17,7 +19,21 @@ function limited(key: string) {
   return r.n > 8;
 }
 
-export async function loginAction(_: unknown, fd: FormData): Promise<{ error?: string; values?: Record<string, string> }> {
+const keepDevice = async (token: string) => { (await cookies()).set(DEVICE, token, { httpOnly: true, sameSite: 'lax', secure: isProd(), path: '/', maxAge: 86_400 * 400 }); };
+const agent = async () => (await headers()).get('user-agent') ?? '';
+const FOR = 180; // days: the laptop can take a device back at any time
+
+/** Asked again and again by the login page after the right password of the owner, until the laptop has answered. */
+export async function deviceAction(): Promise<'ok' | 'waiting' | 'refused' | 'gone'> {
+  const is = await deviceAnswer((await cookies()).get(DEVICE)?.value);
+  if (typeof is === 'string') return is;
+  const [u] = await sql`update users set last_login_at = now() where id = (select id from users where role = 'owner' and status = 'active' order by created_at limit 1) returning id, email, name, role`;
+  if (!u) return 'gone';
+  await startSession(u as unknown as SessionUser, { device: is.id, days: FOR });
+  return 'ok';
+}
+
+export async function loginAction(_: unknown, fd: FormData): Promise<{ error?: string; wait?: boolean; values?: Record<string, string> }> {
   const email = String(fd.get('email') ?? '').trim().toLowerCase();
   const password = String(fd.get('password') ?? '');
   const next = String(fd.get('next') ?? '/dashboard');
@@ -26,7 +42,14 @@ export async function loginAction(_: unknown, fd: FormData): Promise<{ error?: s
   const [u] = await sql`select id, email, name, role, status, password_hash from users where email = ${email}`;
   if (u?.status === 'pending' && u.password_hash && (await checkPassword(password, u.password_hash))) return { error: 'Your account is waiting for the owner to approve it.', values };
   if (!u || u.status !== 'active' || !u.password_hash || !(await checkPassword(password, u.password_hash))) return { error: 'Wrong email or password.', values };
-  await startSession({ id: u.id, email: u.email, name: u.name, role: u.role as Role });
+  const who: SessionUser = { id: u.id, email: u.email, name: u.name, role: u.role as Role };
+  if (who.role === 'owner' && devicesChecked()) {
+    const d = await askDevice((await cookies()).get(DEVICE)?.value, await agent());
+    await keepDevice(d.token);
+    if (d.status === 'refused') return { error: 'Your laptop refused this device. You can change that on the laptop, in Team and roles.', values };
+    if (d.status === 'waiting') return { wait: true };
+    await startSession(who, { device: d.id, days: FOR });
+  } else await startSession(who);
   await sql`update users set last_login_at = now() where id = ${u.id}`;
   await logActivity({ type: 'user', name: u.name || u.email }, 'logged in', 'user', u.id);
   redirect(next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard');
@@ -51,7 +74,9 @@ export async function setupAction(_: unknown, fd: FormData): Promise<{ error?: s
   if (password.length < 10) return { error: 'Password must be at least 10 characters.', values };
   const [u] = await sql`insert into users (email, name, password_hash, role) values (${email}, ${name}, ${await hashPassword(password)}, 'owner') returning id`;
   await logActivity(SYSTEM, 'owner account created', 'user', u.id);
-  await startSession({ id: u.id, email, name, role: 'owner' });
+  const first = devicesChecked() ? await firstDevice(await agent()) : null;
+  if (first) await keepDevice(first.token);
+  await startSession({ id: u.id, email, name, role: 'owner' }, { device: first?.id, days: FOR });
   redirect('/dashboard');
 }
 

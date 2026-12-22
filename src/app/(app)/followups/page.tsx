@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { sql } from '@/lib/db';
-import { pageAccess } from '@/lib/auth';
+import { openPage } from '@/lib/auth';
 import { Card, CardHead, Empty, PageHeader, Stat, Stats, Tag } from '@/components/ui';
 import { rangeOf } from '@/lib/range';
 import { followupStats } from '@/lib/stats';
@@ -14,7 +14,7 @@ export const metadata = { title: 'Follow-ups' };
 export const dynamic = 'force-dynamic';
 
 export default async function Followups() {
-  await pageAccess('leads', 'edit');
+  await openPage('/followups');
   const [n, open, done] = await Promise.all([
     followupStats(rangeOf({ range: '30' })),
     sql`select f.*, c.name company, c.phone, case when f.due_at < now() then 'late' when (f.due_at at time zone ${TZ})::date = (now() at time zone ${TZ})::date then 'today' else 'later' end bucket

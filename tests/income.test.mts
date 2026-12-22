@@ -41,7 +41,7 @@ test('every payment has one source, and commissions count only after they are ap
   await earn('a1', 'shopify_affiliate', 58, 'approved', '2026-11-01T10:00:00Z'); await earn('a2', 'shopify_affiliate', 99, 'pending', '2026-11-02T10:00:00Z'); await earn('a3', 'shopify_affiliate', 70, 'reversed', '2026-11-02T10:00:00Z');
   await earn('p1', 'shopify_partner', 20, 'approved', '2026-11-03T10:00:00Z');
   const { rows, pending } = await bySource(all);
-  assert.deepEqual(plain(rows), ['consultation 50 USD', 'shopify_affiliate 58 USD', 'shopify_partner 20 USD', 'website 3000 EGP']);
+  assert.deepEqual(plain(rows), ['consultation 50 USD', 'shopify_affiliate 58 USD', 'shopify_partner 20 USD', 'website_custom 3000 EGP']);
   assert.deepEqual(plain(pending), ['shopify_affiliate 99 USD']);
   await assert.rejects(recordPayment({ kind: 'other', amount: 5, currency: 'USD', by: 'T', source: 'lottery' as never }), /source/);
 });
@@ -98,7 +98,7 @@ test('commissions and Partner earnings are read page by page, updated when they 
 });
 
 test('one total in pounds: a rate you typed wins, the others come from the free list once a day, and a bad day keeps the old ones', async () => {
-  await sql`insert into payments (kind, amount, currency, source) values ('other', 100, 'USD', 'website'), ('other', 10, 'EUR', 'website'), ('other', 1000, 'EGP', 'website')`;
+  await sql`insert into payments (kind, amount, currency, source) values ('other', 100, 'USD', 'website_custom'), ('other', 10, 'EUR', 'website_custom'), ('other', 1000, 'EGP', 'website_custom')`;
   answer = (u) => (u.includes('currency-api') ? Response.json({ date: '2026-12-21', egp: { usd: 0.02, eur: 0.016, usdt: 0.02, btc: 4e-7, xxx: 'bad' } }) : null);
   await saveSetting('finance', { rates: { USD: 60 } });
   const f = await rates(true); // the Refresh button

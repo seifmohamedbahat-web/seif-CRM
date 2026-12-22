@@ -18,10 +18,10 @@ before(async () => { db = await PGlite.create(); server = new PGLiteSocketServer
 after(async () => { await sql.end(); await server.stop(); await db.close(); });
 
 test('every connector says how it is free', async () => {
-  for (const c of await connectorRows()) assert.match(c.free, /^Free( |$)/, `${c.name}: ${c.free}`);
+  for (const c of await connectorRows()) assert.match(c.free, c.id === 'bland' ? /^Paid by the minute/ : /^Free( |$)/, `${c.name}: ${c.free}`); // the owner asked for real phone calls, and the row says plainly that they cost money
 });
 test('nothing that costs money, or was only a trial, is left in the CRM', async () => {
-  const gone = /hunter|postiz|windsor|bland|etherscan|anthropic|claude code|chatgpt|openai key|instantly|zapier/i, names = (await connectorRows()).map((c) => `${c.id} ${c.name} ${c.detail} ${c.env}`).join('\n');
+  const gone = /hunter|postiz|windsor|etherscan|anthropic|claude code|chatgpt|openai key|instantly|zapier/i, names = (await connectorRows()).map((c) => `${c.id} ${c.name} ${c.detail} ${c.env}`).join('\n');
   assert.ok(!gone.test(names.replace(/In the place of Hunter/, '')), names.match(gone)?.[0]); assert.ok(!gone.test(Object.keys(SERVICES).join()));
 });
 test('every connector has a logo, and every logo is there', async () => {

@@ -1,15 +1,14 @@
 'use client';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { AudioLines, Bell as BellIcon, Bot, BriefcaseBusiness, CalendarClock, ChartColumn, CircleUser, Clapperboard, FileText, FolderKanban, Globe, History, House, LogOut, Menu, MessageSquare, PhoneCall, Plug, Receipt, Send, SquareKanban, UserCog, Users, Video, Wallet, X, type LucideIcon } from 'lucide-react';
+import { AudioLines, Bell as BellIcon, Bot, BriefcaseBusiness, CalendarClock, ChartColumn, FileBarChart, Clapperboard, FileText, FolderKanban, Globe, History, House, LogOut, Menu, MessageSquare, PhoneCall, Plug, Receipt, Send, SquareKanban, UserCog, Users, Video, Wallet, X, type LucideIcon } from 'lucide-react';
 import { LogoMark, Wordmark } from './logo';
-import { QuickAdd, type AddKind } from './quick-add';
+import { Back, Jump } from './jump';
+import { MenuLink } from './menu-link';
 import { Bell } from './bell';
 import { cn } from '@/lib/util';
 
-export type NavItem = { href: string; label: string; badge?: number };
-export type NavGroup = { title: string; items: NavItem[] };
+import type { NavGroup } from '@/lib/menu';
 
 /** Phones show the first four of these that this role can open, at the bottom where the thumb is. */
 const TABS: [href: string, label: string, Icon: LucideIcon][] = [
@@ -18,12 +17,12 @@ const TABS: [href: string, label: string, Icon: LucideIcon][] = [
 ];
 const ICONS: Record<string, LucideIcon> = {
   '/dashboard': House, '/leads': Users, '/leads/pipeline': SquareKanban, '/clients': BriefcaseBusiness, '/followups': CalendarClock, '/meetings': Video, '/consultations': PhoneCall, '/outreach': Send,
-  '/finances': Wallet, '/expenses': Receipt, '/projects': FolderKanban, '/proposals': FileText, '/content': Clapperboard, '/analytics': ChartColumn, '/seifo': MessageSquare, '/agents': Bot,
-  '/accounts': CircleUser, '/settings/connectors': Plug, '/settings/ai': AudioLines, '/settings/notifications': BellIcon, '/settings/site': Globe, '/settings/team': UserCog, '/settings/activity': History,
+  '/finances': Wallet, '/expenses': Receipt, '/projects': FolderKanban, '/proposals': FileText, '/content': Clapperboard, '/analytics': ChartColumn, '/reports': FileBarChart, '/seifo': MessageSquare, '/agents': Bot,
+  '/settings/connectors': Plug, '/settings/ai': AudioLines, '/settings/notifications': BellIcon, '/settings/site': Globe, '/settings/team': UserCog, '/settings/activity': History,
 };
 const TAB = 'relative flex h-[60px] flex-1 flex-col items-center justify-center gap-1 text-[11px]';
 
-export function Sidebar({ groups, user, add, logout, bell }: { /** Owners see notifications. */ bell: boolean; groups: NavGroup[]; user: { name: string; email: string; role: string }; add: AddKind[]; logout: () => Promise<void> }) {
+export function Sidebar({ groups, user, logout, bell }: { /** Owners see notifications. */ bell: boolean; groups: NavGroup[]; user: { name: string; email: string; role: string }; logout: () => Promise<void> }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const active = (h: string) => (h === '/leads' ? path === '/leads' || (path.startsWith('/leads/') && !path.startsWith('/leads/pipeline')) : path === h || path.startsWith(h + '/'));
@@ -41,12 +40,12 @@ export function Sidebar({ groups, user, add, logout, bell }: { /** Owners see no
                 const on = active(i.href), Icon = ICONS[i.href];
                 return (
                   <li key={i.href}>
-                    <Link href={i.href} onClick={() => setOpen(false)} aria-current={on ? 'page' : undefined}
+                    <MenuLink href={i.href} onClick={() => setOpen(false)} aria-current={on ? 'page' : undefined}
                       className={cn('flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors', on ? 'bg-brand font-medium text-white' : 'text-white/70 hover:bg-tint2 hover:text-white')}>
                       {Icon && <Icon aria-hidden className={cn('h-4 w-4 shrink-0', on ? 'text-white' : 'text-brand-500')} />}
                       <span className="flex-1 truncate">{i.label}</span>
                       {!!i.badge && <span className={cn('text-xs tabular-nums', on ? 'text-white' : 'text-brand-400')}>{i.badge}</span>}
-                    </Link>
+                    </MenuLink>
                   </li>
                 );
               })}
@@ -67,10 +66,10 @@ export function Sidebar({ groups, user, add, logout, bell }: { /** Owners see no
   return (
     <>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[240px] border-r border-line bg-side lg:block">{body}</aside>
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-brand bg-bg px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:ml-[240px] lg:justify-end lg:px-8">
-        <div className="lg:hidden"><Wordmark /></div>
+      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-brand bg-bg px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:ml-[240px] lg:px-8">
+        <div className="flex items-center gap-2"><Back /><div className="lg:hidden"><Wordmark /></div></div>
         <div className="flex items-center gap-2">
-          {add.length > 0 && <QuickAdd kinds={add} />}
+          <Jump items={all.map((i) => ({ href: i.href, label: i.label }))} />
           {bell && <Bell />}
         </div>
       </div>
@@ -78,10 +77,10 @@ export function Sidebar({ groups, user, add, logout, bell }: { /** Owners see no
         {tabs.map(({ href, label, Icon, badge }) => {
           const on = active(href);
           return (
-            <Link key={href} href={href} aria-current={on ? 'page' : undefined} className={cn(TAB, on ? 'font-medium text-white' : 'text-white/60')}>
+            <MenuLink key={href} href={href} aria-current={on ? 'page' : undefined} className={cn(TAB, on ? 'font-medium text-white' : 'text-white/60')}>
               <Icon className={cn('h-5 w-5', on && 'text-brand-400')} aria-hidden />{label}
               {!!badge && <span className="absolute left-1/2 top-1.5 ml-1.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] leading-4 text-white">{badge}</span>}
-            </Link>
+            </MenuLink>
           );
         })}
         <button onClick={() => setOpen(true)} aria-expanded={open} className={cn(TAB, 'text-white/60')}><Menu className="h-5 w-5" aria-hidden />Menu</button>

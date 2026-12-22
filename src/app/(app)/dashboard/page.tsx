@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { sql } from '@/lib/db';
-import { requireUser } from '@/lib/auth';
-import { can } from '@/lib/rbac';
+import { openPage } from '@/lib/auth';
+import { can, ROLE_LABEL } from '@/lib/rbac';
 import { has } from '@/lib/env';
 import { later } from '@/lib/later';
 import { aiReady } from '@/lib/llm';
@@ -23,7 +23,7 @@ import { fmtDate, money, sums, timeAgo } from '@/lib/util';
 export const metadata = { title: 'Dashboard' };
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<RangeQuery & { denied?: string }> }) {
-  const me = await requireUser(), sp = await searchParams, { denied } = sp, r = me.role;
+  const me = await openPage('/dashboard'), sp = await searchParams, { denied } = sp, r = me.role;
   const seeLeads = can(r, 'leads') && r !== 'client_builder', seeMail = can(r, 'messages'), seeMoney = can(r, 'money', 'full');
   const range = rangeOf(sp, 30), now = !range.ahead, prev = range.prev, than = prev ? `${nice(prev.from)} to ${nice(prev.to)}` : undefined;
 
@@ -53,7 +53,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <>
       <PageHeader title="Dashboard" actions={(seeLeads || seeMoney) && <RangePicker range={range} ahead />} />
       {ask.asking > 0 && <Link href="/settings/team" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 px-4 py-3 text-sm text-amber-100 hover:bg-amber-500/5"><span>{ask.asking === 1 ? 'Someone is' : `${ask.asking} people are`} asking for an account. Approve or decline in Team and roles.</span><ArrowRight className="h-4 w-4 shrink-0" /></Link>}
-      {denied && <div className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">Your role ({r.replace('_', ' ')}) can&apos;t open that page.</div>}
+      {denied && <div className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">Your role ({ROLE_LABEL[r]}) cannot open that page.</div>}
       {!aiReady() && can(r, 'team', 'full') && (
         <Link href="/settings/connectors" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-blue-500/25 bg-blue-500/[0.07] px-4 py-3 text-sm text-blue-100 transition hover:bg-blue-500/10">
           <span><b>No AI is connected yet.</b> Agents are using built-in templates. Paste your free Gemini key in Connectors to turn on real writing, chat and voice.</span>

@@ -1,10 +1,12 @@
 import { Fragment } from 'react';
 import Link from 'next/link';
 import { sql } from '@/lib/db';
-import { pageAccess } from '@/lib/auth';
+import { openPage } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { googleStatus } from '@/lib/integrations/google';
 import { has } from '@/lib/env';
+import { bookingsFromMail } from '@/lib/inbox';
+import { MailBookings } from '@/components/mail-bookings';
 import { later } from '@/lib/later';
 import { NOTES_COLUMNS, syncNotes } from '@/lib/meeting-notes';
 import { SITE_COLUMNS, siteAndDeal, type SiteAndDeal } from '@/lib/deals';
@@ -31,7 +33,7 @@ export const dynamic = 'force-dynamic';
 const SOURCE: Record<string, string> = { fathom: 'Found by Fathom', google: 'Google Calendar', manual: 'Added by hand', 'cal.com': 'Cal.com' };
 
 export default async function Meetings({ searchParams }: { searchParams: Promise<RangeQuery & { open?: string }> }) {
-  const u = await pageAccess('messages', 'view');
+  const u = await openPage('/meetings');
   const edit = can(u.role, 'messages', 'edit'), price = can(u.role, 'money', 'full'), sp = await searchParams, range = rangeOf(sp, 30);
   const list = (where: ReturnType<typeof sql>, order: ReturnType<typeof sql>, limit: number) => sql`select m.id, m.title, m.source, m.company_id, m.guest_name, m.attendee_email, m.link, m.cancelled, m.attended, m.confirmed, m.starts_at, coalesce(m.consultation, m.source = 'cal.com') call, c.name, ${NOTES_COLUMNS()}, ${SITE_COLUMNS()} from meetings m left join companies c on c.id = m.company_id ${siteAndDeal()} where ${where} order by m.starts_at ${order} nulls last limit ${limit}`;
   const [upcoming, past, s, before, ahead, g] = await Promise.all([
@@ -39,6 +41,7 @@ export default async function Meetings({ searchParams }: { searchParams: Promise
     meetingStats(range), range.prev ? meetingStats({ ...range, ...range.prev }) : null, meetingsAhead(), googleStatus(),
   ]);
   if (has('FATHOM_API_KEY')) await later(() => syncNotes());
+  const mails = can(u.role, 'personal') ? await bookingsFromMail() : [];
   const now = new Date(), than = range.prev ? `${nice(range.prev.from)} to ${nice(range.prev.to)}` : undefined;
   const table = (rows: typeof upcoming, next: boolean) => (
     <div className="overflow-x-auto"><table className="w-full min-w-[860px]">
@@ -60,6 +63,7 @@ export default async function Meetings({ searchParams }: { searchParams: Promise
       <PageHeader title="Meetings" sub={g.connected ? `Linked to Google Calendar (${g.email}). New meetings get a Google Meet link.` : 'Connect Google and every meeting gets a calendar event and a Google Meet link.'}
         actions={edit && <>{g.connected ? <SyncCalendar /> : can(u.role, 'team', 'full') && <Link href="/settings/connectors" className="btn-ghost btn-sm">Connect Google</Link>}{has('FATHOM_API_KEY') && <ActionButton run={syncNotesAction}>Get new notes</ActionButton>}<RecordButton /><QuickAdd kinds={['meeting']} label="Add meeting" /></>} />
       <div className="mb-4"><RangePicker range={range} ahead /></div>
+      <MailBookings list={mails} />
       <Stats className="mb-4">
         <Stat label="Still to come" value={ahead} /><Stat label="Booked" value={s.booked} delta={before && <Delta now={s.booked} before={before.booked} than={than} />} hint={range.label} />
         <Stat label="Took place" value={s.held} hint={s.showRate === null ? undefined : `${s.showRate}% of the people showed up`} /><Stat label="No-show or cancelled" value={s.noShow + s.cancelled} hint={`${s.noShow} no-show, ${s.cancelled} cancelled`} />

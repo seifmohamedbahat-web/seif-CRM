@@ -34,10 +34,10 @@ export interface Hands {
 
 const note = (text: string) => ({ role: 'user', parts: [{ text: `[CRM] ${text}` }] });
 /** The first message on a new line: the end of the conversation so far, the time, and what is on the screen. It does not make Seifo speak. */
-export function opening(history: { role: 'user' | 'assistant'; content: string }[], page: string, now = new Date()) {
+export function opening(history: { role: 'user' | 'assistant'; content: string }[], page: string, now = new Date(), facts = '') {
   const last = history.filter((m) => m.content).slice(-10), from = last.findIndex((m) => m.role === 'user');
   const time = now.toLocaleString('en-GB', { timeZone: TZ, weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  return { clientContent: { turns: [...(from < 0 ? [] : last.slice(from)).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content.slice(0, 500) }] })), note(`It is ${time} in Cairo. The page on the screen is ${page}.`)], turnComplete: true } };
+  return { clientContent: { turns: [...(from < 0 ? [] : last.slice(from)).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content.slice(0, 500) }] })), note(`It is ${time} in Cairo. The page on the screen is ${page}.${facts && ` The CRM right now: ${facts} Answer a question about these numbers from here, at once and without a tool. After anything was changed, and for names or details, use a tool.`}`)], turnComplete: true } };
 }
 
 export function conversation(h: Hands, patience = 600) {

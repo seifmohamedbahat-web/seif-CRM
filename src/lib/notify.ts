@@ -7,26 +7,39 @@ import { googleStatus, sendGmail } from './integrations/google';
 import { linksArePublic, publicUrl } from './local';
 import { later } from './later';
 import { errMsg } from './util';
+import { can, type Role } from './rbac';
 
 export const NOTE_KINDS = ['access', 'lead', 'client', 'agent', 'reply', 'payment', 'meeting'] as const;
 export type NoteKind = (typeof NOTE_KINDS)[number];
 export type Note = { id: string; kind: NoteKind; title: string; body: string | null; href: string | null; read_at: string | null; created_at: string };
 
+type New = { kind: NoteKind; title: string; body?: string; href?: string; /** Only for the owner, never for a partner. */ personal?: boolean };
 /** Never throws: a notification that fails must not undo the work it is about. */
-export async function notify(n: { kind: NoteKind; title: string; body?: string; href?: string }) {
+export async function notify(n: New) {
   try {
     const title = n.title.replace(/\s+/g, ' ').trim().slice(0, 160), body = n.body?.trim().slice(0, 600) || null;
-    const [r] = await sql`insert into notifications (kind, title, body, href) values (${n.kind}, ${title}, ${body}, ${n.href ?? null}) returning id`;
+    const [r] = await sql`insert into notifications (kind, title, body, href, personal) values (${n.kind}, ${title}, ${body}, ${n.href ?? null}, ${!!n.personal}) returning id`;
     await later(() => deliver(r.id, { ...n, title, body: body ?? undefined }));
   } catch (e) { console.error('notification not saved:', errMsg(e)); }
 }
 
-async function deliver(id: string, n: { kind: NoteKind; title: string; body?: string; href?: string }) {
+async function deliver(id: string, n: New) {
   const s = await getSettings();
   await Promise.all([
     s.notify.push ? push(n).catch((e) => console.error('push failed:', errMsg(e))) : null,
     s.notify.email[n.kind] ? email(n).then((sent) => (sent ? sql`update notifications set emailed_at = now() where id = ${id}` : null)).catch((e) => console.error('notification email failed:', errMsg(e))) : null,
   ]);
+}
+
+/** What the bell shows this person. */
+export async function bellFor(u: { id: string; role: Role }) {
+  const mine = sql`(${can(u.role, 'personal')} or not personal)`, seen = sql`(read_at is not null or ${u.id}::uuid = any(read_by))`;
+  const items = (await sql`select id, kind, title, body, href, case when ${seen} then coalesce(read_at, created_at) end read_at, created_at from notifications where ${mine} order by created_at desc limit 30`) as unknown as Note[];
+  const [{ unread }] = await sql`select count(*)::int unread from notifications where ${mine} and not ${seen}`;
+  return { items, unread: unread as number };
+}
+export async function markRead(u: { id: string }, id?: string) {
+  await sql`update notifications set read_by = array_append(read_by, ${u.id}::uuid) where read_at is null and not (${u.id}::uuid = any(read_by)) ${id ? sql`and id = ${id}` : sql``}`;
 }
 
 /** Where notification emails go: the address in Settings, or the owner's sign-in email. */
@@ -70,9 +83,9 @@ export async function addDevice(userId: string, sub: { endpoint?: unknown; keys?
     on conflict (endpoint) do update set user_id = excluded.user_id, keys = excluded.keys`;
 }
 
-async function push(n: { title: string; body?: string; href?: string }) {
-  // Only owners: these messages name leads, clients and people asking for access.
-  const devices = await sql`select d.id, d.endpoint, d.keys from push_devices d join users u on u.id = d.user_id where u.role = 'owner' and u.status = 'active'`;
+async function push(n: Omit<New, 'kind'>) {
+  // Only the owner and partners: these messages name leads, clients and people asking for access.
+  const devices = await sql`select d.id, d.endpoint, d.keys from push_devices d join users u on u.id = d.user_id where u.role = any(${n.personal ? ['owner'] : ['owner', 'partner']}) and u.status = 'active'`;
   if (!devices.length) return;
   const k = await vapid();
   const webpush = await import('web-push');

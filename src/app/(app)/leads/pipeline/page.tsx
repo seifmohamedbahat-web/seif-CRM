@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { sql } from '@/lib/db';
-import { pageAccess } from '@/lib/auth';
+import { openPage } from '@/lib/auth';
 import { PageHeader, STATUS_LABEL, STATUS_TONE } from '@/components/ui';
 import { cn } from '@/lib/util';
 
@@ -13,7 +13,7 @@ const MEANS: Record<string, string> = {
 const DOT: Record<string, string> = { gray: 'bg-white/30', cyan: 'bg-cyan-400', blue: 'bg-blue-400', violet: 'bg-violet-400', amber: 'bg-amber-400', green: 'bg-emerald-400', red: 'bg-red-400' };
 
 export default async function Pipeline() {
-  const u = await pageAccess('leads', 'view');
+  const u = await openPage('/leads/pipeline');
   if (u.role === 'client_builder') return null;
   const rows = await sql`select id, name, industry, city, status, score from companies where status = any(${COLS}) order by score desc, updated_at desc limit 400`;
   const by = Object.groupBy(rows, (r) => r.status);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { badArgs, runTool, toolsFor, TOOLS } from '../src/lib/agents/tools';
+import { badArgs, confirmLabel, runTool, toolsFor, TOOLS } from '../src/lib/agents/tools';
 import { decrypt, encrypt } from '../src/lib/crypto';
 import { isStorable } from '../src/lib/stored-keys';
 import { readKeys } from '../src/lib/key-kinds';
@@ -11,10 +11,11 @@ test('tool arguments are checked before anything runs', () => {
   assert.match(badArgs(def, { lead: 'x', amount: '5' })!, /must be number/);
   assert.match(badArgs(def, { lead: 'x' })!, /Missing "amount"/); // a commission has no lead, so only the amount must be there
 });
-test('there is no Builder: nobody gets a tool that writes code, opens pull requests or places a paid call', async () => {
-  assert.deepEqual(TOOLS.map((t) => t.def.name).filter((n) => /^(site|client)_|claude|change_request|^call_me$|^computer_task$/.test(n)), []);
+test('there is no Builder: nobody gets a tool that writes code, or opens pull requests, and the paid call to the owner waits for a yes', async () => {
+  assert.deepEqual(TOOLS.map((t) => t.def.name).filter((n) => /^(site|client)_|claude|change_request|^computer_task$/.test(n)), []);
   const r = await runTool('site_publish', { change_request: '1', user_confirmed: true }, { id: '1', name: 'x', email: 'x', role: 'owner' });
   assert.deepEqual([r.ok, r.result], [false, 'Unknown tool site_publish']);
+  const ask = { id: '1', name: 'x', email: 'x', role: 'owner' as const }; assert.equal((await runTool('call_me', { report: 'daily' }, ask)).ok, false); assert.match(confirmLabel('call_me', {})!, /\$0\.14/); assert.ok(!toolsFor('partner').some((t) => t.def.name === 'call_me'));
 });
 test('roles: a team member gets only the tools of the role', async () => {
   const names = toolsFor('client_builder').map((t) => t.def.name);
@@ -31,7 +32,7 @@ test('stored keys: encrypted, tamper-proof, and core secrets are off limits', ()
   for (const k of ['DATABASE_URL', 'AUTH_SECRET', 'CRON_SECRET', 'SETUP_TOKEN']) assert.equal(isStorable(k), false);
   assert.equal(isStorable('GEMINI_API_KEY'), true);
   // Services that cost money or are only a trial are gone, so an old key of theirs is never loaded again.
-  for (const k of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'BLAND_API_KEY', 'WINDSOR_API_KEY', 'POSTIZ_API_KEY', 'POSTIZ_URL', 'HUNTER_API_KEY', 'ETHERSCAN_API_KEY', 'GITHUB_TOKEN_CLIENTS']) assert.equal(isStorable(k), false, k);
+  for (const k of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'WINDSOR_API_KEY', 'POSTIZ_API_KEY', 'POSTIZ_URL', 'HUNTER_API_KEY', 'ETHERSCAN_API_KEY', 'GITHUB_TOKEN_CLIENTS']) assert.equal(isStorable(k), false, k);
 });
 
 test('a whole message with keys in it can be pasted: the words around them are ignored', () => {

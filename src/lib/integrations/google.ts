@@ -25,10 +25,10 @@ export function readGoogleFile(): { GOOGLE_CLIENT_ID: string; GOOGLE_CLIENT_SECR
   return { GOOGLE_CLIENT_ID: c.client_id, GOOGLE_CLIENT_SECRET: c.client_secret };
 }
 export const SCOPES = [
-  'https://www.googleapis.com/auth/drive.file', // makes and changes only the files the CRM itself made
-  'https://www.googleapis.com/auth/drive.readonly', // finds and reads your documents, sheets and files, and cannot change them
-  'https://www.googleapis.com/auth/gmail.readonly',
-  'https://www.googleapis.com/auth/gmail.send',
+  'https://www.googleapis.com/auth/drive', // finds, reads and writes your documents, sheets and files
+  'https://www.googleapis.com/auth/gmail.modify', // reads, sends, sorts and bins emails. It cannot delete one for good
+  'https://www.googleapis.com/auth/contacts.readonly',
+  'https://www.googleapis.com/auth/tasks',
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/youtube.readonly',
   'https://www.googleapis.com/auth/youtube.upload',
@@ -76,7 +76,7 @@ export async function accessToken(): Promise<string> {
   });
   return j.access_token;
 }
-const g = async <T>(url: string, init: RequestInit = {}) =>
+export const g = async <T>(url: string, init: RequestInit = {}) =>
   jfetch<T>(url, { ...init, headers: { authorization: `Bearer ${await accessToken()}`, 'content-type': 'application/json', ...(init.headers ?? {}) } });
 
 /** Asks every part of Google for a real answer, so one that is switched off in the Google project is named instead of hiding behind the others. */
@@ -87,6 +87,7 @@ export async function googleCheck(): Promise<{ name: string; ok: boolean; why?: 
     ['Gmail', 'https://gmail.googleapis.com/gmail/v1/users/me/profile'], ['Calendar and Meet', `${CAL}?maxResults=1`],
     ['Drive', 'https://www.googleapis.com/drive/v3/files?pageSize=1&fields=files(id)'], ['Docs', 'https://docs.googleapis.com/v1/documents/none', true],
     ['Sheets', 'https://sheets.googleapis.com/v4/spreadsheets/none', true], ['YouTube', 'https://www.googleapis.com/youtube/v3/channels?part=id&mine=true'],
+    ['Contacts', 'https://people.googleapis.com/v1/people/me/connections?personFields=names&pageSize=1'], ['Tasks', 'https://tasks.googleapis.com/tasks/v1/users/@me/lists?maxResults=1'],
   ];
   return Promise.all(parts.map(async ([name, url, missing]) => {
     try { await jfetch(url, { headers: { authorization } }); return { name, ok: true }; }
@@ -120,11 +121,11 @@ export async function readDrive(id: string) {
 
 const word = (t: string) => `=?UTF-8?B?${Buffer.from(t).toString('base64')}?=`;
 /** Sends one plain text email from the connected Gmail account. */
-export async function sendGmail(m: { to: string; subject: string; text: string; from?: { name: string; address: string }; headers?: Record<string, string> }) {
+export async function sendGmail(m: { to: string; subject: string; text: string; from?: { name: string; address: string }; headers?: Record<string, string>; /** The conversation it answers. */ threadId?: string }) {
   const head = [...(m.from ? [`From: ${word(m.from.name)} <${m.from.address}>`] : []), `To: ${m.to}`, `Subject: ${word(m.subject)}`, ...Object.entries(m.headers ?? {}).map(([k, v]) => `${k}: ${v}`), 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64'];
   if (head.some((h) => /[\r\n]/.test(h))) throw new Error('Bad address');
   const raw = [...head, '', Buffer.from(m.text).toString('base64').replace(/.{76}(?=.)/g, '$&\r\n')].join('\r\n');
-  return g<{ id: string }>('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', body: JSON.stringify({ raw: Buffer.from(raw).toString('base64url') }) });
+  return g<{ id: string }>('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', body: JSON.stringify({ raw: Buffer.from(raw).toString('base64url'), ...(m.threadId && { threadId: m.threadId }) }) });
 }
 
 type GMail = { payload: { headers: { name: string; value: string }[]; body?: { data?: string }; parts?: { mimeType: string; body?: { data?: string } }[] }; snippet: string };

@@ -11,7 +11,7 @@ export async function GET(req: Request) {
   const u = await getUser();
   const q = new URL(req.url).searchParams;
   const back = (m: string) => NextResponse.redirect(`${appUrl()}/settings/connectors?${m}`);
-  if (!u || !can(u.role, 'team', 'full')) return NextResponse.redirect(`${appUrl()}/login`);
+  if (!u || !can(u.role, 'personal')) return NextResponse.redirect(`${appUrl()}/login`);
   const [id, sig] = (q.get('state') ?? '').split('.');
   if (id !== u.id || !safeEqual(sig ?? '', sign('linkedin:' + u.id))) return back('error=state');
   if (q.get('error')) return back('error=' + encodeURIComponent(q.get('error')!));

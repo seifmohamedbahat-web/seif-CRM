@@ -185,7 +185,7 @@ test('Seifo can open with Windows: only by the owner\'s own switch, and switchin
   process.env.APPDATA = join(HOME, 'AppData', 'Roaming');
   try {
     mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'Other.lnk'), 'x'); assert.throws(() => setStart(true), /icon/); assert.equal(startsWithWindows(), false);
-    writeFileSync(join(HOME, 'Desktop', 'Seifo CRM.lnk'), 'icon'); setStart(true); assert.equal(startsWithWindows(), true); assert.equal(readFileSync(join(dir, 'Seifo CRM.lnk'), 'utf8'), 'icon');
+    writeFileSync(join(HOME, 'Desktop', 'Seifo CRM.lnk'), 'icon'); setStart(true); assert.equal(startsWithWindows(), true); assert.ok(readFileSync(join(dir, 'Seifo CRM.lnk')).toString('utf16le').includes('quiet') || readFileSync(join(dir, 'Seifo CRM.lnk')).toString('latin1').includes('quiet'), 'only the bar comes, not the window');
     setStart(false); setStart(false); assert.equal(startsWithWindows(), false); assert.ok(existsSync(join(dir, 'Other.lnk')) && existsSync(join(HOME, 'Desktop', 'Seifo CRM.lnk')));
     process.env.VERCEL = '1'; assert.equal(startsWithWindows(), false); assert.throws(() => setStart(true)); delete process.env.VERCEL;
     assert.ok(!toolsFor('owner').some((t) => /start_with|autostart/.test(t.def.name)), 'the agent has no such tool');

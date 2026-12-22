@@ -1,5 +1,6 @@
-import { pageAccess } from '@/lib/auth';
-import { connectorRows } from '@/lib/connectors';
+import { openPage } from '@/lib/auth';
+import { connectorRows, OWN_SIGNIN } from '@/lib/connectors';
+import { can } from '@/lib/rbac';
 import { googleConfigured, googleFile } from '@/lib/integrations/google';
 import { linkedinConfigured, linkedinRedirect } from '@/lib/integrations/linkedin';
 import { tiktokConfigured, tiktokRedirect } from '@/lib/integrations/tiktok';
@@ -17,10 +18,10 @@ export const metadata = { title: 'Connectors' };
 export const dynamic = 'force-dynamic';
 
 export default async function Connectors({ searchParams }: { searchParams: Promise<{ connected?: string; error?: string }> }) {
-  await pageAccess('team', 'full');
+  const own = can((await openPage('/settings/connectors')).role, 'personal');
   const sp = await searchParams;
   const list = await connectorRows(), wallets = (await getSettings()).payments.methods.filter((m) => m.type === 'crypto').map(({ id, label, value }) => ({ id, label, value }));
-  const meta = list.find((c) => c.id === 'meta'), own = !!(await creds().catch(() => null));
+  const meta = list.find((c) => c.id === 'meta'), ownMeta = !!(await creds().catch(() => null));
   const groups = Object.entries(Object.groupBy(list, (c) => c.group));
   const done = list.filter((c) => c.configured).length;
   const waiting = list.filter((c) => c.signin && !c.configured).map((c) => c.name.replace(/ \(.*/, ''));
@@ -37,13 +38,13 @@ export default async function Connectors({ searchParams }: { searchParams: Promi
           <Card key={g}>
             <CardHead title={g} />
             <ul className="divide-y divide-line">
-              {items!.map((c) => <ConnRow key={c.id} c={c} extra={c.id === 'wallet' ? <WalletBox wallets={wallets} /> : isLocal() && (c.id === 'github_hq' || c.id === 'vercel') && !['GITHUB_TOKEN_HQ', 'VERCEL_TOKEN'].some((k) => c.env.includes(k) && (fromEnv(k) || isStored(k))) ? <SigninButton which={c.id === 'vercel' ? 'vercel' : 'github'} on={signins()[c.id === 'vercel' ? 'vercel' : 'github']} /> : c.id === 'google' && !googleConfigured() && googleFile() ? <GoogleFileButton /> : c.id === 'google' && googleConfigured() ? <OauthLink to="google" name="Google" on={c.configured} ended={c.ended} /> : c.id === 'tiktok' && tiktokConfigured() ? <OauthLink to="tiktok" name="TikTok" on={c.configured} /> : c.id === 'linkedin' && linkedinConfigured() ? <OauthLink to="linkedin" name="LinkedIn" on={c.configured} ended={c.ended} /> : undefined} />)}
+              {items!.map((c) => <ConnRow key={c.id} c={c} extra={!own && OWN_SIGNIN.has(c.id) ? <span className="self-center text-xs text-white/60">Only the owner signs in here</span> : c.id === 'wallet' ? <WalletBox wallets={wallets} /> : isLocal() && (c.id === 'github_hq' || c.id === 'vercel') && !['GITHUB_TOKEN_HQ', 'VERCEL_TOKEN'].some((k) => c.env.includes(k) && (fromEnv(k) || isStored(k))) ? <SigninButton which={c.id === 'vercel' ? 'vercel' : 'github'} on={signins()[c.id === 'vercel' ? 'vercel' : 'github']} /> : c.id === 'google' && !googleConfigured() && googleFile() ? <GoogleFileButton /> : c.id === 'google' && googleConfigured() ? <OauthLink to="google" name="Google" on={c.configured} ended={c.ended} /> : c.id === 'tiktok' && tiktokConfigured() ? <OauthLink to="tiktok" name="TikTok" on={c.configured} /> : c.id === 'linkedin' && linkedinConfigured() ? <OauthLink to="linkedin" name="LinkedIn" on={c.configured} ended={c.ended} /> : undefined} />)}
             </ul>
           </Card>
         ))}
         <Card>
-          <CardHead title={own || !meta?.configured ? 'Connect Facebook + Instagram' : 'Your own Meta app (not needed)'} sub={own || !meta?.configured ? 'Paste once' : 'Facebook and Instagram already work through Metricool'} />
-          <MetaWizard connected={own} label={meta?.detail} through={!own && !!meta?.configured} />
+          <CardHead title={ownMeta || !meta?.configured ? 'Connect Facebook + Instagram' : 'Your own Meta app (not needed)'} sub={ownMeta || !meta?.configured ? 'Paste once' : 'Facebook and Instagram already work through Metricool'} />
+          <MetaWizard connected={ownMeta} label={meta?.detail} through={!ownMeta && !!meta?.configured} />
         </Card>
         <Card>
           <CardHead title="Webhook URLs" sub="Paste these into the other services" />

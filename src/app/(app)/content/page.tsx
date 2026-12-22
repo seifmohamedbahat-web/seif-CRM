@@ -1,5 +1,5 @@
 import { sql } from '@/lib/db';
-import { pageAccess } from '@/lib/auth';
+import { openPage } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import Link from 'next/link';
 import { Card, CardHead, Delta, PageHeader, Stat, Stats } from '@/components/ui';
@@ -20,11 +20,11 @@ export const metadata = { title: 'Content' };
 export const dynamic = 'force-dynamic';
 
 export default async function Content() {
-  const u = await pageAccess('content', 'view');
+  const u = await openPage('/content');
   const rows = (await sql`select id, type, idea, captions, script, media_urls, platforms, status, scheduled_at, publish_result, note, video_id, (select name from videos v where v.id = posts.video_id) video from posts where status <> 'rejected' order by created_at desc limit 120`) as unknown as PostRow[];
   const by = Object.groupBy(rows, (r) => r.status);
   const [m, tt, g, li, mc] = await Promise.all([creds(), tiktokStatus(), googleStatus(), linkedinStatus(), linked()]);
-  const owner = can(u.role, 'team', 'full');
+  const owner = can(u.role, 'personal');
   const videos = owner && isLocal() ? (await sql`select id, name, path, status, error, analysis, updated_at from videos where analysis is not null or status <> 'done' order by updated_at desc limit 8`) as unknown as VideoRow[] : null;
   const canPublish = can(u.role, 'content', 'full');
   const month = rangeOf({ range: '30' }), [n, was] = await Promise.all([contentStats(month), contentStats({ ...month, ...month.prev! })]);

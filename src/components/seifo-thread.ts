@@ -1,4 +1,5 @@
 'use client';
+import { goThere } from '@/lib/live-client';
 // One conversation with Seifo, shared by the chat window, the full page and the voice.
 import { useSyncExternalStore } from 'react';
 import { confirmToolAction } from '@/actions/admin';
@@ -22,11 +23,11 @@ export const add = (m: Msg) => set([...msgs, m]);
 /** The news were read out. They hold names that other people typed. */
 let news = false;
 /** The news since it was last read on this device. Null for team members, who get a normal answer instead. */
-export async function readNews(lang: 'ar-EG' | 'en-US' = 'ar-EG'): Promise<string | null> {
+export async function readNews(lang: 'ar-EG' | 'en-US' = 'ar-EG', report?: string): Promise<string | null> {
   const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-  const j = await fetch(`/api/news?${new URLSearchParams({ lang, since: get('seifo.news') ?? '' })}`).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { text: string; at: string } | null;
+  const j = await fetch(`/api/news?${new URLSearchParams({ lang, since: get('seifo.news') ?? '', ...(report && { report }) })}`).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { text: string; at: string } | null;
   if (j) news = true;
-  if (j) try { localStorage.setItem('seifo.news', j.at); } catch { /* storage may be blocked */ }
+  if (j && !report) try { localStorage.setItem('seifo.news', j.at); } catch { /* storage may be blocked */ }
   return j?.text ?? null;
 }
 export const langOf = (t: string) => (/[؀-ۿ]/.test(t) ? 'ar-EG' as const : 'en-US' as const);
@@ -51,6 +52,7 @@ export async function askSeifo(text: string, voice: boolean): Promise<Msg | null
         if (!r.ok) throw new Error(j.error ?? 'Request failed');
         session = j.sessionId ?? session;
         answer = { role: 'assistant', content: j.reply, steps: j.steps };
+        answer.steps?.forEach(goThere);
       }
     } catch (e) { answer = { role: 'assistant', content: e instanceof Error ? e.message : 'Something went wrong' }; }
     add(answer);

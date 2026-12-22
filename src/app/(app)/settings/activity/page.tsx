@@ -1,4 +1,4 @@
-import { pageAccess } from '@/lib/auth';
+import { openPage } from '@/lib/auth';
 import { sql } from '@/lib/db';
 import { Card, Empty, PageHeader, Tag } from '@/components/ui';
 import { fmtDate } from '@/lib/util';
@@ -7,7 +7,7 @@ export const metadata = { title: 'Activity log' };
 export const dynamic = 'force-dynamic';
 
 export default async function Activity({ searchParams }: { searchParams: Promise<{ who?: string }> }) {
-  await pageAccess('team', 'full');
+  await openPage('/settings/activity');
   const { who } = await searchParams;
   const rows = await sql`select * from activity_log where (${who ?? null}::text is null or actor_type = ${who ?? null}) order by created_at desc limit 200`;
   return (

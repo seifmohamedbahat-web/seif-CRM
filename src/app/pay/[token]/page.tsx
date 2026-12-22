@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { sql } from '@/lib/db';
+import { sortForClient } from '@/lib/payments';
 import { getSettings } from '@/lib/settings';
 import { LogoMark } from '@/components/logo';
 import { PayForm } from '@/components/work-ui';
@@ -14,7 +15,7 @@ export default async function Pay({ params }: { params: Promise<{ token: string 
   const [r] = await sql`select title, amount, currency, status from payment_requests where token = ${token}`;
   if (!r || r.status === 'cancelled') notFound();
   const { methods } = (await getSettings()).payments;
-  const open = methods.filter((m) => m.enabled);
+  const open = sortForClient(methods.filter((m) => m.enabled), r.currency);
   return (
     <main className="mx-auto w-full max-w-md px-4 py-12">
       <div className="mb-6 flex items-center gap-3"><LogoMark size={44} /><div><div className="font-medium">Seif Mohamed</div><div className="text-xs text-white/60">Web design and development</div></div></div>

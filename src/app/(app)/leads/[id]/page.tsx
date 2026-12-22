@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { sql } from '@/lib/db';
-import { pageAccess } from '@/lib/auth';
+import { requireUser } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { publicUrl } from '@/lib/local';
 import { Card, CardHead, Tag, StatusTag } from '@/components/ui';
@@ -27,29 +27,31 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 export default async function LeadPage({ params }: { params: Promise<{ id: string }> }) {
-  const u = await pageAccess('leads', 'view');
+  const u = await requireUser();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const [c] = await sql`select * from companies where id = ${id}`;
-  if (!c || (u.role === 'client_builder' && c.assigned_to !== u.id)) notFound();
+  const [c] = await sql`select *, exists (select 1 from client_projects where company_id = ${id}) dealt from companies where id = ${id}`;
+  const client = !!c && (c.is_client || CLIENT_STATUSES.includes(c.status));
+  // Finance opens clients, not leads.
+  if (!c || (u.role === 'client_builder' && c.assigned_to !== u.id) || (!can(u.role, 'leads') && !(can(u.role, 'money', 'full') && (client || c.dealt)))) notFound();
+  const seeMail = can(u.role, 'messages'), seeLeads = can(u.role, 'leads'), seeDemo = seeLeads || can(u.role, 'demos'), seeDeals = can(u.role, 'deals'), seePaid = can(u.role, 'money', 'full');
 
   const [contacts, [demo], msgs, meets, pays, acts, users, deals, todo] = await Promise.all([
     sql`select * from contacts where company_id = ${id} order by is_primary desc, created_at`,
     sql`select * from demos where company_id = ${id} order by created_at desc limit 1`,
-    sql`select * from messages where company_id = ${id} order by coalesce(sent_at, scheduled_at, created_at) desc, step desc`,
-    sql`select m.*, ${NOTES_COLUMNS()} from meetings m where company_id = ${id} order by starts_at desc`,
-    sql`select * from payments where company_id = ${id} order by paid_at desc`,
-    sql`select actor_type, actor, action, created_at from activity_log where entity_id = ${id} order by created_at desc limit 20`,
+    !seeMail ? [] : sql`select * from messages where company_id = ${id} order by coalesce(sent_at, scheduled_at, created_at) desc, step desc`,
+    !seeMail ? [] : sql`select m.*, ${NOTES_COLUMNS()} from meetings m where company_id = ${id} order by starts_at desc`,
+    !seePaid ? [] : sql`select * from payments where company_id = ${id} order by paid_at desc`,
+    !seeLeads ? [] : sql`select actor_type, actor, action, created_at from activity_log where entity_id = ${id} order by created_at desc limit 20`,
     can(u.role, 'team', 'full') ? sql`select id, name, email from users where status = 'active' order by name` : [],
-    dealsFor(id),
+    seeDeals ? dealsFor(id) : [],
     sql`select id, title, channel, due_at, note, due_at < now() overdue from followups where company_id = ${id} and done_at is null order by due_at`,
   ]);
 
   const study = c.study as Study | null;
   const canEdit = can(u.role, 'leads', 'edit');
   const canMsg = can(u.role, 'messages', 'edit');
-  const client = c.is_client || CLIENT_STATUSES.includes(c.status);
-  const add: AddKind[] = [...(canEdit ? ['followup' as const] : []), ...(canMsg ? ['meeting' as const] : []), ...(can(u.role, 'demos', 'full') ? ['deal' as const] : []), ...(can(u.role, 'money', 'edit') ? ['payment' as const] : []), ...(can(u.role, 'money', 'full') ? ['request' as const] : [])];
+  const add: AddKind[] = [...(canEdit ? ['followup' as const] : []), ...(canMsg ? ['meeting' as const] : []), ...(can(u.role, 'deals', 'full') ? ['deal' as const] : []), ...(can(u.role, 'money', 'edit') ? ['payment' as const] : []), ...(can(u.role, 'money', 'full') ? ['request' as const] : [])];
   const demoUrl = demo ? `${publicUrl()}/demo/${demo.slug}` : null;
   const drafts = msgs.filter((m) => m.direction === 'out' && m.status === 'draft').sort((a, b) => a.step - b.step);
   type T = { at: Date | string; kind: string; title: string; body?: string; tone: 'blue' | 'amber' | 'green' | 'gray' | 'red' };
@@ -96,7 +98,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               {c.bio && <p dir="auto" className="rounded-lg bg-tint p-3 text-xs leading-relaxed text-white/60">{c.bio}</p>}
             </dl>
           </Card>
-          <Card>
+          {seeLeads && <Card>
             <CardHead title="What the study found" right={canEdit && <ActionButton run={studyLeadAction.bind(null, id)}>{study ? 'Study again' : 'Study'}</ActionButton>} />
             {study ? (
               <div className="space-y-3 p-5 text-sm">
@@ -106,19 +108,19 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                 {study.hook && <div><div className="text-xs text-white/60">Opening line</div><p dir="auto" className="mt-1">{study.hook}</p></div>}
               </div>
             ) : <p className="p-5 text-sm text-muted">Not studied yet. It happens by itself before the messages are written.</p>}
-          </Card>
+          </Card>}
           {meets.some((m) => m.ai_notes || m.heard) && <Card><CardHead title="Notes from meetings" /><div className="divide-y divide-line">{meets.filter((m) => m.ai_notes || m.heard).map((m) => <div key={m.id} className="px-5 py-3.5"><div className="mb-1 flex justify-between gap-3 text-sm"><bdi>{m.title ?? 'Meeting'}</bdi><span className="shrink-0 text-xs text-white/60">{fmtDate(m.starts_at)}</span></div><MeetingNotes m={m as unknown as WithNotes} edit={canMsg} /></div>)}</div></Card>}
           <Card><CardHead title="Notes & ownership" /><div className="p-5"><NotesForm id={id} notes={c.notes ?? ''} assignedTo={c.assigned_to} users={users as never} canAssign={can(u.role, 'team', 'full')} /></div></Card>
         </div>
 
         <div className="space-y-4 lg:col-span-2">
-          {(deals.length > 0 || can(u.role, 'demos', 'full')) && (
+          {(deals.length > 0 || can(u.role, 'deals', 'full')) && (
             <Card>
-              <CardHead title={deals.length > 1 ? 'Deals' : 'Deal'} sub={deals.length ? undefined : 'What you agreed: price, deposit, delivery date and the finished site'} right={can(u.role, 'demos', 'full') && <QuickAdd kinds={['deal']} companyId={id} label={deals.length ? 'Another deal' : 'Add the deal'} className={deals.length ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} />} />
-              {deals.length > 0 && <ul className="divide-y divide-line">{deals.map((d) => <li key={d.id} className="p-5"><DealView d={{ ...d, company: null }} full={can(u.role, 'money', 'full')} edit={can(u.role, 'demos', 'edit')} pay={can(u.role, 'money', 'edit') && d.status !== 'lost' && (d.left ?? 1) > 0 && <QuickAdd kinds={['payment']} companyId={id} label="Add payment" className="btn-primary btn-sm" />} /></li>)}</ul>}
+              <CardHead title={deals.length > 1 ? 'Deals' : 'Deal'} sub={deals.length ? undefined : 'What you agreed: price, deposit, delivery date and the finished site'} right={can(u.role, 'deals', 'full') && <QuickAdd kinds={['deal']} companyId={id} label={deals.length ? 'Another deal' : 'Add the deal'} className={deals.length ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} />} />
+              {deals.length > 0 && <ul className="divide-y divide-line">{deals.map((d) => <li key={d.id} className="p-5"><DealView d={{ ...d, company: null }} full={seePaid} edit={can(u.role, 'deals', 'edit')} pay={can(u.role, 'money', 'edit') && d.status !== 'lost' && (d.left ?? 1) > 0 && <QuickAdd kinds={['payment']} companyId={id} label="Add payment" className="btn-primary btn-sm" />} /></li>)}</ul>}
             </Card>
           )}
-          <Card>
+          {seeDemo && <Card>
             <CardHead title="Demo website" sub={demo?.url ? 'Your own site. The short link counts who opens it' : demo ? 'Public link you send to the lead' : 'Build one, or use a site you already made'} right={demo && <Tag>{demo.views === 1 ? '1 view' : `${demo.views} views`}</Tag>} />
             <div className="p-5">
               {demoUrl ? (
@@ -132,7 +134,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                 </div>
               ) : <div className="space-y-3"><p className="text-sm text-muted">No demo yet. Press <b className="text-white">Build demo</b> above, or use a site you built yourself.</p>{can(u.role, 'demos', 'edit') && <OwnDemo companyId={id} url={null} />}</div>}
             </div>
-          </Card>
+          </Card>}
 
           {todo.length > 0 && (
             <Card>
@@ -157,7 +159,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           )}
 
           <Card>
-            <CardHead title="Timeline" sub="Messages, replies, meetings, payments and agent actions" />
+            <CardHead title="Timeline" sub={seeLeads ? 'Messages, replies, meetings, payments and agent actions' : 'Payments'} />
             <div className="space-y-4 p-5">
               <div className="flex flex-wrap gap-2">{canMsg && <LogReply id={id} />}</div>
               {tl.length === 0 ? <p className="text-sm text-muted">Nothing yet.</p> : (

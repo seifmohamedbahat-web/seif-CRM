@@ -10,12 +10,13 @@ import { DealFields } from './deal-ui';
 import { AmountFields, cairoDay, KindField, MethodField, SourceField } from './money-ui';
 import { addClientAction, addExpenseAction, addFollowupAction, addFormData, createPaymentRequestAction, newMeetingAction, saveDealAction } from '@/actions/work';
 import type { R } from '@/actions/safe';
+import { isWebsite, type SiteKind } from '@/lib/payments';
 
 export type AddKind = 'lead' | 'client' | 'meeting' | 'followup' | 'payment' | 'request' | 'expense' | 'deal';
 const LABEL: Record<AddKind, string> = { lead: 'Lead', client: 'Client', meeting: 'Meeting', followup: 'Follow-up', payment: 'Payment received', request: 'Payment link', expense: 'Expense', deal: 'Deal' };
 const TITLE: Record<AddKind, string> = { lead: 'Add a lead', client: 'Add a client', meeting: 'Add a meeting', followup: 'Add a follow-up', payment: 'Record a payment', request: 'Create a payment link', expense: 'Add an expense', deal: 'Add a deal' };
 const ACTION: Record<AddKind, (fd: FormData) => Promise<R<unknown>>> = { lead: createLead, client: addClientAction, meeting: newMeetingAction, followup: addFollowupAction, payment: logPaymentAction, request: createPaymentRequestAction, expense: addExpenseAction, deal: saveDealAction };
-type Data = { companies: { id: string; name: string }[]; google: boolean };
+type Data = { companies: { id: string; name: string; site?: SiteKind | null }[]; google: boolean };
 
 /** One "Add" button for everything. With a single kind it opens that form directly. */
 export function QuickAdd({ kinds, label, companyId, className = 'btn-primary btn-sm' }: { kinds: AddKind[]; label?: string; companyId?: string; className?: string }) {
@@ -50,10 +51,10 @@ export function QuickAdd({ kinds, label, companyId, className = 'btn-primary btn
   );
 }
 
-function Who({ data, companyId, required }: { data: Data | null; companyId?: string; required?: boolean }) {
+function Who({ data, companyId, required, onChange }: { data: Data | null; companyId?: string; required?: boolean; onChange?: (id: string) => void }) {
   if (companyId) return <input type="hidden" name="company_id" value={companyId} />;
   return (
-    <div className="sm:col-span-2"><Field label="Lead or client"><select name="company_id" className="field" required={required} defaultValue="" disabled={!data}><option value="">{data ? (required ? 'Choose…' : 'Nobody in particular') : 'Loading…'}</option>{data?.companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field></div>
+    <div className="sm:col-span-2"><Field label="Lead or client"><select name="company_id" className="field" required={required} defaultValue="" disabled={!data} onChange={(e) => onChange?.(e.target.value)}><option value="">{data ? (required ? 'Choose…' : 'Nobody in particular') : 'Loading…'}</option>{data?.companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field></div>
   );
 }
 /** Tomorrow at noon, Cairo time, in the format datetime-local wants. */
@@ -61,13 +62,15 @@ const tomorrow = () => new Date(Date.now() + 864e5).toLocaleDateString('sv-SE', 
 
 /** Money for a website belongs to a client. Money from the other sources often does not. */
 function PaymentFields({ data, companyId }: { data: Data | null; companyId?: string }) {
-  const [source, setSource] = useState('website');
+  const [picked, setSource] = useState<string | null>(null), [who, setWho] = useState(companyId ?? '');
+  // Until you choose, the kind of website is the one of this client's deal.
+  const source = picked ?? `website_${data?.companies.find((c) => c.id === who)?.site ?? 'custom'}`, site = isWebsite(source);
   return (
     <>
-      <div className="sm:col-span-2"><SourceField onChange={setSource} /></div>
-      <Who key={source === 'website' ? 'client' : 'any'} data={data} companyId={companyId} required={source === 'website'} />
+      <div className="sm:col-span-2"><SourceField key={picked ?? source} value={source} onChange={setSource} /></div>
+      <Who data={data} companyId={companyId} required={site} onChange={setWho} />
       <AmountFields />
-      {source === 'website' ? <KindField /> : <input type="hidden" name="kind" value="other" />}
+      {site ? <KindField /> : <input type="hidden" name="kind" value="other" />}
       <MethodField /><Field label="Date"><input name="date" type="date" className="field" defaultValue={cairoDay()} max={cairoDay()} /></Field>
       <div className="sm:col-span-2"><Field label="Note"><input name="note" className="field" dir="auto" /></Field></div>
     </>

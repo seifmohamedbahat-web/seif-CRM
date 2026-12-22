@@ -7,10 +7,11 @@ import { errMsg } from '../util';
 import { tiktokStats, tiktokStatus } from '../integrations/tiktok';
 import { youtubeStats } from '../integrations/youtube';
 import { googleStatus } from '../integrations/google';
-import { rangeOf } from '../range';
+import { rangeOf, type Range } from '../range';
 import { cohort, conversion, dealStats, followupStats, leadStats, mailStats, meetingStats, moneyStats } from '../stats';
 import { consultationStats } from '../consultations';
 import { MONEY_FROM } from '../payments';
+import { renewsWithin } from '../costs';
 
 /** Daily social snapshot into social_stats, for free: from your own app at the network when there is one, otherwise from Metricool, which also knows the days before. */
 export async function syncSocial(actor: Actor): Promise<Record<string, string>> {
@@ -48,18 +49,27 @@ export async function funnel() {
   return r as { leads: number; demos: number; sent: number; replies: number; meetings: number; deposits: number };
 }
 
-/** The last seven days against the seven before them. `money`: only the owner reads amounts. */
-export async function weeklyReport(money = true): Promise<string> {
-  const r = rangeOf({ range: '7' }), before = { ...r, ...r.prev! };
+/** The numbers of some days next to the days before them. `money`: only who reads amounts. */
+export async function reportFacts(r: Range, money: boolean): Promise<Record<string, unknown>> {
+  const before = { ...r, ...r.prev! };
   const [t, was, mail, leads, leadsBefore, meets, calls, follow, m, deals, social] = await Promise.all([cohort(r).then(conversion), cohort(before).then(conversion), mailStats(r), leadStats(r), leadStats(before), meetingStats(r), consultationStats(r), followupStats(r), money ? moneyStats(r) : null, money ? dealStats(r) : null, sql`select platform, followers, date from social_stats where date > now() - interval '8 days' order by date`]);
+  const soon = money ? await renewsWithin(7) : [], renews = soon.map((s) => `${s.title}: ${s.amount} ${s.currency}, ${s.next}`);
   const facts = {
-    new_leads: leads.added, new_leads_week_before: leadsBefore.added, leads_written_to: t.contacted, written_to_week_before: was.contacted, answer_rate: t.replyRate, answer_rate_week_before: was.replyRate, became_clients: t.clients, messages_sent: mail.sent, answers: mail.answers,
+    new_leads: leads.added, new_leads_before: leadsBefore.added, leads_written_to: t.contacted, written_to_before: was.contacted, answer_rate: t.replyRate, answer_rate_before: was.replyRate, became_clients: t.clients, messages_sent: mail.sent, answers: mail.answers,
     meetings: meets.booked, meetings_held: meets.held, no_shows: meets.noShow, consultations: calls.booked, followups_late: follow.late,
-    ...(m && deals ? { money_in_egp: m.total, money_in_week_before: m.before, by_source: Object.fromEntries(m.sources.map((s) => [MONEY_FROM[s.source], s.total])), spent_egp: m.spent, profit_egp: m.profit, deals_won: deals.won, still_to_be_paid: deals.left } : {}),
+    ...(m && deals ? { money_in_egp: m.total, money_in_before: m.before, by_source: Object.fromEntries(m.sources.map((s) => [MONEY_FROM[s.source], s.total])), spent_egp: m.spent, profit_egp: m.profit, deals_won: deals.won, still_to_be_paid: deals.left } : {}),
+    ...(renews.length && { subscriptions_that_renew_in_the_next_7_days: renews }),
   };
+  return { ...facts, social: [...social] };
+}
+
+/** The last seven days against the seven before them. */
+export async function weeklyReport(money = true): Promise<string> {
+  const f = await reportFacts(rangeOf({ range: '7' }), money);
   const ai = await askJson<{ report: string }>(
-    'Write a weekly business report in Egyptian Arabic (tech terms in English) for Seif, a freelance web developer. Sections: what improved, what dropped, where the money came from, one concrete thing to do next week. Max 160 words. Use only the numbers given, and leave out what is zero twice. Return {"report": string}.',
-    JSON.stringify({ metrics: facts, social }), 'smart');
+    'Write a weekly business report in Egyptian Arabic (tech terms in English) for Seif, a freelance web developer. Sections: what improved, what dropped, where the money came from, one concrete thing to do next week. If subscriptions renew soon, always name each one with its date and amount. Max 160 words. Use only the numbers given, and leave out what is zero twice. Return {"report": string}.',
+    JSON.stringify(f), 'smart');
   if (ai?.report) return ai.report;
-  return `This week: ${leads.added} new leads, ${mail.sent} messages sent, ${mail.answers} answers, ${meets.booked} meetings${m ? `, ${Math.round(m.total)} EGP in` : ''}.`;
+  const renews = (f.subscriptions_that_renew_in_the_next_7_days as string[] | undefined) ?? [];
+  return `This week: ${f.new_leads} new leads, ${f.messages_sent} messages sent, ${f.answers} answers, ${f.meetings} meetings${money ? `, ${Math.round(Number(f.money_in_egp ?? 0))} EGP in` : ''}.${renews.length ? ` Renews soon: ${renews.join('; ')}.` : ''}`;
 }

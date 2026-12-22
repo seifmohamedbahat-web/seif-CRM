@@ -14,6 +14,6 @@ function why() {
 
 shell.CurrentDirectory = root;
 var code = 1, note = '';
-try { code = shell.Run('"' + WScript.Arguments(0) + '" --import tsx scripts/desktop.mts open hidden', 0, true); }
+try { code = shell.Run('"' + WScript.Arguments(0) + '" --import tsx scripts/desktop.mts open hidden' + (WScript.Arguments.length > 1 ? ' quiet' : ''), 0, true); }
 catch (e) { note = 'Node.js was not found. Install it from nodejs.org, then run npm run desktop in the project folder.'; }
 if (code !== 0) shell.Popup('Seifo CRM could not start.\n\n' + (note || why()) + '\n\nMore details: ' + root + '\\.data\\seifo.log', 0, 'Seifo CRM', 16);

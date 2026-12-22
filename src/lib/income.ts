@@ -3,7 +3,7 @@ import { sql } from './db';
 import { has } from './env';
 import { markClient } from './clients';
 import * as impact from './integrations/impact';
-import { isMoneyFrom, MONEY_FROM, type MoneyFrom } from './payments';
+import { isMoneyFrom, isWebsite, MONEY_FROM, type MoneyFrom } from './payments';
 import { transactions } from './integrations/shopify';
 import { within } from './period';
 import type { Range } from './range';
@@ -27,24 +27,27 @@ export async function bySource(r: Pick<Range, 'from' | 'to'>): Promise<{ rows: S
   return { rows: rows as unknown as SourceRow[], pending: pending as unknown as SourceRow[] };
 }
 
-export type NewPayment = { companyId?: string | null; projectId?: string | null; meetingId?: string | null; source?: MoneyFrom; kind: 'deposit' | 'balance' | 'other'; amount: number; currency: string; method?: string | null; note?: string | null; by: string; at?: Date };
+export type NewPayment = { companyId?: string | null; projectId?: string | null; meetingId?: string | null; /** 'website' or nothing = a website, and its deal says which kind. */ source?: MoneyFrom | 'website'; kind: 'deposit' | 'balance' | 'other'; amount: number; currency: string; method?: string | null; note?: string | null; by: string; at?: Date };
 const EARLY = ['new', 'researched', 'demo_ready', 'contacted', 'followup_1', 'followup_2', 'replied', 'meeting_booked', 'meeting_confirmed'];
 
 /** Saves one payment and everything that follows from it: the deal it belongs to, and how far the lead is. */
 export async function recordPayment(p: NewPayment): Promise<string> {
-  const source = p.source ?? 'website', company = p.companyId ?? null;
-  if (!isMoneyFrom(source)) throw new Error(`Unknown source of money. Use one of: ${Object.keys(MONEY_FROM).join(', ')}`);
+  const asked = p.source ?? 'website', company = p.companyId ?? null, site = asked === 'website' || isWebsite(asked);
+  if (!site && !isMoneyFrom(asked)) throw new Error(`Unknown source of money. Use one of: ${Object.keys(MONEY_FROM).join(', ')}`);
   if (!(p.amount > 0) || p.amount > 1e9) throw new Error('Enter an amount');
   if (!['deposit', 'balance', 'other'].includes(p.kind)) throw new Error('Unknown kind of payment');
-  let deal = p.projectId ?? null;
-  if (!deal && company && source === 'website') {
-    const open = await sql`select id from client_projects where company_id = ${company} and status not in ('lost', 'handed_over') limit 2`;
-    if (open.length === 1) deal = open[0].id; // between two deals the owner chooses
+  let deal = p.projectId ?? null, source = (asked === 'website' ? 'website_custom' : asked) as MoneyFrom;
+  if (site) {
+    // A kind chosen on purpose is only for a deal of that kind. Between two deals the owner chooses.
+    const open = deal || !company ? [] : await sql`select id from client_projects where company_id = ${company} and status not in ('lost', 'handed_over') and (${asked} = 'website' or 'website_' || kind = ${asked}) limit 2`;
+    if (open.length === 1) deal = open[0].id;
+    const [is] = deal ? await sql`select kind from client_projects where id = ${deal}` : asked === 'website' && company ? await sql`select kind from client_projects where company_id = ${company} order by created_at desc limit 1` : [];
+    if (is) source = `website_${is.kind as 'shopify' | 'custom'}`;
   }
   const [r] = await sql`insert into payments (company_id, project_id, meeting_id, source, kind, amount, currency, method, note, logged_by, paid_at)
     values (${company}, ${deal}, ${p.meetingId ?? null}, ${source}, ${p.kind}, ${p.amount}, ${p.currency}, ${p.method ?? null}, ${p.note ?? null}, ${p.by}, ${p.at ?? new Date()}) returning id`;
   if (deal) await sql`update client_projects set status = 'in_progress' where id = ${deal} and status = 'offer'`; // paid, so the offer was accepted
-  if (company && source === 'website') {
+  if (company && site) {
     if (p.kind === 'deposit') await sql`update companies set status = 'deposit_paid', updated_at = now() where id = ${company} and status = any(${EARLY})`;
     if (p.kind === 'balance') await sql`update companies set status = 'paid_full', updated_at = now() where id = ${company}`;
     await markClient(company);

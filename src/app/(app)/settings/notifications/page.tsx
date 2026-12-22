@@ -1,5 +1,9 @@
+import { CallsForm } from '@/components/calls-ui';
+import { has } from '@/lib/env';
+import { costThisMonth, lastCalls } from '@/lib/phone-calls';
+import { can } from '@/lib/rbac';
 import Link from 'next/link';
-import { pageAccess } from '@/lib/auth';
+import { openPage } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
 import { noteSender, ownerEmail } from '@/lib/notify';
 import { linksArePublic, publicUrl } from '@/lib/local';
@@ -10,8 +14,8 @@ export const metadata = { title: 'Notifications' };
 export const dynamic = 'force-dynamic';
 
 export default async function Notifications() {
-  await pageAccess('team', 'full');
-  const [s, via, to] = await Promise.all([getSettings(), noteSender(), ownerEmail()]);
+  const me = await openPage('/settings/notifications');
+  const [s, via, to] = await Promise.all([getSettings(), noteSender(), ownerEmail()]), mine = can(me.role, 'personal'), [spent, last] = mine ? await Promise.all([costThisMonth(), lastCalls()]) : [0, []];
   return (
     <>
       <PageHeader title="Notifications" sub="The bell at the top always shows everything. Choose here what also reaches your phone and your inbox." />
@@ -22,6 +26,7 @@ export default async function Notifications() {
           <NotifyForm value={s.notify} fallback={to ?? ''} />
         </Card>
         <div className="space-y-4">
+          {mine && <Card><CardHead title="Seifo calls you" sub="Times are in Cairo" /><CallsForm value={s.calls} brandPhone={s.brand.phone} bland={has('BLAND_API_KEY')} spent={spent} last={last} /></Card>}
           <Card><CardHead title="This device" sub="Works even when the CRM is closed" /><div className="p-5"><DeviceToggle /></div></Card>
           <Card>
             <CardHead title="On your phone" />

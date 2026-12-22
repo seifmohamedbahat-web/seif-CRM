@@ -1,6 +1,6 @@
 // The ear of Seifo. It runs on the browser's audio thread, so it also hears while the window is behind other windows.
 // Sound goes out only while somebody speaks, with half the samples, so a live conversation also works on a slow line.
-const RATE = 16000, KEEP = 4 * RATE, BEFORE = 0.4 * RATE, END = 1.05 * RATE, LONG_ENOUGH = 0.13 * RATE, PIECE = 0.1 * RATE; // the page opens it at 16,000 samples a second
+const RATE = 16000, KEEP = 4 * RATE, BEFORE = 0.4 * RATE, END = 0.75 * RATE, LONG_ENOUGH = 0.13 * RATE, PIECE = 0.1 * RATE; // the page opens it at 16,000 samples a second
 // Takes out everything above 4 kHz, which would turn into noise when every second sample is dropped.
 const TAPS = 31, LOW = Array.from({ length: TAPS }, (_, i) => { const x = i - (TAPS - 1) / 2; return (x ? Math.sin((Math.PI * x) / 2) / (Math.PI * x) : 0.5) * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (TAPS - 1))); });
 

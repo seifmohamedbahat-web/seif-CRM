@@ -241,7 +241,7 @@ test('Google: every part is asked, and one that is switched off is named instead
   }) as typeof fetch;
   try {
     const r = await googleCheck();
-    assert.deepEqual(r.filter((p) => p.ok).map((p) => p.name), ['Gmail', 'Calendar and Meet', 'Drive', 'Docs', 'YouTube']);
+    assert.deepEqual(r.filter((p) => p.ok).map((p) => p.name), ['Gmail', 'Calendar and Meet', 'Drive', 'Docs', 'YouTube', 'Contacts', 'Tasks']);
     assert.match(r.find((p) => p.name === 'Sheets')!.why!, /disabled/);
   } finally { globalThis.fetch = real; }
 });

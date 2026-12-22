@@ -15,7 +15,7 @@ function connect() {
     max: Number(env('DATABASE_POOL_MAX')) || (isProd() ? 3 : 8),
     prepare: false, // required for Supabase transaction pooler (port 6543)
     ssl: remote ? 'require' : false,
-    idle_timeout: 20,
+    idle_timeout: process.env.VERCEL ? 20 : 120, // opening a connection from home to an online database takes about a second
     connect_timeout: 15,
     onnotice: () => {},
     connection: schemaOptions(url),

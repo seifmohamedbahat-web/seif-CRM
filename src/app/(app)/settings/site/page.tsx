@@ -3,7 +3,7 @@ import { getSettings } from '@/lib/settings';
 import { Card, CardHead, PageHeader } from '@/components/ui';
 import { PasswordForm, SettingsForms } from '@/components/settings-forms';
 
-export const metadata = { title: 'Brand & site' };
+export const metadata = { title: 'Brand and site' };
 export const dynamic = 'force-dynamic';
 
 export default async function SiteSettings() {
@@ -11,7 +11,7 @@ export default async function SiteSettings() {
   const s = await getSettings();
   return (
     <>
-      <PageHeader title="Brand and site" sub="Brand facts, offer, outreach safety rails, repos and voice." />
+      <PageHeader title="Brand and site" sub="Your brand, your offer, and the limits of the email agent." />
       <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
         <Card><SettingsForms s={s} /></Card>
         <Card className="h-fit"><CardHead title="Your password" /><PasswordForm /></Card>

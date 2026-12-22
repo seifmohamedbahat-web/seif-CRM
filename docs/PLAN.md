@@ -1,20 +1,23 @@
-# Plan → what was built (request by request)
+# What was asked → what was built
 
-| You asked for | Built | Status |
-|---|---|---|
-| CRM + full system, real backend, admin panel | Next.js 15 + Postgres/Supabase, 21 tables, RLS, 5 roles, invites, activity log, connections page | ✅ tested |
-| UI/UX like seifo-portfolio.vercel.app | Dark `#050505`, blue `#2563eb`, Inter, plain cards. No gradients or badges | ✅ |
-| Agent 1: Instagram outreach leads (no website) | Apify Instagram search → accounts without a real site → email/phone from bio | ✅ logic tested on mock data · ⚠ live actor output unverified |
-| Agent 2: Email leads (no website) | Apify Google Maps → no-website businesses → contact + email when present | ✅ same |
-| Agent 3: daily cold email with a custom demo per company | Pipeline: ingest → demo → drafts → (approval) → send, capped, unsubscribe, stops on reply; cron daily | ✅ tested with SMTP mock |
-| Agent 4: outreach messages on your Instagram account | **Drafts + manual-send queue** (copy → open profile → "I sent it"); no bulk automation | ⚠ deliberate deviation |
-| Analytics from TikTok / Facebook / Instagram in the dashboard | Meta Graph (IG/FB) + Windsor.ai (TikTok) daily snapshots → charts + weekly report | ⚠ needs your tokens |
-| Post content from footage you give it | Content calendar, captions per platform, publish via Meta Graph (needs public media URL) or Postiz | ⚠ needs your tokens |
-| Voice agent "Seifo", like Jarvis, talks to you | Browser voice (Arabic/English, hands-free) everywhere + Bland phone call to your number for briefings | ✅ UI · ⚠ phone needs Bland key |
-| Controls the whole device A→Z | Controls everything inside the CRM and connected accounts. **Not** your computer | ❌ not possible from a web app |
-| Connect GitHub, Vercel, social, Drive, Google | Connections page: GitHub (2 tokens), Vercel, Meta, Windsor, Postiz, Google OAuth (Drive+Gmail), Apify, Hunter, Resend/SMTP, Cal.com, Bland — each with a Test button | ⚠ live APIs unverified |
-| Lead database inside the CRM | `companies` + `contacts` + messages/demos/meetings/payments per lead | ✅ |
-| Agent that edits your site on GitHub → Vercel redeploys | Builder: read files → PR → Vercel preview → Publish (merge) / Revert; never touches `main` directly; refuses `.env` files | ✅ tested vs GitHub mock |
-| Second agent that builds client websites for leads | `create_demo` + `create_client_project` (repo from template in clients org, `site.config.json`, Vercel project, Drive folder) | ✅ tested vs mock |
-| Zero cost | Free tiers: Supabase, Vercel Hobby, AI (Claude is paid; Gemini or Groq free tiers work as a backup), Apify $5 credit, Resend 100/day, Cal.com, Postiz self-host. Template mode works with no AI key at all | ⚠ see limits |
-| Everything today | Built and tested today; going live needs ~30 min of account setup (README) | ✅ |
+| Asked for | Built |
+|---|---|
+| A CRM with everything, a real backend, an admin area | Next.js and Postgres on Supabase, own schema with row security, 5 roles, access requests, activity log |
+| The look of the portfolio | Black background, 20 to 30 % in its blue (`#2563eb`), no gradients |
+| Lead agents without a website | Apify searches on Google Business, Instagram and LinkedIn. Emails from the website, then Apollo, then Tomba |
+| A demo and a message for each company | Study agent → demo page → copywriter → your yes → Gmail, with a daily cap, unsubscribe, and a stop when somebody answers |
+| Messages from my Instagram | Drafts and a list to send by hand. Bulk automation gets accounts banned, so there is none |
+| Demo, website and full deal on leads, clients, meetings and outreach | Everywhere, with what was paid and the delivery day |
+| Content: watch my videos, write, publish | Video agent (watches and listens), captions per network, publishing after approval |
+| Facebook, Instagram and the numbers of my accounts | Through Metricool, with what works best and what to post next |
+| An agent in my meetings | Own recorder that understands Egyptian Arabic, and Fathom, which joins by itself |
+| Money by source, gross and net profit | Shopify affiliate, Shopify Partner, websites, consultations; expenses; payment links; money that arrived |
+| My wallet, Vodafone Cash, InstaPay, Telda | The public address of Trust Wallet on the blockchain; the money messages of your phone |
+| Consultations with their own page and money | Cal.com by sign-in, read only |
+| Days of the dashboard as I like | Today to one year, all time, or two dates of your own |
+| Only one AI, free, for everything | Gemini 3.5 Flash Lite, its spare model, and OpenRouter's free models |
+| “Hey Seif”, without a switch, in my language | Listens on every page, answers out loud, the chat stays closed |
+| Control my laptop like Jarvis | Apps, windows, files, volume, and whole tasks with the mouse and the keyboard. He stops before the last button and when you move the mouse |
+| Only free services | Paid ones are gone (Claude, ChatGPT, Bland, Windsor, Postiz, Hunter). Every row says how it is free |
+| Notifications, phone, online | Bell, email and phone alerts, installs like an app on Vercel |
+| No Builder | Gone. Websites are built elsewhere, their links and deals are kept here |

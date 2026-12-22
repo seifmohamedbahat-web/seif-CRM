@@ -4,11 +4,13 @@ import { Check, Copy, ExternalLink, Pencil, RotateCcw, Send, X } from 'lucide-re
 import { ActionButton } from './action';
 import { Tag } from './ui';
 import { useToast } from './toast';
+import { SiteLinks } from './site-links';
+import type { SiteAndDeal } from '@/lib/deals';
 import { approveMessageAction, editMessageAction, markSentAction, rejectMessageAction, sendReplyAction } from '@/actions/crm';
 
-export type QMsg = { id: string; company_id: string; name: string; channel: string; step: number; subject: string | null; body: string; status: string; scheduled_at: string | null; instagram: string | null; linkedin: string | null; phone: string | null; to_email: string | null; error: string | null; created_by: string | null };
+export type QMsg = { id: string; company_id: string; name: string; channel: string; step: number; subject: string | null; body: string; status: string; scheduled_at: string | null; instagram: string | null; linkedin: string | null; phone: string | null; to_email: string | null; error: string | null; created_by: string | null } & SiteAndDeal;
 
-export function OutreachCard({ m, canEdit }: { m: QMsg; canEdit: boolean }) {
+export function OutreachCard({ m, canEdit, price }: { m: QMsg; canEdit: boolean; price: boolean }) {
   const [edit, setEdit] = useState(false);
   const [subject, setSubject] = useState(m.subject ?? '');
   const [body, setBody] = useState(m.body);
@@ -25,6 +27,7 @@ export function OutreachCard({ m, canEdit }: { m: QMsg; canEdit: boolean }) {
         {m.status === 'failed' && <Tag tone="red">failed</Tag>}
         {m.to_email && <span className="font-mono text-xs text-white/60" dir="ltr">{m.to_email}</span>}
       </div>
+      <SiteLinks s={m} price={price} />
       {m.error && <p className="text-xs text-red-300">{m.error}</p>}
       {edit ? (
         <div className="space-y-2">

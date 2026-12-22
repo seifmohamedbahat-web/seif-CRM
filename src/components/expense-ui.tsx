@@ -62,10 +62,11 @@ export function ExpenseRow({ e, amount, mine }: { e: Expense; amount: string; mi
 }
 
 /** Rates the owner types, so profit in several currencies can also be shown as one number. */
-export function RatesForm({ currencies, rates }: { currencies: string[]; rates: Record<string, number> }) {
+/** `own` = what you typed. `auto` = the free daily list, used while the box is empty. */
+export function RatesForm({ currencies, own, auto }: { currencies: string[]; own: Record<string, number>; auto: Record<string, number> }) {
   return (
     <ActionForm action={saveRatesAction} resetOnSuccess={false} className="flex flex-wrap items-end gap-3">
-      {currencies.map((c) => <label key={c} className="flex items-center gap-2 text-sm">1 {c} =<input name={c} className="field w-28" type="number" min="0" step="any" defaultValue={rates[c] || ''} aria-label={`EGP for one ${c}`} />EGP</label>)}
+      {currencies.map((c) => <label key={c} className="flex items-center gap-2 text-sm">1 {c} =<input name={c} className="field w-28" type="number" min="0" step="any" defaultValue={own[c] || ''} placeholder={auto[c] ? String(auto[c]) : undefined} aria-label={`EGP for one ${c}`} />EGP</label>)}
       <button className="btn-ghost btn-sm">Save rates</button>
     </ActionForm>
   );

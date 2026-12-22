@@ -28,11 +28,19 @@ export function CardHead({ title, sub, right }: { title: string; sub?: string; r
   );
 }
 
-export function Stat({ label, value, hint, tone = 'default' }: { label: string; value: React.ReactNode; hint?: string; tone?: 'default' | 'good' | 'warn' }) {
+/** More or less than in the days before. Colour says whether that is good, the sign says which way. */
+export function Delta({ now, before, good = 'up', than }: { now: number; before: number | null | undefined; good?: 'up' | 'down'; /** Which days it is compared with. */ than?: string }) {
+  if (before == null || (!now && !before)) return null;
+  const c = before > 0 ? Math.round(((now - before) / before) * 100) : null;
+  return <span title={than ? `Compared with ${than}` : undefined} className={cn('whitespace-nowrap text-xs tabular-nums', c === 0 ? 'text-white/60' : (c === null || c > 0) === (good === 'up') ? 'text-emerald-300' : 'text-red-300')}>{c === null ? 'New' : `${c > 0 ? '+' : ''}${c}%`}</span>;
+}
+export const Stats = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={cn('grid grid-cols-2 gap-3 lg:grid-cols-4', className)}>{children}</div>;
+
+export function Stat({ label, value, hint, tone = 'default', delta }: { label: string; value: React.ReactNode; hint?: React.ReactNode; tone?: 'default' | 'good' | 'warn'; delta?: React.ReactNode }) {
   return (
     <div className="card p-5">
       <div className="text-sm text-white/60">{label}</div>
-      <div className={cn('mt-2 text-2xl font-semibold tabular-nums', tone === 'good' && 'text-emerald-300', tone === 'warn' && 'text-amber-300')}>{value}</div>
+      <div className="mt-2 flex flex-wrap items-baseline gap-x-2"><span className={cn('min-w-0 break-words text-xl font-semibold sm:text-2xl', tone === 'good' && 'text-emerald-300', tone === 'warn' && 'text-amber-300')}>{value}</span>{delta}</div>
       {hint && <div className="mt-1 text-xs text-muted">{hint}</div>}
     </div>
   );

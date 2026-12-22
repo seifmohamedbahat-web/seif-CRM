@@ -10,7 +10,11 @@ import { randomToken } from '@/lib/crypto';
 import { getSettings, saveSetting } from '@/lib/settings';
 import { googleStatus } from '@/lib/integrations/google';
 import { cancelMeeting, createMeeting, syncCalendar } from '@/lib/meetings';
-import { checkPayValue, PAY_TYPES, type PayMethod, type PayType } from '@/lib/payments';
+import { checkPayValue, isMoneyFrom, PAY_TYPES, walletMethods, type MoneyFrom, type PayMethod, type PayType } from '@/lib/payments';
+import { addConsultation, guestToClient, payConsultation, setConsultation, syncCal } from '@/lib/consultations';
+import { CURRENCIES, ownDemo, saveDeal, type DealStatus } from '@/lib/deals';
+import { syncEarnings } from '@/lib/income';
+import { rates as readRates } from '@/lib/fx';
 import { upsertLead } from '@/lib/agents/leads';
 import { isRealWebsite, TZ } from '@/lib/util';
 import { cleanCategory } from '@/lib/profit';
@@ -22,7 +26,11 @@ import { addArrival, settleRequest, syncWallets } from '@/lib/money-in';
 const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const refresh = () => revalidatePath('/', 'layout');
 const UUID = /^[0-9a-f-]{36}$/i;
-const CUR = ['EGP', 'USD', 'EUR', 'SAR', 'AED', 'USDT'];
+const CUR = CURRENCIES;
+const idOf = (id: string) => { if (!UUID.test(String(id))) throw new Error('Not found'); return id; };
+const sourceOf = (v: unknown): MoneyFrom => { const x = s(v) ?? 'website'; if (!isMoneyFrom(x)) throw new Error('Choose where the money came from'); return x; };
+/** A typed day as noon, so that it is the same day in every timezone. */
+const dayOf = (v: unknown) => { const d = s(v); if (!d) return undefined; if (!/^20\d\d-\d\d-\d\d$/.test(d) || !Date.parse(d)) throw new Error('Choose a date'); return new Date(`${d}T12:00:00Z`); };
 const amountOf = (fd: FormData) => { const n = Number(fd.get('amount')); if (!(n > 0) || n > 1e9) throw new Error('Enter an amount'); return n; };
 const currencyOf = (fd: FormData) => { const c = s(fd.get('currency')) ?? 'EGP'; if (!CUR.includes(c)) throw new Error('Unknown currency'); return c; };
 const companyOf = (fd: FormData) => { const id = s(fd.get('company_id')); if (id && !UUID.test(id)) throw new Error('Unknown lead or client'); return id; };
@@ -120,18 +128,56 @@ export async function syncCalendarAction() {
   return safe(async () => { await requireAccess('messages', 'edit'); const r = await syncCalendar(); refresh(); return r; }, 'Google Calendar synced');
 }
 
-// ───── Projects ─────
-export async function addProjectAction(fd: FormData) {
+// ───── Consultations ─────
+export async function addConsultationAction(fd: FormData) {
   return safe(async () => {
-    const u = await requireAccess('demos', 'full');
-    const name = s(fd.get('name')), repo = s(fd.get('repo_url')), live = s(fd.get('live_url')), companyId = companyOf(fd);
-    if (!name) throw new Error('Project name is required');
-    for (const l of [repo, live]) if (l && !/^https?:\/\//i.test(l)) throw new Error('Links must start with https://');
-    await sql`insert into client_projects (company_id, name, repo, repo_url, vercel_url, created_by) values (${companyId}, ${name}, ${repo?.replace(/^https?:\/\/github\.com\//i, '') ?? null}, ${repo}, ${live}, ${u.name})`;
-    if (companyId) await markClient(companyId);
-    await logActivity(userActor(u), `added project: ${name}`, 'company', companyId ?? undefined);
+    const u = await requireAccess('messages', 'edit');
+    const price = s(fd.get('price'));
+    await addConsultation({
+      companyId: companyOf(fd), title: s(fd.get('type')) ?? 'Consultation', type: s(fd.get('type')), at: s(fd.get('starts_at')) ?? '', minutes: Number(fd.get('minutes')) || 30, link: s(fd.get('link')), notes: s(fd.get('notes')), meet: fd.get('meet') === 'on',
+      guestName: s(fd.get('guest_name')), guestEmail: s(fd.get('guest_email')), guestPhone: s(fd.get('guest_phone')), price: price ? Number(price) : null, currency: currencyOf(fd),
+    }, userActor(u));
     refresh();
-  }, 'Project added');
+  }, 'Consultation added');
+}
+export async function payConsultationAction(id: string, fd: FormData) {
+  return safe(async () => {
+    const u = await requireAccess('money', 'edit');
+    await payConsultation(idOf(id), { amount: amountOf(fd), currency: currencyOf(fd), method: s(fd.get('method')), by: u.name });
+    await logActivity(userActor(u), `consultation paid: ${fd.get('amount')} ${fd.get('currency')}`, 'payment');
+    refresh();
+  }, 'Payment recorded');
+}
+export async function setConsultationAction(id: string, on: boolean) {
+  return safe(async () => { await requireAccess('messages', 'edit'); await setConsultation(idOf(id), on); refresh(); }, on ? 'It is in Consultations now' : 'Moved out. You still find it in Meetings');
+}
+export async function guestToClientAction(id: string) {
+  return safe(async () => { const u = await requireAccess('leads', 'edit'); const company = await guestToClient(idOf(id)); await logActivity(userActor(u), 'made a consultation guest a client', 'company', company); refresh(); }, 'Now a client');
+}
+export async function syncCalAction() {
+  return safe(async () => { await requireAccess('messages', 'edit'); const { bookings } = await syncCal(true); refresh(); return `${bookings} bookings read from Cal.com`; }, 'Cal.com read');
+}
+
+// ───── Deals ─────
+const priceOf = (v: unknown) => { const t = s(v); return t === null ? null : Number(t); };
+export async function saveDealAction(fd: FormData) {
+  return safe(async () => {
+    const u = await requireAccess('demos', 'full'), id = s(fd.get('id'));
+    if (id) idOf(id);
+    const text = (k: string) => (fd.has(k) ? s(fd.get(k)) ?? '' : undefined);
+    await saveDeal({
+      id, companyId: companyOf(fd), name: fd.has('name') ? s(fd.get('name')) ?? '' : undefined, scope: text('scope'), price: fd.has('price') ? priceOf(fd.get('price')) : undefined, currency: fd.has('currency') ? currencyOf(fd) : undefined, deposit: fd.has('deposit') ? priceOf(fd.get('deposit')) : undefined,
+      due: text('due'), status: (s(fd.get('status')) ?? undefined) as DealStatus | undefined, live: text('live_url'), repo: text('repo_url'), drive: text('drive_url'), notes: text('notes'), lostReason: text('lost_reason'),
+    }, userActor(u));
+    refresh();
+  }, 'Deal saved');
+}
+export async function dealStatusAction(id: string, status: DealStatus, lostReason?: string) {
+  return safe(async () => { const u = await requireAccess('demos', 'edit'); await saveDeal({ id: idOf(id), status, lostReason }, userActor(u)); refresh(); }, 'Saved');
+}
+/** A site you built somewhere else becomes the demo of this lead. */
+export async function ownDemoAction(companyId: string, fd: FormData) {
+  return safe(async () => { const u = await requireAccess('demos', 'edit'); await ownDemo(idOf(companyId), s(fd.get('url')) ?? '', userActor(u)); refresh(); }, 'Saved');
 }
 
 // ───── Finances ─────
@@ -199,6 +245,52 @@ export async function savePayMethodsAction(list: PayMethod[]) {
   }, 'Payment methods saved');
 }
 
+/** The Trust Wallet box. It keeps the other payment methods as they are. What was pasted is never written in a log. */
+export async function saveWalletAction(fd: FormData) {
+  return safe(async () => {
+    const u = await requireAccess('money', 'full');
+    const wallet = walletMethods(String(fd.get('address') ?? '')), { methods } = (await getSettings()).payments;
+    const fresh = wallet.filter((w) => !methods.some((m) => m.type === 'crypto' && m.value.toLowerCase() === w.value.toLowerCase()));
+    if (!fresh.length) throw new Error('This address is already saved');
+    await saveSetting('payments', { methods: [...methods, ...fresh.map((w) => ({ ...w, id: crypto.randomUUID() }))].slice(0, 20) });
+    await logActivity(userActor(u), 'added a wallet address', 'settings');
+    refresh();
+  }, 'Saved. The CRM now sees what arrives there');
+}
+export async function removeWalletAction(id: string) {
+  return safe(async () => { const u = await requireAccess('money', 'full'), { methods } = (await getSettings()).payments; await saveSetting('payments', { methods: methods.filter((m) => m.id !== id || m.type !== 'crypto') }); await logActivity(userActor(u), 'removed a wallet address', 'settings'); refresh(); }, 'Removed');
+}
+
+/** Commissions from impact.com, Shopify Partner earnings and the exchange rates, right now. */
+export async function refreshIncomeAction() {
+  return safe(async () => {
+    await requireAccess('money', 'full');
+    const [r] = await Promise.all([syncEarnings(true), readRates(true)]);
+    refresh();
+    if (r.problems.length) throw new Error(r.problems.join(' · '));
+    return `${r.saved} earnings read`;
+  }, 'Up to date');
+}
+export async function updatePaymentAction(fd: FormData) {
+  return safe(async () => {
+    const u = await requireAccess('money', 'full');
+    const id = idOf(s(fd.get('id')) ?? ''), kind = s(fd.get('kind')) ?? 'other', deal = s(fd.get('project_id'));
+    if (!['deposit', 'balance', 'other'].includes(kind)) throw new Error('Unknown kind of payment');
+    const [r] = await sql`update payments set amount = ${amountOf(fd)}, currency = ${currencyOf(fd)}, source = ${sourceOf(fd.get('source'))}, kind = ${kind}, method = ${s(fd.get('method'))}, note = ${s(fd.get('note'))}, project_id = ${deal ? idOf(deal) : null}, paid_at = case when to_char(paid_at at time zone ${TZ}, 'YYYY-MM-DD') = ${s(fd.get('date'))}::text then paid_at else coalesce(${dayOf(fd.get('date')) ?? null}, paid_at) end where id = ${id} returning id`;
+    if (!r) throw new Error('This payment was deleted');
+    await logActivity(userActor(u), 'edited a payment', 'payment');
+    refresh();
+  }, 'Saved');
+}
+export async function deletePaymentAction(id: string) {
+  return safe(async () => {
+    const u = await requireAccess('money', 'full');
+    const [r] = await sql`delete from payments where id = ${idOf(id)} returning amount, currency, company_id`;
+    if (r) await logActivity(userActor(u), `deleted payment: ${r.amount} ${r.currency}`, 'company', r.company_id ?? undefined);
+    refresh();
+  }, 'Deleted');
+}
+
 export async function createPaymentRequestAction(fd: FormData) {
   return safe(async () => {
     const u = await requireAccess('money', 'full');
@@ -207,7 +299,7 @@ export async function createPaymentRequestAction(fd: FormData) {
     if (!(await getSettings()).payments.methods.some((m) => m.enabled)) throw new Error('Add at least one payment method in Finances first');
     const token = randomToken(18);
     const amount = amountOf(fd), currency = currencyOf(fd);
-    await sql`insert into payment_requests (token, company_id, title, amount, currency, kind, created_by) values (${token}, ${companyId}, ${title}, ${amount}, ${currency}, ${kind}, ${u.name})`;
+    await sql`insert into payment_requests (token, company_id, title, amount, currency, kind, source, created_by) values (${token}, ${companyId}, ${title}, ${amount}, ${currency}, ${kind}, ${sourceOf(fd.get('source'))}, ${u.name})`;
     await logActivity(userActor(u), `created payment link: ${title}`, 'company', companyId ?? undefined);
     refresh();
     return { url: `${publicUrl()}/pay/${token}` };
@@ -223,12 +315,12 @@ export async function confirmPaymentRequestAction(id: string) {
     refresh();
   }, 'Payment recorded');
 }
-/** Money that arrived becomes a payment: for the payment link it fits, or as other income. */
-export async function addArrivalAction(id: string, requestId: string | null) {
+/** Money that arrived becomes a payment: for the payment link it fits, or from the source you choose. */
+export async function addArrivalAction(id: string, requestId: string | null, source?: string) {
   return safe(async () => {
     const u = await requireAccess('money', 'full');
     if (!UUID.test(id) || (requestId && !UUID.test(requestId))) throw new Error('Not found');
-    const company = await addArrival(id, u.name, { requestId });
+    const company = await addArrival(id, u.name, { requestId, source: requestId ? undefined : sourceOf(source) });
     await logActivity(userActor(u), 'added money that arrived', 'company', company ?? undefined);
     refresh();
   }, 'Added to your payments');

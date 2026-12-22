@@ -2,7 +2,7 @@
 // The icon runs scripts/launch.js, which runs `... open hidden` without a terminal: it starts the CRM on this computer and opens it in its own app window.
 // Edge is used because it has natural Egyptian Arabic voices; Chrome is the second choice.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { createServer as createHttp } from 'node:http';
 import { connect, createServer } from 'node:net';
 import { join, resolve } from 'node:path';
@@ -31,6 +31,8 @@ const updated = () => {
   return !existsSync(id) || statSync(id).mtimeMs <= Math.max(newest('src'), statSync('package.json').mtimeMs, statSync('next.config.mjs').mtimeMs);
 };
 const buildArgs = ['node_modules/next/dist/bin/next', 'build'];
+/** Both build folders hold a generated list of the pages. A list from an older version still names pages that are gone, and that stops the build. */
+const forgetOldPages = () => { for (const d of ['.next', DIST]) rmSync(join(d, 'types'), { recursive: true, force: true }); };
 
 /** An .ico file can hold a PNG as it is, so no image tool is needed. */
 function makeIcon() {
@@ -55,6 +57,7 @@ $s.Save(); $s.FullName`;
 if (process.argv[2] !== 'open') {
   if (updated()) {
     console.log('Preparing Seifo CRM…');
+    forgetOldPages();
     if (spawnSync(process.execPath, buildArgs, { stdio: 'inherit', env: { ...process.env, NEXT_DIST: DIST } }).status !== 0) { console.error('The build failed. The messages above say why.'); process.exit(1); }
   }
   console.log(`✔ Icon created: ${makeShortcut()}`);
@@ -160,6 +163,7 @@ else {
   if (!room) { say(`Port ${PORT} is used by another program on this computer.`); process.exit(1); }
   openWindow();
   const fail = async () => { problem = reason(); room = await waitingRoom(false); if (!room) process.exit(1); };
+  if (building) forgetOldPages();
   if (building && (await done(run(buildArgs))) !== 0) problem = reason();
   else {
     await room.seen();

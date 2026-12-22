@@ -7,6 +7,7 @@ import type { LeadMode } from '@/lib/settings';
 import { safe } from './safe';
 import { notify } from '@/lib/notify';
 import { recordPayment, type MoneyFrom } from '@/lib/income';
+import { can } from '@/lib/rbac';
 import { cairoToday } from '@/lib/range';
 import { upsertLead, startResearch, syncRun, syncAllRunning } from '@/lib/agents/leads';
 import { ensureDemo } from '@/lib/agents/demo';
@@ -248,14 +249,5 @@ export async function publishPostAction(id: string) {
 
 // ───── Analytics ─────
 export async function syncSocialAction() { return safe(async () => { const u = await requireAccess('analytics', 'view'); const r = await syncSocial(userActor(u)); rv('/analytics'); return r; }); }
-export async function weeklyReportAction() { return safe(async () => { await requireAccess('analytics', 'view'); return { report: await weeklyReport() }; }); }
+export async function weeklyReportAction() { return safe(async () => { const u = await requireAccess('analytics', 'view'); return { report: await weeklyReport(can(u.role, 'money', 'full')) }; }); }
 
-// ───── Client projects ─────
-export async function updateProjectAction(id: string, patch: { status?: string; notes?: string; handed_over?: boolean }) {
-  return safe(async () => {
-    const u = await requireAccess('demos', 'edit');
-    await sql`update client_projects set status = coalesce(${patch.status ?? null}, status), notes = coalesce(${patch.notes ?? null}, notes), handed_over = coalesce(${patch.handed_over ?? null}, handed_over) where id = ${id}`;
-    await logActivity(userActor(u), 'updated client project', 'client_project', id);
-    rv('/projects');
-  });
-}

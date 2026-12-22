@@ -1,36 +1,50 @@
 import Link from 'next/link';
-import { ExternalLink, FolderOpen, GitBranch, Globe } from 'lucide-react';
-import { sql } from '@/lib/db';
 import { pageAccess } from '@/lib/auth';
 import { can } from '@/lib/rbac';
-import { Card, Empty, PageHeader, Tag } from '@/components/ui';
-import { ProjectControls } from '@/components/misc-ui';
-import { fmtDate } from '@/lib/util';
+import { allDeals } from '@/lib/deals';
+import { DEAL_STATUS, type DealStatus } from '@/lib/deal-status';
+import { nice, rangeOf, type RangeQuery } from '@/lib/range';
+import { dealStats } from '@/lib/stats';
+import { Card, Delta, Empty, PageHeader, Stat, Stats } from '@/components/ui';
+import { DealView } from '@/components/deal-ui';
+import { QuickAdd } from '@/components/quick-add';
+import { RangePicker } from '@/components/range-picker';
+import { cn, sums } from '@/lib/util';
 
-export const metadata = { title: 'Client projects' };
+export const metadata = { title: 'Deals' };
 export const dynamic = 'force-dynamic';
 
-export default async function Projects() {
-  const u = await pageAccess('demos', 'view');
-  const rows = await sql`select p.*, c.name company from client_projects p left join companies c on c.id = p.company_id
-    where ${u.role !== 'client_builder'} or c.assigned_to = ${u.id} order by p.created_at desc`;
+export default async function Deals({ searchParams }: { searchParams: Promise<RangeQuery & { status?: string }> }) {
+  const u = await pageAccess('demos', 'view'), sp = await searchParams;
+  const full = can(u.role, 'money', 'full'), edit = can(u.role, 'demos', 'edit');
+  const range = rangeOf(sp, 365), status = sp.status && Object.hasOwn(DEAL_STATUS, sp.status) ? (sp.status as DealStatus) : null;
+  const [all, s, before] = await Promise.all([allDeals(u.role === 'client_builder' ? u.id : undefined), full ? dealStats(range) : null, full && range.prev ? dealStats(range.prev) : null]);
+  const rows = all.filter((d) => !status || d.status === status), than = range.prev ? `${nice(range.prev.from)} to ${nice(range.prev.to)}` : undefined;
+  const qs = (st: string | null) => { const p = new URLSearchParams(); for (const k of ['range', 'from', 'to'] as const) if (typeof sp[k] === 'string') p.set(k, sp[k]); if (st) p.set('status', st); return `/projects?${p}`; };
   return (
     <>
-      <PageHeader title="Projects" sub="Created automatically when a deposit lands: GitHub repo from the template (in the clients org), Vercel project and Drive folder. On final payment, transfer everything to the client." actions={can(u.role, 'demos', 'edit') && <Link href="/builder" className="btn-primary">Open Builder</Link>} />
-      {rows.length === 0 ? <Card><Empty title="No client projects yet" sub="Mark a lead “deposit paid”, then ask the Builder: “create the client project for <name>”." action={<Link href="/builder" className="btn-primary">Open Builder</Link>} /></Card> : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {rows.map((p) => (
-            <Card key={p.id} className="p-5">
-              <div className="flex items-start justify-between gap-3"><div><div dir="auto" className="text-xs text-white/60">{p.company}</div><h2 className="mt-1 text-base font-semibold tracking-tight">{p.name}</h2></div><Tag tone={p.handed_over ? 'green' : p.status === 'delivered' ? 'green' : p.status === 'review' ? 'amber' : 'blue'}>{p.status.replace('_', ' ')}</Tag></div>
-              <div className="mt-4 flex flex-wrap gap-2 text-xs">
-                {p.repo_url && <a href={p.repo_url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm"><GitBranch className="h-3.5 w-3.5" />{p.repo}</a>}
-                {p.vercel_url && <a href={p.vercel_url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm"><Globe className="h-3.5 w-3.5" />Live site<ExternalLink className="h-3 w-3" /></a>}
-                {p.drive_folder_url && <a href={p.drive_folder_url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm"><FolderOpen className="h-3.5 w-3.5" />Drive</a>}
-              </div>
-              <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/[0.07] pt-4"><span className="font-mono text-xs text-white/60">{fmtDate(p.created_at)} · {p.created_by}</span>{can(u.role, 'demos', 'edit') && <ProjectControls id={p.id} status={p.status} handedOver={p.handed_over} />}</div>
-            </Card>
-          ))}
-        </div>
+      <PageHeader title="Deals" sub="Every website you offered, build or delivered: what you agreed, the price, what is paid and where the site is." actions={can(u.role, 'demos', 'full') && <QuickAdd kinds={['deal']} label="Add a deal" />} />
+      {s && (
+        <>
+          <div className="mb-4"><RangePicker range={range} /></div>
+          <Stats className="mb-3">
+            <Stat label="Won" value={s.won} delta={before && <Delta now={s.won} before={before.won} than={than} />} hint={s.winRate === null ? 'No answer yet' : `${s.winRate}% of the answers were yes`} />
+            <Stat label="Average price" value={sums(s.average)} hint={`${s.delivered} delivered${s.days ? `, in ${s.days} days on average` : ''}`} />
+            <Stat label="Offers waiting" value={sums(s.offered, '0 EGP')} hint={`${s.offers} ${s.offers === 1 ? 'offer' : 'offers'} without an answer`} />
+            <Stat label="Still to be paid" value={sums(s.left, '0 EGP')} hint={s.late ? `${s.late} ${s.late === 1 ? 'site is' : 'sites are'} late` : `${s.active} in progress`} tone={s.late ? 'warn' : 'default'} />
+          </Stats>
+        </>
+      )}
+      <div className="mb-4 mt-5 flex flex-wrap gap-x-5 gap-y-2 border-b border-white/10 text-sm" aria-label="Filter by status">
+        {[null, ...(Object.keys(DEAL_STATUS) as DealStatus[])].map((k) => { const n = k ? all.filter((d) => d.status === k).length : all.length; return (!k || n > 0) && <Link key={k ?? 'all'} href={qs(k)} className={cn('-mb-px border-b-2 pb-2', status === k ? 'border-brand-500 text-white' : 'border-transparent text-white/60 hover:text-white')}>{k ? DEAL_STATUS[k] : 'All'} <span className="ml-1 tabular-nums text-white/60">{n}</span></Link>; })}
+      </div>
+      {rows.length === 0 ? <Card><Empty title="No deals here yet" sub="Add what you agreed with a client: the price, the deposit, the delivery date and the site." action={can(u.role, 'demos', 'full') && <QuickAdd kinds={['deal']} label="Add a deal" />} /></Card> : (
+        <div className="grid items-start gap-4 md:grid-cols-2">{rows.map((d) => (
+          <Card key={d.id} className="p-5">
+            {d.company_id && <Link href={`/leads/${d.company_id}`} className="mb-2 block text-xs text-white/60 hover:text-blue-300"><bdi>{d.company}</bdi></Link>}
+            <DealView d={d} full={full} edit={edit} pay={d.company_id && can(u.role, 'money', 'edit') && d.status !== 'lost' && (d.left ?? 1) > 0 ? <QuickAdd kinds={['payment']} companyId={d.company_id} label="Add payment" className="btn-ghost btn-sm" /> : undefined} />
+          </Card>
+        ))}</div>
       )}
     </>
   );

@@ -1,7 +1,10 @@
 import { sql } from '@/lib/db';
 import { pageAccess } from '@/lib/auth';
 import { can } from '@/lib/rbac';
-import { Card, CardHead, PageHeader } from '@/components/ui';
+import Link from 'next/link';
+import { Card, CardHead, Delta, PageHeader, Stat, Stats } from '@/components/ui';
+import { rangeOf } from '@/lib/range';
+import { contentStats } from '@/lib/stats';
 import { NewPost, PostCard, type PostRow } from '@/components/content-board';
 
 const COLS = ['written', 'designed', 'approved', 'published'] as const;
@@ -24,10 +27,17 @@ export default async function Content() {
   const owner = can(u.role, 'team', 'full');
   const videos = owner && isLocal() ? (await sql`select id, name, path, status, error, analysis, updated_at from videos where analysis is not null or status <> 'done' order by updated_at desc limit 8`) as unknown as VideoRow[] : null;
   const canPublish = can(u.role, 'content', 'full');
+  const month = rangeOf({ range: '30' }), [n, was] = await Promise.all([contentStats(month), contentStats({ ...month, ...month.prev! })]);
   return (
     <>
       <PageHeader title="Content" sub="Idea → written → designed → approved → published. Captions come from the Copywriter agent; nothing posts without approval."
         actions={<span className="font-mono text-xs text-white/60">Instagram and Facebook: {m ? 'your own Meta app' : has('METRICOOL') ? 'Metricool' : 'off'}</span>} />
+      <Stats className="mb-4">
+        <Stat label="Posts in 30 days" value={n.posts} delta={<Delta now={n.posts} before={was.posts} than="the 30 days before" />} hint={`${n.waiting} waiting, ${n.approved} approved`} />
+        <Stat label="Views" value={n.views.toLocaleString('en-US')} delta={<Delta now={n.views} before={was.views} than="the 30 days before" />} hint="Last 30 days" />
+        <Stat label="Engagement" value={`${n.engagement}%`} hint="Likes, comments, shares and saves of the views" />
+        <Stat label="New followers" value={n.followers.reduce((x, f) => x + f.grew, 0).toLocaleString('en-US')} hint={can(u.role, 'analytics') ? <Link href="/analytics?tab=content" className="hover:text-white">See every network in Analytics</Link> : 'Last 30 days'} />
+      </Stats>
       {canPublish && (
         <div className="mb-4 grid items-start gap-4">
           {videos && <Card><CardHead title="Your videos" sub="The Content agent finds them on this computer. Analyzing sends the video to Gemini, which watches it and listens to it." /><VideoPanel rows={videos} /></Card>}

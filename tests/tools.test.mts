@@ -9,7 +9,7 @@ test('tool arguments are checked before anything runs', () => {
   const def = TOOLS.find((t) => t.def.name === 'log_payment')!.def;
   assert.equal(badArgs(def, { lead: 'x', amount: 5 }), null);
   assert.match(badArgs(def, { lead: 'x', amount: '5' })!, /must be number/);
-  assert.match(badArgs(def, { amount: 5 })!, /Missing "lead"/);
+  assert.match(badArgs(def, { lead: 'x' })!, /Missing "amount"/); // a commission has no lead, so only the amount must be there
 });
 test('there is no Builder: nobody gets a tool that writes code, opens pull requests or places a paid call', async () => {
   assert.deepEqual(TOOLS.map((t) => t.def.name).filter((n) => /^(site|client)_|claude|change_request|^call_me$|^computer_task$/.test(n)), []);

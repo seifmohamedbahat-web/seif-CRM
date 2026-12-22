@@ -9,6 +9,8 @@ import { isStored } from '@/lib/stored-keys';
 import { Card, CardHead, PageHeader } from '@/components/ui';
 import { CheckAll, ConnRow, GoogleFileButton, MetaWizard, OauthLink, PasteKey, SignInAll, SigninButton } from '@/components/misc-ui';
 import { NO_SHAPE } from '@/lib/key-kinds';
+import { WalletBox } from '@/components/money-ui';
+import { getSettings } from '@/lib/settings';
 
 export const metadata = { title: 'Connections' };
 export const dynamic = 'force-dynamic';
@@ -16,7 +18,7 @@ export const dynamic = 'force-dynamic';
 export default async function Connections({ searchParams }: { searchParams: Promise<{ connected?: string; error?: string }> }) {
   await pageAccess('team', 'full');
   const sp = await searchParams;
-  const list = await connectionList();
+  const list = await connectionList(), wallets = (await getSettings()).payments.methods.filter((m) => m.type === 'crypto').map(({ id, label, value }) => ({ id, label, value }));
   const groups = Object.entries(Object.groupBy(list, (c) => c.group));
   const done = list.filter((c) => c.configured).length;
   const waiting = list.filter((c) => c.signin && !c.configured).map((c) => c.name.replace(/ \(.*/, ''));
@@ -33,7 +35,7 @@ export default async function Connections({ searchParams }: { searchParams: Prom
           <Card key={g}>
             <CardHead title={g} />
             <ul className="divide-y divide-white/[0.06]">
-              {items!.map((c) => <ConnRow key={c.id} c={c} extra={isLocal() && (c.id === 'github_hq' || c.id === 'vercel') && !['GITHUB_TOKEN_HQ', 'VERCEL_TOKEN'].some((k) => c.env.includes(k) && (fromEnv(k) || isStored(k))) ? <SigninButton which={c.id === 'vercel' ? 'vercel' : 'github'} on={signins()[c.id === 'vercel' ? 'vercel' : 'github']} /> : c.id === 'google' && !googleConfigured() && googleFile() ? <GoogleFileButton /> : c.id === 'google' && googleConfigured() ? <OauthLink to="google" name="Google" on={c.configured} ended={c.ended} /> : c.id === 'tiktok' && tiktokConfigured() ? <OauthLink to="tiktok" name="TikTok" on={c.configured} /> : c.id === 'linkedin' && linkedinConfigured() ? <OauthLink to="linkedin" name="LinkedIn" on={c.configured} ended={c.ended} /> : undefined} />)}
+              {items!.map((c) => <ConnRow key={c.id} c={c} extra={c.id === 'wallet' ? <WalletBox wallets={wallets} /> : isLocal() && (c.id === 'github_hq' || c.id === 'vercel') && !['GITHUB_TOKEN_HQ', 'VERCEL_TOKEN'].some((k) => c.env.includes(k) && (fromEnv(k) || isStored(k))) ? <SigninButton which={c.id === 'vercel' ? 'vercel' : 'github'} on={signins()[c.id === 'vercel' ? 'vercel' : 'github']} /> : c.id === 'google' && !googleConfigured() && googleFile() ? <GoogleFileButton /> : c.id === 'google' && googleConfigured() ? <OauthLink to="google" name="Google" on={c.configured} ended={c.ended} /> : c.id === 'tiktok' && tiktokConfigured() ? <OauthLink to="tiktok" name="TikTok" on={c.configured} /> : c.id === 'linkedin' && linkedinConfigured() ? <OauthLink to="linkedin" name="LinkedIn" on={c.configured} ended={c.ended} /> : undefined} />)}
             </ul>
           </Card>
         ))}

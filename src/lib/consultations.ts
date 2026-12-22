@@ -7,8 +7,11 @@ import { createMeeting, type NewMeeting } from './meetings';
 import { logActivity, SYSTEM, type Actor } from './activity';
 import { notify } from './notify';
 import { recordPayment } from './income';
-import { within } from './period';
-import type { Range } from './range';
+import { upsertLead } from './agents/leads';
+import { markClient } from './clients';
+import { inPounds, rates } from './fx';
+import { bucketOf, within } from './period';
+import { buckets, type Range } from './range';
 import { fmtDate, money } from './util';
 
 /** A booking from Cal.com is one, unless you say it is not. A meeting added by hand is one only when you say so. */
@@ -26,6 +29,8 @@ export async function saveBooking(b: Booking): Promise<{ id: string; created: bo
   const email = b.email?.trim().toLowerCase() || null;
   const [ct] = email ? await sql`select company_id from contacts where lower(email) = ${email} limit 1` : [];
   if (b.before && b.before !== b.uid) await sql`update meetings set external_id = ${b.uid} where external_id = ${b.before} and not exists (select 1 from meetings where external_id = ${b.uid})`;
+  // Cal.com also puts the call in Google Calendar. If that copy arrived first, it becomes this booking.
+  if (email) await sql`update meetings set external_id = ${b.uid}, source = 'cal.com' where id = (select id from meetings where source = 'google' and starts_at = ${b.start} and lower(attendee_email) = ${email} limit 1) and not exists (select 1 from meetings where external_id = ${b.uid})`;
   const price = b.price && b.price > 0 ? b.price : null;
   const [r] = await sql`insert into meetings (company_id, title, starts_at, ends_at, link, attendee_email, guest_name, guest_phone, event_type, price, currency, cancelled, attended, source, external_id)
     values (${ct?.company_id ?? null}, ${b.title}, ${b.start}, ${b.end ?? null}, ${b.link ?? null}, ${email}, ${b.name ?? null}, ${b.phone ?? null}, ${b.type ?? null}, ${price}, ${price ? (b.currency ?? 'usd').toUpperCase() : null}, ${!!b.cancelled}, ${b.absent ? false : null}, 'cal.com', ${b.uid})
@@ -110,6 +115,23 @@ export async function addConsultation(c: NewConsultation, actor: Actor = SYSTEM)
   return id;
 }
 
+/** Your word wins over where the meeting came from. */
+export const setConsultation = (id: string, on: boolean) => sql`update meetings set consultation = ${on} where id = ${id}`;
+/** Somebody who booked a call becomes a client, with the call and what they paid for it. */
+export async function guestToClient(id: string): Promise<string> {
+  const [m] = await sql`select * from meetings where id = ${id}`;
+  if (!m) throw new Error('This consultation does not exist any more');
+  let company = m.company_id as string | null;
+  if (!company) {
+    if (!m.guest_name && !m.attendee_email) throw new Error('This call has no name or email. Add the client by hand.');
+    company = (await upsertLead({ name: m.guest_name ?? m.attendee_email, contactName: m.guest_name, email: m.attendee_email, phone: m.guest_phone, source: 'other' })).id;
+    await sql`update meetings set company_id = ${company} where company_id is null and (id = ${id} or (attendee_email is not null and lower(attendee_email) = ${m.attendee_email?.toLowerCase() ?? null}))`;
+    await sql`update payments p set company_id = ${company} from meetings t where t.id = p.meeting_id and t.company_id = ${company} and p.company_id is null`;
+  }
+  await markClient(company!);
+  return company!;
+}
+
 /** You saw the money. One payment for each consultation. */
 export async function payConsultation(id: string, p: { amount: number; currency: string; method?: string | null; by: string }): Promise<string> {
   const [m] = await sql`select m.*, exists (select 1 from payments where meeting_id = m.id) paid from meetings m where id = ${id}`;
@@ -140,3 +162,18 @@ export async function consultationStats(r: Pick<Range, 'from' | 'to'>) {
     types: types as unknown as { type: string; booked: number; held: number; paid: number; money: Sum[] | null }[],
   };
 }
+/** Calls and money over time, for the charts. Money in pounds at today's rates. */
+export async function consultationPoints(r: Range) {
+  const [calls, paid, { rates: fx }, [f]] = await Promise.all([
+    sql`select ${bucketOf('m.starts_at', r.step)} k, count(*) filter (where not m.cancelled and m.attended is distinct from false)::int held, count(*) filter (where m.cancelled or m.attended = false)::int lost from meetings m where ${isConsultation()} and ${within('m.starts_at', r)} group by 1`,
+    sql`select ${bucketOf('paid_at', r.step)} k, currency, sum(amount)::float total from payments where source = 'consultation' and ${within('paid_at', r)} group by 1, 2`,
+    rates(),
+    sql`select to_char(min(m.starts_at), 'YYYY-MM-DD') first from meetings m where ${isConsultation()}`,
+  ]);
+  return buckets(r, f.first).map((b) => ({
+    ...b, calls: { held: Number(calls.find((c) => c.k === b.key)?.held ?? 0), lost: Number(calls.find((c) => c.k === b.key)?.lost ?? 0) },
+    money: Math.round(paid.filter((p) => p.k === b.key).reduce((n, p) => n + (inPounds(p.total, p.currency, fx) ?? 0), 0)),
+  }));
+}
+/** The kinds of calls so far with their last price, to fill the form. */
+export const callTypes = async () => (await sql`select distinct on (event_type) event_type name, price::float price, currency from meetings m where ${isConsultation()} and event_type is not null order by event_type, price is null, created_at desc limit 20`).map((x) => ({ ...x })) as { name: string; price: number | null; currency: string | null }[];

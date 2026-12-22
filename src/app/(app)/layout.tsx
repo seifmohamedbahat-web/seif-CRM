@@ -25,12 +25,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       ...(can(r, 'leads') ? [{ href: '/leads', label: 'Leads' }] : []),
       ...(can(r, 'leads') && r !== 'client_builder' ? [{ href: '/leads/pipeline', label: 'Pipeline' }, { href: '/clients', label: 'Clients' }] : []),
       ...(crm ? [{ href: '/followups', label: 'Follow-ups', badge: n.due }] : []),
-      ...(can(r, 'messages') ? [{ href: '/meetings', label: 'Meetings' }, { href: '/outreach', label: 'Outreach', badge: n.drafts }] : []),
+      ...(can(r, 'messages') ? [{ href: '/meetings', label: 'Meetings' }, { href: '/consultations', label: 'Consultations' }, { href: '/outreach', label: 'Outreach', badge: n.drafts }] : []),
     ] },
     { title: 'Business', items: [
       ...(can(r, 'money') ? [{ href: '/finances', label: 'Finances' }] : []),
       ...(can(r, 'money', 'full') ? [{ href: '/expenses', label: 'Expenses' }] : []),
-      ...(can(r, 'demos') ? [{ href: '/projects', label: 'Projects' }] : []),
+      ...(can(r, 'demos') ? [{ href: '/projects', label: 'Deals' }] : []),
       ...(can(r, 'proposals') ? [{ href: '/proposals', label: 'Proposals' }] : []),
       ...(can(r, 'content') ? [{ href: '/content', label: 'Content' }] : []),
       ...(can(r, 'analytics') ? [{ href: '/analytics', label: 'Analytics' }] : []),
@@ -52,7 +52,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const add: AddKind[] = [
     ...(crm ? ['lead', 'client', 'followup'] as const : []),
     ...(can(r, 'messages', 'edit') ? ['meeting'] as const : []),
-    ...(can(r, 'demos', 'full') ? ['project'] as const : []),
+    ...(can(r, 'demos', 'full') ? ['deal'] as const : []),
     ...(can(r, 'money', 'edit') ? ['payment'] as const : []),
     ...(can(r, 'money', 'full') ? ['request', 'expense'] as const : []),
   ];

@@ -18,6 +18,7 @@ import * as apify from '@/lib/integrations/apify';
 import * as apollo from '@/lib/integrations/apollo';
 import { findVercel, githubLogin } from '@/lib/computer-login';
 import { syncWallets } from '@/lib/money-in';
+import { syncCal } from '@/lib/consultations';
 import * as gh from '@/lib/integrations/github';
 import * as vercel from '@/lib/integrations/vercel';
 import * as meta from '@/lib/integrations/meta';
@@ -26,7 +27,7 @@ import { listProjects } from '@/lib/integrations/supabase';
 import { readKeys } from '@/lib/key-kinds';
 import { domainNames, isDomain, listDomains, namecheapConfigured } from '@/lib/integrations/namecheap';
 import { selfProvider } from '@/lib/integrations/email';
-import { plainError } from '@/lib/util';
+import { fmtDate, plainError } from '@/lib/util';
 import * as metricool from '@/lib/integrations/metricool';
 import { endedSignins, isService, SERVICES, signinToken, signOut, type ServiceId } from '@/lib/integrations/signin';
 import { googleCheck, googleStatus, readGoogleFile } from '@/lib/integrations/google';
@@ -125,6 +126,7 @@ export async function connectionList(): Promise<Conn[]> {
   const tt = await tiktokStatus().catch(() => ({ connected: false } as Awaited<ReturnType<typeof tiktokStatus>>));
   const metaCreds = await metaCredsFn().catch(() => null);
   const ended = await endedSignins();
+  const wallets = (await getSettings()).payments.methods.filter((m) => m.type === 'crypto');
   const list: Conn[] = [
     { id: 'db', name: 'Database (Supabase / Postgres)', group: 'Core', configured: has('DATABASE_URL'), detail: 'Leads, messages, payments, team', env: ['DATABASE_URL'], free: 'Supabase free tier' },
     { id: 'public', name: 'Public address', group: 'Core', configured: linksArePublic(), detail: linksArePublic() ? `Clients open demos and payment links at ${publicUrl()}` : 'Demo, payment and unsubscribe links only open on this computer. Put the CRM on Vercel with the same database and AUTH_SECRET, then paste its https address', env: ['PUBLIC_URL'] },
@@ -134,7 +136,7 @@ export async function connectionList(): Promise<Conn[]> {
     { id: 'apollo', name: 'Apollo (decision makers)', group: 'Leads', configured: has('APOLLO_API_KEY'), detail: 'Finds the owner or manager of a lead and their work email, one Apollo credit per email. Press Find emails on a lead that has a website', env: ['APOLLO_API_KEY'], docs: 'https://app.apollo.io/#/settings/integrations/api' },
     { id: 'email', name: 'Email sending', group: 'Outreach', configured: !!selfProvider(), detail: selfProvider() ? 'Emails you about leads, clients and payments. Cold emails to leads go out from your own Gmail instead, because Resend does not allow them' : 'Sign in to Resend, or connect Google and the CRM uses your Gmail', env: ['RESEND_API_KEY', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS'], free: 'Resend 100/day free', docs: 'https://resend.com/api-keys' },
     { id: 'reply', name: 'Reply webhook', group: 'Outreach', configured: has('REPLY_WEBHOOK_SECRET'), detail: 'POST /api/webhooks/reply with x-webhook-secret', env: ['REPLY_WEBHOOK_SECRET'] },
-    { id: 'cal', name: 'Cal.com (meetings)', group: 'Outreach', configured: has('CAL_WEBHOOK_SECRET'), detail: 'Webhook → /api/webhooks/cal marks meeting_booked', env: ['CAL_WEBHOOK_SECRET', 'CAL_BOOKING_URL'], free: 'Free plan', docs: 'https://cal.com/docs/developing/guides/automation/webhooks' },
+    { id: 'cal', name: 'Cal.com (consultations)', group: 'Outreach', configured: has('CAL_WEBHOOK_SECRET') || has('CAL_API_KEY'), detail: has('CAL_API_KEY') ? 'Bookings come by themselves, and older ones are read with your key. They are in Consultations' : 'New bookings come by themselves and are in Consultations. To also read the older ones, paste an API key (Cal.com, Settings, Developer, API keys)', env: ['CAL_API_KEY', 'CAL_WEBHOOK_SECRET', 'CAL_BOOKING_URL'], free: 'Free plan', docs: 'https://app.cal.com/settings/developer/api-keys' },
     { id: 'shopify', name: 'Shopify Partner', group: 'Workspace', configured: has('SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN'), detail: 'Your Partner earnings in My accounts. The ID is the number in your partners.shopify.com address; the token comes from Dev Dashboard → Organization settings → Users → Security → Partner API clients', env: ['SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN'], docs: 'https://dev.shopify.com/dashboard/' },
     { id: 'impact', name: 'impact.com (affiliate)', group: 'Workspace', configured: has('IMPACT_ACCOUNT_SID', 'IMPACT_AUTH_TOKEN'), detail: 'Your programs, commissions and affiliate links. In impact.com: your profile → Settings → Technical → API → Create Access Token, with read access to Actions and Programs, and write access to Tracking Links', env: ['IMPACT_ACCOUNT_SID', 'IMPACT_AUTH_TOKEN'], docs: 'https://app.impact.com' },
     { id: 'google', name: 'Google (Calendar, Meet, Gmail, Drive, Sheets, Docs, YouTube)', group: 'Workspace', configured: g.connected, ended: g.ended, detail: g.connected ? `Connected as ${g.email}. Cold emails go out from this Gmail, and answers are read from it` : g.ended ? 'Google ended the sign-in. Press Sign in again. It happens every 7 days until you press Publish app in Google' : has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Ready. Press Connect Google' : 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'], free: 'Free', docs: 'https://console.cloud.google.com/apis/credentials' },
@@ -147,6 +149,7 @@ export async function connectionList(): Promise<Conn[]> {
     { id: 'linkedin', name: 'LinkedIn (your account)', group: 'Social', configured: li.connected, ended: li.expired, detail: li.connected ? `Connected as ${li.name} until ${li.expires?.slice(0, 10)}. Posts to your profile from Content or by asking Seifo` : li.expired ? 'The sign-in expired (LinkedIn allows 60 days). Press Sign in again' : linkedinConfigured() ? 'Ready. Press Connect LinkedIn' : 'Create an app on LinkedIn, add the products "Sign In with LinkedIn using OpenID Connect" and "Share on LinkedIn", then paste its Client ID and Secret', env: ['LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET'], free: 'Free', docs: 'https://www.linkedin.com/developers/apps' },
     { id: 'metricool', name: 'Metricool (post on every network)', group: 'Social', configured: has('METRICOOL'), detail: 'Publishes your posts on the networks you connected in Metricool: Instagram, Facebook, YouTube, TikTok and more. No developer app is needed', env: [], free: 'Free plan', docs: 'https://app.metricool.com' },
     { id: 'money', name: 'Money messages from your phone', group: 'Money', configured: linksArePublic(), detail: linksArePublic() ? 'Vodafone Cash, InstaPay, Telda and bank messages. Your phone sends them to the address in Finances' : 'Vodafone Cash, InstaPay and Telda have no sign-in for other apps. When the CRM is online, your phone can forward their messages. Steps are in Finances', env: [] },
+    { id: 'wallet', name: 'Trust Wallet', group: 'Money', configured: wallets.length > 0, detail: wallets.length ? `Watches ${wallets.map((w) => `${w.label} (${w.value.slice(0, 6)}…${w.value.slice(-4)})`).join(', ')}. What arrives shows in Finances` : 'Paste your public wallet address, nothing else. The CRM reads the public blockchain for free and shows what arrives. It can never move money', env: [], free: 'Free' },
     { id: 'elevenlabs', name: 'ElevenLabs (Seifo\'s voice)', group: 'Voice', configured: has('ELEVENLABS_API_KEY'), detail: 'Natural Arabic and English speech. Without it Seifo uses the browser voice. Choose the voice in AI and voice', env: ['ELEVENLABS_API_KEY'], docs: 'https://elevenlabs.io/app/settings/api-keys' },
   ];
   const plainText = ['PUBLIC_URL', 'NAMECHEAP_DOMAINS', 'NAMECHEAP_API_USER', 'NAMECHEAP_CLIENT_IP', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'CAL_BOOKING_URL', 'VERCEL_TEAM_ID', 'SHOPIFY_PARTNER_ID', 'IMPACT_ACCOUNT_SID', 'GOOGLE_CLIENT_ID', 'LINKEDIN_CLIENT_ID', 'TIKTOK_CLIENT_KEY'];
@@ -259,6 +262,13 @@ export async function testConnectionAction(id: string) {
       case 'apollo': return apollo.health();
       case 'metricool': { const b = await metricool.brand(); return `Metricool: ${b.label}, ${b.networks.join(', ') || 'no networks yet'}`; }
       case 'money': { const r = await syncWallets(true); if (r.problems.length) throw new Error(r.problems.join(' · ')); return 'Ready for messages. Crypto addresses checked'; }
+      case 'wallet': { const r = await syncWallets(true); if (r.problems.length) throw new Error(r.problems.join(' · ')); return `Blockchain read. ${r.added ? `${r.added} new, see Finances` : 'Nothing new'}`; }
+      case 'cal': {
+        if (has('CAL_API_KEY')) return `Cal.com: ${(await syncCal(true)).bookings} bookings read`;
+        const [last] = await sql`select created_at from meetings where source = 'cal.com' order by created_at desc limit 1`;
+        if (!last) throw new Error('No booking has arrived yet. Open Consultations for the four steps in Cal.com');
+        return `Last booking arrived ${fmtDate(last.created_at)}`;
+      }
       case 'elevenlabs': return `ElevenLabs: ${(await listVoices()).length} voices`;
       case 'shopify': return `Shopify: ${(await transactions()).length} recent transactions`;
       case 'impact': { const p = await impact.programs(); return `impact.com: ${p.filter((x) => /^active$/i.test(x.status)).length} active programs`; }

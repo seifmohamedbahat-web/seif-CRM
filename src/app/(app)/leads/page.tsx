@@ -3,7 +3,7 @@ import { AtSign, Briefcase, Mail, MessageCircle, Phone, Search } from 'lucide-re
 import { sql } from '@/lib/db';
 import { pageAccess } from '@/lib/auth';
 import { can } from '@/lib/rbac';
-import { Card, Empty, PageHeader, Tag, StatusTag, STATUS_LABEL } from '@/components/ui';
+import { Card, Delta, Empty, PageHeader, Stat, Stats, Tag, StatusTag, STATUS_LABEL } from '@/components/ui';
 import { AddLead } from '@/components/lead-forms';
 import { ScrapeLeads } from '@/components/scrape';
 import { ActionButton } from '@/components/action';
@@ -11,6 +11,10 @@ import { leadsToSheetAction } from '@/actions/ai';
 import { googleStatus } from '@/lib/integrations/google';
 import { has } from '@/lib/env';
 import { timeAgo, cn } from '@/lib/util';
+import { SITE_COLUMNS, siteAndDeal, type SiteAndDeal } from '@/lib/deals';
+import { SiteLinks } from '@/components/site-links';
+import { rangeOf } from '@/lib/range';
+import { cohort, conversion, leadStats } from '@/lib/stats';
 
 export const metadata = { title: 'Leads' };
 const STATUSES = ['new', 'researched', 'demo_ready', 'contacted', 'followup_1', 'followup_2', 'replied', 'meeting_booked', 'meeting_confirmed', 'deposit_paid', 'in_progress', 'delivered', 'paid_full', 'lost', 'unsubscribed'];
@@ -26,10 +30,12 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
   const scope = u.role === 'client_builder';
   const where = sql`(c.name ilike ${q} or c.industry ilike ${q} or c.city ilike ${q} or c.instagram ilike ${q}) and (${sp.status ?? null}::text is null or c.status = ${sp.status ?? null})
     and (${sp.country ?? null}::text is null or c.country = ${sp.country ?? null}) and (${sp.industry ?? null}::text is null or c.industry = ${sp.industry ?? null}) and (${!scope} or c.assigned_to = ${u.id})`;
-  const [rows, counts, [total], countries, industries] = await Promise.all([
+  const month = rangeOf({ range: '30' });
+  const [n, was, t, rows, counts, [total], countries, industries] = await Promise.all([
+    scope ? null : leadStats(month), scope ? null : leadStats({ ...month, ...month.prev! }), scope ? null : cohort(month).then(conversion),
     sql`select c.id, c.name, c.industry, c.city, c.country, c.status, c.channel_pref, c.score, c.instagram, c.phone, c.created_at,
-      (select email from contacts where company_id = c.id and email is not null limit 1) email, (select views from demos where company_id = c.id order by created_at desc limit 1) views
-      from companies c where ${where} order by ${sort} limit ${PAGE} offset ${(page - 1) * PAGE}`,
+      (select email from contacts where company_id = c.id and email is not null limit 1) email, ${SITE_COLUMNS()}
+      from companies c ${siteAndDeal()} where ${where} order by ${sort} limit ${PAGE} offset ${(page - 1) * PAGE}`,
     sql`select status, count(*)::int n from companies c where ${scope ? sql`c.assigned_to = ${u.id}` : sql`true`} group by status`,
     sql`select count(*)::int n from companies c where ${where}`,
     sql`select distinct country from companies where country is not null order by 1`,
@@ -44,6 +50,14 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
       <PageHeader title="Leads" sub="Businesses without a website, found by the research agents or added by hand. Leads are never deleted. Mark them lost instead."
         actions={can(u.role, 'leads', 'edit') ? <>{can(u.role, 'leads', 'full') && (await googleStatus()).connected && <ActionButton run={leadsToSheetAction}>Send to Google Sheets</ActionButton>}<AddLead />{can(u.role, 'agents', 'edit') && <ScrapeLeads ready={has('APIFY_TOKEN')} />}</> : undefined} />
 
+      {n && was && t && (
+        <Stats className="mb-5">
+          <Stat label="New in 30 days" value={n.added} delta={<Delta now={n.added} before={was.added} than="the 30 days before" />} hint={`${n.all} in total`} />
+          <Stat label="With an email" value={`${n.withEmail}%`} hint={`${n.withPhone}% with a phone, of the new ones`} />
+          <Stat label="Without a website" value={`${n.noSite}%`} hint="Of the new ones" />
+          <Stat label="Answered in 30 days" value={`${t.replyRate}%`} hint={<Link href="/analytics?tab=outreach" className="hover:text-white">{t.replied} of {t.contacted} leads you wrote to</Link>} />
+        </Stats>
+      )}
       <div className="mb-4 flex flex-wrap gap-x-5 gap-y-2 border-b border-white/10 text-sm" aria-label="Filter by stage">
         <Link href={`/leads${qs({ status: undefined })}`} className={cn('-mb-px border-b-2 pb-2', !sp.status ? 'border-brand-500 text-white' : 'border-transparent text-white/60 hover:text-white')}>All</Link>
         {STATUSES.filter((s) => cnt[s]).map((s) => (
@@ -68,7 +82,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px]">
-              <thead><tr className="border-b border-white/[0.07]"><th className="th">Business</th><th className="th">Stage</th><th className="th">Channel</th><th className="th">Score</th><th className="th">Demo</th><th className="th">Added</th></tr></thead>
+              <thead><tr className="border-b border-white/[0.07]"><th className="th">Business</th><th className="th">Stage</th><th className="th">Channel</th><th className="th">Score</th><th className="th">Demo, website and deal</th><th className="th">Added</th></tr></thead>
               <tbody className="divide-y divide-white/[0.05]">
                 {rows.map((r) => {
                   const Icon = CH[r.channel_pref as keyof typeof CH] ?? Mail;
@@ -78,7 +92,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
                       <td className="td"><StatusTag status={r.status} /></td>
                       <td className="td"><span className="inline-flex items-center gap-2 text-xs text-white/60"><Icon className="h-3.5 w-3.5 text-blue-400" />{r.email ? 'email' : r.channel_pref === 'linkedin' ? 'LinkedIn' : r.instagram ? '@' + r.instagram : r.phone ? <><Phone className="h-3 w-3" />phone</> : <span className="text-white/60">none</span>}</span></td>
                       <td className="td"><div className="flex items-center gap-2"><span className="h-1.5 w-14 overflow-hidden rounded-full bg-white/[0.07]"><span className="block h-full rounded-full bg-[#3987e5]" style={{ width: `${r.score}%` }} /></span><span className="font-mono text-xs tabular-nums text-white/60">{r.score}</span></div></td>
-                      <td className="td font-mono text-xs text-white/60">{r.views === null ? '—' : `${r.views} view${r.views === 1 ? '' : 's'}`}</td>
+                      <td className="td"><SiteLinks s={r as unknown as SiteAndDeal} price={can(u.role, 'money', 'full')} /></td>
                       <td className="td text-xs text-white/60">{timeAgo(r.created_at)}</td>
                     </tr>
                   );

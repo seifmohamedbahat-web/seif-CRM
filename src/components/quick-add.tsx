@@ -6,13 +6,15 @@ import { Field } from './ui';
 import { Modal } from './modal';
 import { createLead, logPaymentAction } from '@/actions/crm';
 import { ExpenseFields } from './expense-ui';
-import { addClientAction, addExpenseAction, addFollowupAction, addFormData, addProjectAction, createPaymentRequestAction, newMeetingAction } from '@/actions/work';
+import { DealFields } from './deal-ui';
+import { AmountFields, cairoDay, KindField, MethodField, SourceField } from './money-ui';
+import { addClientAction, addExpenseAction, addFollowupAction, addFormData, createPaymentRequestAction, newMeetingAction, saveDealAction } from '@/actions/work';
 import type { R } from '@/actions/safe';
 
-export type AddKind = 'lead' | 'client' | 'meeting' | 'followup' | 'payment' | 'request' | 'expense' | 'project';
-const LABEL: Record<AddKind, string> = { lead: 'Lead', client: 'Client', meeting: 'Meeting', followup: 'Follow-up', payment: 'Payment received', request: 'Payment link', expense: 'Expense', project: 'Project' };
-const TITLE: Record<AddKind, string> = { lead: 'Add a lead', client: 'Add a client', meeting: 'Add a meeting', followup: 'Add a follow-up', payment: 'Record a payment', request: 'Create a payment link', expense: 'Add an expense', project: 'Add a project' };
-const ACTION: Record<AddKind, (fd: FormData) => Promise<R<unknown>>> = { lead: createLead, client: addClientAction, meeting: newMeetingAction, followup: addFollowupAction, payment: logPaymentAction, request: createPaymentRequestAction, expense: addExpenseAction, project: addProjectAction };
+export type AddKind = 'lead' | 'client' | 'meeting' | 'followup' | 'payment' | 'request' | 'expense' | 'deal';
+const LABEL: Record<AddKind, string> = { lead: 'Lead', client: 'Client', meeting: 'Meeting', followup: 'Follow-up', payment: 'Payment received', request: 'Payment link', expense: 'Expense', deal: 'Deal' };
+const TITLE: Record<AddKind, string> = { lead: 'Add a lead', client: 'Add a client', meeting: 'Add a meeting', followup: 'Add a follow-up', payment: 'Record a payment', request: 'Create a payment link', expense: 'Add an expense', deal: 'Add a deal' };
+const ACTION: Record<AddKind, (fd: FormData) => Promise<R<unknown>>> = { lead: createLead, client: addClientAction, meeting: newMeetingAction, followup: addFollowupAction, payment: logPaymentAction, request: createPaymentRequestAction, expense: addExpenseAction, deal: saveDealAction };
 type Data = { companies: { id: string; name: string }[]; google: boolean };
 
 /** One "Add" button for everything. With a single kind it opens that form directly. */
@@ -54,10 +56,23 @@ function Who({ data, companyId, required }: { data: Data | null; companyId?: str
     <div className="sm:col-span-2"><Field label="Lead or client"><select name="company_id" className="field" required={required} defaultValue="" disabled={!data}><option value="">{data ? (required ? 'Choose…' : 'Nobody in particular') : 'Loading…'}</option>{data?.companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field></div>
   );
 }
-const Money = () => <div className="grid grid-cols-[1fr_100px] gap-2 sm:col-span-2"><Field label="Amount"><input className="field" type="number" min="0.01" step="any" name="amount" required /></Field><Field label="Currency"><select className="field" name="currency"><option>EGP</option><option>USD</option><option>EUR</option><option>SAR</option><option>AED</option><option>USDT</option></select></Field></div>;
-const Kind = () => <Field label="Type"><select name="kind" className="field"><option value="deposit">Deposit</option><option value="balance">Final payment</option><option value="other">Other</option></select></Field>;
 /** Tomorrow at noon, Cairo time, in the format datetime-local wants. */
 const tomorrow = () => new Date(Date.now() + 864e5).toLocaleDateString('sv-SE', { timeZone: 'Africa/Cairo' }) + 'T12:00';
+
+/** Money for a website belongs to a client. Money from the other sources often does not. */
+function PaymentFields({ data, companyId }: { data: Data | null; companyId?: string }) {
+  const [source, setSource] = useState('website');
+  return (
+    <>
+      <div className="sm:col-span-2"><SourceField onChange={setSource} /></div>
+      <Who key={source === 'website' ? 'client' : 'any'} data={data} companyId={companyId} required={source === 'website'} />
+      <AmountFields />
+      {source === 'website' ? <KindField /> : <input type="hidden" name="kind" value="other" />}
+      <MethodField /><Field label="Date"><input name="date" type="date" className="field" defaultValue={cairoDay()} max={cairoDay()} /></Field>
+      <div className="sm:col-span-2"><Field label="Note"><input name="note" className="field" dir="auto" /></Field></div>
+    </>
+  );
+}
 
 function Fields({ kind, data, companyId }: { kind: AddKind; data: Data | null; companyId?: string }) {
   const [meet, setMeet] = useState(false);
@@ -100,32 +115,16 @@ function Fields({ kind, data, companyId }: { kind: AddKind; data: Data | null; c
           <div className="sm:col-span-2"><Field label="Note"><input name="note" className="field" dir="auto" /></Field></div>
         </>
       );
-    case 'payment':
-      return (
-        <>
-          <Who data={data} companyId={companyId} />
-          <Money /><Kind />
-          <Field label="Paid with"><select name="method" className="field"><option value="">Not set</option><option>InstaPay</option><option>Vodafone Cash</option><option>Telda</option><option>Crypto wallet</option><option>Bank transfer</option><option>Cash</option></select></Field>
-          <div className="sm:col-span-2"><Field label="Note"><input name="note" className="field" dir="auto" /></Field></div>
-        </>
-      );
+    case 'payment': return <PaymentFields data={data} companyId={companyId} />;
     case 'request':
       return (
         <>
           <Who data={data} companyId={companyId} />
           <div className="sm:col-span-2"><Field label="What is it for" hint="Your client sees this"><input name="title" className="field" required dir="auto" placeholder="Website deposit" /></Field></div>
-          <Money /><Kind />
+          <AmountFields /><SourceField /><KindField />
         </>
       );
     case 'expense': return <ExpenseFields />;
-    case 'project':
-      return (
-        <>
-          <Who data={data} companyId={companyId} />
-          <div className="sm:col-span-2"><Field label="Project name"><input name="name" className="field" required autoFocus /></Field></div>
-          <Field label="GitHub link"><input name="repo_url" className="field" dir="ltr" placeholder="https://github.com/…" /></Field>
-          <Field label="Live site"><input name="live_url" className="field" dir="ltr" placeholder="https://" /></Field>
-        </>
-      );
+    case 'deal': return <><Who data={data} companyId={companyId} required /><DealFields /></>;
   }
 }

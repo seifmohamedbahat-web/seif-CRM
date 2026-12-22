@@ -3,14 +3,13 @@ import { sql } from './db';
 import { has } from './env';
 import { markClient } from './clients';
 import * as impact from './integrations/impact';
+import { isMoneyFrom, MONEY_FROM, type MoneyFrom } from './payments';
 import { transactions } from './integrations/shopify';
 import { within } from './period';
 import type { Range } from './range';
 import { plainError } from './util';
 
-export const MONEY_FROM = { shopify_affiliate: 'Shopify affiliate', shopify_partner: 'Shopify Partner', website: 'Websites', consultation: 'Consultations', other: 'Other' } as const;
-export type MoneyFrom = keyof typeof MONEY_FROM;
-export const isMoneyFrom = (s: unknown): s is MoneyFrom => typeof s === 'string' && Object.hasOwn(MONEY_FROM, s);
+export { isMoneyFrom, MONEY_FROM, type MoneyFrom } from './payments';
 
 /** All money in. A payout of commissions is the same money as the commissions, so once a service reports its own earnings, its payouts are left out. */
 export const income = () => sql`(

@@ -2,6 +2,10 @@
 // the chat engine only *offers* tools the user's role allows, and run() re-checks server-side before executing.
 import { CATEGORIES, cleanCategory } from '../profit';
 import { profit } from '../money';
+import { dealsFor, DEAL_STATUS, saveDeal, type DealStatus } from '../deals';
+import { consultationStats } from '../consultations';
+import { rangeOf, RANGES } from '../range';
+import * as stats from '../stats';
 import { bySource, isMoneyFrom, MONEY_FROM, recordPayment, type MoneyFrom } from '../income';
 import * as impact from '../integrations/impact';
 import { sql } from '../db';
@@ -27,6 +31,7 @@ import { findVideos, pickVideo } from '../media';
 import { analyzeVideo, postFromVideo, type Analysis } from './video';
 import { socialReport } from './social';
 import { publishPost } from './content';
+import { within } from '../period';
 import * as pc from '../computer';
 import { isLocal, publicUrl } from '../local';
 import { studyLead } from './study';
@@ -47,9 +52,11 @@ async function findLead(u: ToolUser, ref: unknown) {
   const r = str(ref);
   if (!r) throw new Error('Specify a lead (id or business name).');
   const uuid = /^[0-9a-f-]{36}$/i.test(r);
-  const rows = uuid ? await sql`select * from companies where id = ${r}` : await sql`select * from companies where name ilike ${'%' + r + '%'} or instagram ilike ${'%' + r.replace('@', '') + '%'} order by score desc limit 2`;
+  const rows = uuid ? await sql`select * from companies where id = ${r}` : await sql`select * from companies where name ilike ${'%' + r + '%'} or instagram ilike ${'%' + r.replace('@', '') + '%'} order by (lower(name) = ${r.toLowerCase()}) desc, score desc limit 4`;
   const c = rows[0];
   if (!c) throw new Error(`No lead found for "${r}"`);
+  // Money or a deal on the wrong lead is worse than one more question.
+  if (rows.length > 1 && c.name.toLowerCase() !== r.toLowerCase()) throw new Error(`Several leads match "${r}": ${rows.map((x) => x.name).join(', ')}. Ask which one.`);
   if (u.role === 'client_builder' && c.assigned_to !== u.id) throw new Error('Forbidden: this lead is not assigned to you.');
   return c;
 }
@@ -274,8 +281,48 @@ export const TOOLS: Tool[] = [
       return createMeeting({ companyId: (c?.id as string) ?? null, title: String(a.title), at: String(a.at), minutes: num(a.minutes, 30), guest: str(a.guest_email), notes: str(a.notes), meet: on, invite: on }, { type: 'agent', name: u.name + ' via Seifo' });
     },
   },
+  {
+    def: { name: 'list_meetings', description: 'Meetings and consultations, with who, when, and the link. Use it for "what do I have today / tomorrow / this week".', parameters: obj({ when: S(`today, tomorrow, next7, next30, or in the past: yesterday, 7, 30, 365. Default: everything that is still to come`), lead: S('Only this lead or client') }) },
+    needs: ['messages', 'view'],
+    run: async (a, u) => {
+      const c = str(a.lead) ? await findLead(u, a.lead) : null, when = str(a.when), r = when && Object.hasOwn(RANGES, when) ? rangeOf({ range: when }) : null;
+      return sql`select m.id, m.title, to_char(m.starts_at at time zone ${TZ}, 'YYYY-MM-DD HH24:MI') cairo_time, m.link, coalesce(c.name, m.guest_name, m.attendee_email) with_whom, case when m.cancelled then 'cancelled' when m.attended then 'held' when m.attended = false then 'no-show' when m.confirmed then 'confirmed' else 'booked' end state, coalesce(m.consultation, m.source = 'cal.com') consultation, m.price::float price, m.currency
+        from meetings m left join companies c on c.id = m.company_id where (${c?.id ?? null}::uuid is null or m.company_id = ${c?.id ?? null}) and ${r ? within('m.starts_at', r) : c ? sql`true` : sql`coalesce(m.ends_at, m.starts_at) > now() and not m.cancelled`} order by m.starts_at ${c && !r ? sql`desc` : sql`asc`} limit 40`;
+    },
+  },
+  {
+    def: { name: 'get_deal', description: 'The deals of a client: what was agreed, price, paid, left to pay, delivery date, status and the site links.', parameters: obj({ lead: S('Lead or client, id or name') }, ['lead']) },
+    needs: ['money', 'full'],
+    run: async (a, u) => { const c = await findLead(u, a.lead), deals = await dealsFor(c.id); return { client: c.name, website: c.website, deals: deals.length ? deals : 'No deal yet' }; },
+  },
+  {
+    def: { name: 'save_deal', description: 'Write down a deal with a client, or change it: price, scope, delivery date, status, live site. Only the given fields change. With one open deal you do not need its id.', parameters: obj({ lead: S('Lead or client, id or name'), deal: S('Deal id, only when the client has several'), new_deal: { type: 'boolean', description: 'true = add another deal' }, name: S('For example Website or Shopify store'), scope: S('What is included'), price: { type: 'number' }, currency: S('EGP default'), deposit: { type: 'number' }, due: S('Delivery date, YYYY-MM-DD'), status: S(Object.keys(DEAL_STATUS).join('|')), live_url: S('Address of the finished site'), notes: S('Notes'), lost_reason: S('Why it was lost') }, ['lead']) },
+    needs: ['money', 'full'],
+    run: async (a, u) => {
+      const c = await findLead(u, a.lead), open = (await dealsFor(c.id)).filter((d) => !['lost', 'handed_over'].includes(d.status));
+      if (!a.new_deal && !str(a.deal) && open.length > 1) throw new Error(`This client has several deals: ${open.map((d) => `${d.name} (${d.id})`).join(', ')}. Ask which one.`);
+      const id = a.new_deal === true ? null : str(a.deal) ?? open[0]?.id ?? null;
+      const saved = await saveDeal({ id, companyId: c.id, name: str(a.name) ?? (id ? undefined : 'Website'), scope: str(a.scope), price: typeof a.price === 'number' ? a.price : undefined, currency: str(a.currency), deposit: typeof a.deposit === 'number' ? a.deposit : undefined, due: str(a.due), status: str(a.status) as DealStatus | undefined, live: str(a.live_url), notes: str(a.notes), lostReason: str(a.lost_reason) }, { type: 'agent', name: u.name + ' via Seifo' });
+      return (await dealsFor(c.id)).find((d) => d.id === saved);
+    },
+  },
+  {
+    def: { name: 'get_numbers', description: 'The analytics of the CRM for any dates. "outreach": how many leads you wrote to, and the share that opened the demo, answered, booked a meeting and became a client, also per industry, city, channel and step. "money": money in per source (Shopify affiliate, Shopify Partner, websites, consultations) in EGP, spending, profit, compared with the days before. Also leads, deals, meetings, consultations, followups, proposals, content.', parameters: obj({ about: { type: 'string', enum: ['outreach', 'money', 'leads', 'deals', 'meetings', 'consultations', 'followups', 'proposals', 'content'] }, dates: S('today, yesterday, 7, 14, 30, 90, 365, month, last-month, year, last-year or all. Default 30'), from: S('Or a first day, YYYY-MM-DD'), to: S('and a last day') }, ['about']) },
+    needs: ['analytics', 'view'],
+    run: async (a, u) => {
+      const r = rangeOf({ range: str(a.dates), from: str(a.from), to: str(a.to) }), about = String(a.about), dates = { dates: r.label, from: r.from, to: r.to };
+      if (['money', 'deals', 'consultations'].includes(about) && !can(u.role, 'money', 'full')) throw new Error('Only the owner sees the money.');
+      if (about === 'outreach') {
+        const rows = await stats.cohort(r), top = (by: Parameters<typeof stats.splitBy>[1]) => stats.splitBy(rows, by).slice(0, 6).map(({ name, contacted, replied, replyRate, clients }) => ({ name, contacted, replied, replyRate, clients }));
+        return { ...dates, total: stats.conversion(rows), steps: stats.bySteps(rows), industries: top((x) => x.industry), cities: top((x) => x.city), channels: top((x) => x.channel) };
+      }
+      const all = { money: stats.moneyStats, leads: stats.leadStats, deals: stats.dealStats, meetings: stats.meetingStats, consultations: consultationStats, followups: stats.followupStats, proposals: stats.proposalStats, content: stats.contentStats };
+      const { points: _, rates: __, ...rest } = (await all[about as keyof typeof all](r)) as Record<string, unknown>;
+      return { ...dates, ...rest };
+    },
+  },
   { def: { name: 'sync_social', description: 'Pull the latest Instagram/Facebook/TikTok numbers into analytics.', parameters: obj({}) }, needs: ['analytics', 'view'], run: async (_a, u) => syncSocial({ type: 'agent', name: u.name + ' via Seifo' }) },
-  { def: { name: 'weekly_report', description: 'Weekly business report in Egyptian Arabic.', parameters: obj({}) }, needs: ['analytics', 'view'], run: async () => ({ report: await weeklyReport() }) },
+  { def: { name: 'weekly_report', description: 'Weekly business report in Egyptian Arabic.', parameters: obj({}) }, needs: ['analytics', 'view'], run: async (_a, u) => ({ report: await weeklyReport(can(u.role, 'money', 'full')) }) },
   // ── Content agent: videos on this computer and the owner's accounts ──
   {
     def: { name: 'find_video', description: 'Find the owner\'s videos on this computer (Downloads, Desktop, Videos…), newest first. Empty name = the latest ones.', parameters: obj({ name: S('Words from the file name') }) },

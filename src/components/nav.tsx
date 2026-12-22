@@ -14,7 +14,7 @@ export type NavGroup = { title: string; items: NavItem[] };
 /** Phones show the first four of these that this role can open, at the bottom where the thumb is. */
 const TABS: [href: string, label: string, Icon: LucideIcon][] = [
   ['/dashboard', 'Home', House], ['/leads', 'Leads', Users], ['/followups', 'Follow-ups', CalendarClock], ['/finances', 'Money', Wallet],
-  ['/projects', 'Projects', FolderKanban], ['/content', 'Content', Clapperboard], ['/analytics', 'Analytics', ChartColumn],
+  ['/projects', 'Deals', FolderKanban], ['/content', 'Content', Clapperboard], ['/analytics', 'Analytics', ChartColumn],
 ];
 const TAB = 'relative flex h-[60px] flex-1 flex-col items-center justify-center gap-1 text-[11px]';
 

@@ -9,13 +9,13 @@ import { DemoBeacon } from '@/components/demo-beacon';
 export const dynamic = 'force-dynamic';
 
 async function load(slug: string) {
-  const [d] = await sql`select slug, config, status, html from demos where slug = ${slug}`;
-  return d && d.status === 'live' ? { ...(d.config as DemoConfig), html: d.html as string | null } : null;
+  const [d] = await sql`select d.slug, d.config, d.status, d.html, d.url, c.name from demos d join companies c on c.id = d.company_id where d.slug = ${slug}`;
+  return d && d.status === 'live' ? { ...(d.config as DemoConfig), html: d.html as string | null, url: d.url as string | null, name: d.name as string } : null;
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const c = await load((await params).slug);
-  return { title: c ? `${c.brand.name} — website demo` : 'Demo', robots: { index: false, follow: false } };
+  return { title: c ? `${c.name}, website demo` : 'Demo', robots: { index: false, follow: false } };
 }
 
 const wa = (n?: string) => (n ? `https://wa.me/${n.replace(/[^\d]/g, '')}` : undefined);
@@ -26,6 +26,8 @@ export default async function DemoPage({ params, searchParams }: { params: Promi
   if (!c) notFound();
   const s = await getSettings();
   const staff = (await searchParams).preview === '1' && !!(await getUser());
+  // A site built somewhere else: count the visit, then go there.
+  if (c.url) return <main className="grid min-h-dvh place-items-center bg-white p-6 text-center text-[#111]"><DemoBeacon slug={slug} skip={staff} go={c.url} /><p>Opening the website for {c.name}. <a href={c.url} className="font-semibold underline">Open it now</a></p></main>;
   const rtl = c.dir === 'rtl';
   const P = c.theme.primary, A = c.theme.accent;
   const call = c.contact.phone ? `tel:${c.contact.phone}` : undefined;

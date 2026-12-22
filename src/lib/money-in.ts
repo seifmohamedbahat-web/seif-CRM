@@ -10,6 +10,7 @@ import { getSettings } from './settings';
 import { jfetch } from './integrations/http';
 import { recordPayment, type MoneyFrom } from './income';
 import { notify } from './notify';
+import { chainOf } from './payments';
 import { errMsg, money } from './util';
 
 export const SOURCES: Record<string, string> = { vodafone_cash: 'Vodafone Cash', instapay: 'InstaPay', telda: 'Telda', bank: 'Bank message', tron: 'Crypto (TRON)', bitcoin: 'Bitcoin', ethereum: 'Crypto (Ethereum)', bnb: 'Crypto (BNB Smart Chain)' };
@@ -58,8 +59,6 @@ const EVM = [
   { source: 'bnb', name: 'BNB Smart Chain', api: 'https://api.binplorer.com', coins: { '0x55d398326f99059ff775485246999027b3197955': 'USDT', '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d': 'USDC' } as Record<string, string> },
 ];
 const MIN = 0.01; // smaller transfers are spam that tries to put a lookalike address in your history
-
-export const chainOf = (a: string) => (/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a) ? 'tron' : /^(bc1[02-9ac-hj-np-z]{11,71}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$/.test(a) ? 'bitcoin' : /^0x[0-9a-f]{40}$/i.test(a) ? 'ethereum' : null);
 
 /** Where to look for money sent to this address: one reader for each network it works on. */
 function readersOf(address: string): { name: string; read: () => Promise<Arrival[]> }[] {

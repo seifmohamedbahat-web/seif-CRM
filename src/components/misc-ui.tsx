@@ -6,7 +6,7 @@ import { ActionButton, ActionForm } from './action';
 import { Tag } from './ui';
 import { useToast } from './toast';
 import { checkAllAction, connectMetaAction, disconnectMetaAction, forgetKeysAction, pasteKeyAction, saveKeysAction, signOutAction, testConnectionAction, useGoogleFileAction, useSigninAction, type Conn } from '@/actions/admin';
-import { syncSocialAction, updateProjectAction, weeklyReportAction } from '@/actions/crm';
+import { syncSocialAction, weeklyReportAction } from '@/actions/crm';
 
 /** A hidden box for keys. Not a password box, because the browser fills those with your saved CRM login and then offers to save the key in its place. */
 const KeyInput = ({ className = '', secret = true, ...p }: React.ComponentProps<'input'> & { secret?: boolean }) => <input type="text" className={`field ${secret ? 'masked ' : ''}${className}`} dir="ltr" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} {...p} />;
@@ -126,15 +126,6 @@ export function WeeklyReport() {
     <div className="space-y-3 p-5">
       <ActionButton className="btn-ghost btn-sm" run={weeklyReportAction} onDone={(r) => r.ok && setText((r.data as { report: string }).report)}><Check className="h-3.5 w-3.5" />Generate this week&apos;s report</ActionButton>
       {text && <p dir="auto" className="whitespace-pre-wrap rounded-xl border border-white/[0.08] bg-black/30 p-4 text-sm leading-relaxed text-white/80">{text}</p>}
-    </div>
-  );
-}
-
-export function ProjectControls({ id, status, handedOver }: { id: string; status: string; handedOver: boolean }) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {['in_progress', 'review', 'delivered'].filter((s) => s !== status).map((s) => <ActionButton key={s} run={() => updateProjectAction(id, { status: s })}>{s.replace('_', ' ')}</ActionButton>)}
-      {!handedOver && <ActionButton className="btn-ghost btn-sm" confirm="Mark as handed over to the client's own accounts (repo + Vercel transferred)?" run={() => updateProjectAction(id, { handed_over: true, status: 'handed_over' })}>Mark handed over</ActionButton>}
     </div>
   );
 }

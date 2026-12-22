@@ -91,3 +91,24 @@ test('the numbers: held, no-shows, cancelled, money, still to be paid, and who b
   assert.equal(s.noShowRate, 33);
   assert.deepEqual([s.money, s.unpaid], [[{ currency: 'EGP', total: 500 }], [{ currency: 'EGP', total: 700 }]]); // only calls that took place can still be owed
 });
+
+test('a booking that is also in Google Calendar is one meeting, whichever arrives first', async () => {
+  const { syncCalendar } = await import('../src/lib/meetings');
+  const event = { id: 'g1', status: 'confirmed', summary: 'Shopify consultation between Seif and Mona', start: { dateTime: '2026-12-20T13:00:00Z' }, end: { dateTime: '2026-12-20T13:45:00Z' }, hangoutLink: 'https://meet.google.com/abc', attendees: [{ email: 'mona@example.test' }] };
+  await sql`insert into integrations (provider, secret, status) values ('google', ${(await import('../src/lib/crypto')).encrypt('refresh')}, 'connected') on conflict (provider) do nothing`;
+  Object.assign(process.env, { GOOGLE_CLIENT_ID: 'a', GOOGLE_CLIENT_SECRET: 'b' });
+  answer = (u) => (u.hostname === 'oauth2.googleapis.com' ? { access_token: 't', expires_in: 3600 } : u.pathname.includes('/events') ? { items: [event] } : null);
+  await syncCalendar(); await send('BOOKING_CREATED', booking()); await syncCalendar();
+  const rows = await sql`select source, price::float price, guest_name from meetings`; assert.deepEqual(rows.map((r) => ({ ...r })), [{ source: 'cal.com', price: 25, guest_name: 'Mona Ali' }]);
+  for (const k of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']) delete process.env[k];
+});
+
+test('a guest becomes a client with one press, and keeps the call and its money', async () => {
+  const { guestToClient, setConsultation } = await import('../src/lib/consultations');
+  await send('BOOKING_CREATED', booking()); await send('BOOKING_PAID', booking());
+  const [m] = await sql`select id from meetings`, id = await guestToClient(m.id);
+  const [c] = await sql`select c.name, c.phone, c.is_client, k.email, (select count(*)::int from meetings where company_id = c.id) calls, (select count(*)::int from payments where company_id = c.id) paid from companies c join contacts k on k.company_id = c.id where c.id = ${id}`;
+  assert.deepEqual({ ...c }, { name: 'Mona Ali', phone: '+201000000000', is_client: true, email: 'mona@example.test', calls: 1, paid: 1 });
+  assert.equal(await guestToClient(m.id), id); assert.equal((await sql`select 1 from companies`).length, 1);
+  await setConsultation(m.id, false); assert.equal((await consultationStats(all)).booked, 0); // a normal meeting that came through Cal.com
+});

@@ -40,6 +40,8 @@ export async function cancelMeeting(id: string, notify: boolean, actor: Actor) {
 export async function syncCalendar() {
   let added = 0, updated = 0;
   for (const e of await google.listMeetEvents()) {
+    // Cal.com writes its bookings in the calendar too. They are already here, with more details.
+    if (e.guests.length && (await sql`select 1 from meetings where source = 'cal.com' and starts_at = ${e.start} and lower(attendee_email) in ${sql(e.guests)}`).length) continue;
     const [ct] = e.guests.length ? await sql`select company_id, lower(email) email from contacts where lower(email) in ${sql(e.guests)} limit 1` : [];
     const [r] = await sql`insert into meetings (company_id, title, starts_at, ends_at, link, attendee_email, source, external_id, cancelled)
       values (${ct?.company_id ?? null}, ${e.title}, ${e.start}, ${e.end}, ${e.link}, ${ct?.email ?? e.guests[0] ?? null}, 'google', ${'gcal:' + e.id}, ${e.cancelled})

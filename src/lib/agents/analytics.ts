@@ -6,6 +6,10 @@ import { errMsg } from '../util';
 import { tiktokStats, tiktokStatus } from '../integrations/tiktok';
 import { youtubeStats } from '../integrations/youtube';
 import { googleStatus } from '../integrations/google';
+import { rangeOf } from '../range';
+import { cohort, conversion, dealStats, followupStats, leadStats, mailStats, meetingStats, moneyStats } from '../stats';
+import { consultationStats } from '../consultations';
+import { MONEY_FROM } from '../payments';
 
 /** Daily social snapshot into social_stats. Every number comes straight from the network itself, for free. */
 export async function syncSocial(actor: Actor): Promise<Record<string, string>> {
@@ -36,18 +40,18 @@ export async function funnel() {
   return r as { leads: number; demos: number; sent: number; replies: number; meetings: number; deposits: number };
 }
 
-export async function weeklyReport(): Promise<string> {
-  const [m] = await sql`select
-    (select count(*)::int from companies where created_at > now() - interval '7 days') new_leads,
-    (select count(*)::int from messages where direction = 'out' and status = 'sent' and sent_at > now() - interval '7 days') sent,
-    (select count(*)::int from messages where direction = 'in' and created_at > now() - interval '7 days') replies,
-    (select count(*)::int from meetings where created_at > now() - interval '7 days') meetings,
-    (select coalesce(sum(views),0)::int from demos) demo_views,
-    (select coalesce(sum(amount),0)::int from payments where paid_at > now() - interval '7 days') revenue`;
-  const social = await sql`select platform, followers, date from social_stats where date > now() - interval '8 days' order by date`;
+/** The last seven days against the seven before them. `money`: only the owner reads amounts. */
+export async function weeklyReport(money = true): Promise<string> {
+  const r = rangeOf({ range: '7' }), before = { ...r, ...r.prev! };
+  const [t, was, mail, leads, leadsBefore, meets, calls, follow, m, deals, social] = await Promise.all([cohort(r).then(conversion), cohort(before).then(conversion), mailStats(r), leadStats(r), leadStats(before), meetingStats(r), consultationStats(r), followupStats(r), money ? moneyStats(r) : null, money ? dealStats(r) : null, sql`select platform, followers, date from social_stats where date > now() - interval '8 days' order by date`]);
+  const facts = {
+    new_leads: leads.added, new_leads_week_before: leadsBefore.added, leads_written_to: t.contacted, written_to_week_before: was.contacted, answer_rate: t.replyRate, answer_rate_week_before: was.replyRate, became_clients: t.clients, messages_sent: mail.sent, answers: mail.answers,
+    meetings: meets.booked, meetings_held: meets.held, no_shows: meets.noShow, consultations: calls.booked, followups_late: follow.late,
+    ...(m && deals ? { money_in_egp: m.total, money_in_week_before: m.before, by_source: Object.fromEntries(m.sources.map((s) => [MONEY_FROM[s.source], s.total])), spent_egp: m.spent, profit_egp: m.profit, deals_won: deals.won, still_to_be_paid: deals.left } : {}),
+  };
   const ai = await askJson<{ report: string }>(
-    'Write a weekly business report in Egyptian Arabic (tech terms in English) for Seif, a freelance web developer. Sections: what improved, what dropped, one concrete thing to change next week. Max 140 words. Use only the numbers given. Return {"report": string}.',
-    JSON.stringify({ metrics: m, social }), 'smart');
+    'Write a weekly business report in Egyptian Arabic (tech terms in English) for Seif, a freelance web developer. Sections: what improved, what dropped, where the money came from, one concrete thing to do next week. Max 160 words. Use only the numbers given, and leave out what is zero twice. Return {"report": string}.',
+    JSON.stringify({ metrics: facts, social }), 'smart');
   if (ai?.report) return ai.report;
-  return `This week: ${m.new_leads} new leads, ${m.sent} emails sent, ${m.replies} replies, ${m.meetings} meetings booked, revenue ${m.revenue} EGP. Demo views (all-time): ${m.demo_views}.`;
+  return `This week: ${leads.added} new leads, ${mail.sent} messages sent, ${mail.answers} answers, ${meets.booked} meetings${m ? `, ${Math.round(m.total)} EGP in` : ''}.`;
 }

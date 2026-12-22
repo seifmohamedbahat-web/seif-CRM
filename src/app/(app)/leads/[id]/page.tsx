@@ -12,6 +12,8 @@ import { ClientToggle, FollowupButtons } from '@/components/work-ui';
 import { CLIENT_STATUSES } from '@/lib/clients';
 import { approveMessageAction, approveSequenceAction, rejectMessageAction } from '@/actions/crm';
 import { fmtDate, money } from '@/lib/util';
+import { dealsFor } from '@/lib/deals';
+import { DealView, OwnDemo } from '@/components/deal-ui';
 import { findEmailsAction, studyLeadAction } from '@/actions/ai';
 import type { Study } from '@/lib/agents/study';
 
@@ -29,7 +31,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const [c] = await sql`select * from companies where id = ${id}`;
   if (!c || (u.role === 'client_builder' && c.assigned_to !== u.id)) notFound();
 
-  const [contacts, [demo], msgs, meets, pays, acts, users, projects, todo] = await Promise.all([
+  const [contacts, [demo], msgs, meets, pays, acts, users, deals, todo] = await Promise.all([
     sql`select * from contacts where company_id = ${id} order by is_primary desc, created_at`,
     sql`select * from demos where company_id = ${id} order by created_at desc limit 1`,
     sql`select * from messages where company_id = ${id} order by coalesce(sent_at, scheduled_at, created_at) desc, step desc`,
@@ -37,7 +39,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     sql`select * from payments where company_id = ${id} order by paid_at desc`,
     sql`select actor_type, actor, action, created_at from activity_log where entity_id = ${id} order by created_at desc limit 20`,
     can(u.role, 'team', 'full') ? sql`select id, name, email from users where status = 'active' order by name` : [],
-    sql`select id, name, repo_url, vercel_url from client_projects where company_id = ${id}`,
+    dealsFor(id),
     sql`select id, title, channel, due_at, note, due_at < now() overdue from followups where company_id = ${id} and done_at is null order by due_at`,
   ]);
 
@@ -45,7 +47,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const canEdit = can(u.role, 'leads', 'edit');
   const canMsg = can(u.role, 'messages', 'edit');
   const client = c.is_client || CLIENT_STATUSES.includes(c.status);
-  const add: AddKind[] = [...(canEdit ? ['followup' as const] : []), ...(canMsg ? ['meeting' as const] : []), ...(can(u.role, 'demos', 'full') ? ['project' as const] : []), ...(can(u.role, 'money', 'edit') ? ['payment' as const] : []), ...(can(u.role, 'money', 'full') ? ['request' as const] : [])];
+  const add: AddKind[] = [...(canEdit ? ['followup' as const] : []), ...(canMsg ? ['meeting' as const] : []), ...(can(u.role, 'demos', 'full') ? ['deal' as const] : []), ...(can(u.role, 'money', 'edit') ? ['payment' as const] : []), ...(can(u.role, 'money', 'full') ? ['request' as const] : [])];
   const demoUrl = demo ? `${publicUrl()}/demo/${demo.slug}` : null;
   const drafts = msgs.filter((m) => m.direction === 'out' && m.status === 'draft').sort((a, b) => a.step - b.step);
   type T = { at: Date | string; kind: string; title: string; body?: string; tone: 'blue' | 'amber' | 'green' | 'gray' | 'red' };
@@ -86,7 +88,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               {c.facebook && /^https?:/.test(c.facebook) && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Facebook</span><a href={c.facebook} target="_blank" rel="noreferrer" className="hover:text-blue-300">Open page</a></div>}
               {c.maps_url && <div className="flex items-center gap-2.5"><span className="w-20 shrink-0 text-white/60">Address</span><a href={c.maps_url} target="_blank" rel="noreferrer" className="truncate hover:text-blue-300">{c.address ?? 'Google Maps'}</a></div>}
               {c.rating && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Rating</span><span>{Number(c.rating).toFixed(1)} <span className="text-white/60">({c.reviews_count ?? 0} reviews)</span></span></div>}
-              <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Website</span><span className="text-white/60">{c.has_website ? c.website : 'No website'}</span></div>
+              <div className="flex items-center gap-2.5"><span className="w-20 shrink-0 text-white/60">Website</span>{c.has_website && c.website ? <a href={/^https?:/i.test(c.website) ? c.website : `https://${c.website}`} target="_blank" rel="noreferrer" dir="ltr" className="truncate hover:text-blue-300">{c.website}</a> : <span className="text-white/60">No website</span>}</div>
               {canEdit && c.has_website && <ActionButton run={findEmailsAction.bind(null, id)}>Find emails</ActionButton>}
               <div className="text-xs text-white/60">Language: <span className="text-white/60">{c.language}</span> · Channel: <span className="text-white/60">{c.channel_pref}</span></div>
               {c.bio && <p dir="auto" className="rounded-lg bg-white/[0.03] p-3 text-xs leading-relaxed text-white/60">{c.bio}</p>}
@@ -107,18 +109,25 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         </div>
 
         <div className="space-y-4 lg:col-span-2">
+          {(deals.length > 0 || can(u.role, 'demos', 'full')) && (
+            <Card>
+              <CardHead title={deals.length > 1 ? 'Deals' : 'Deal'} sub={deals.length ? undefined : 'What you agreed: price, deposit, delivery date and the finished site'} right={can(u.role, 'demos', 'full') && <QuickAdd kinds={['deal']} companyId={id} label={deals.length ? 'Another deal' : 'Add the deal'} className={deals.length ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} />} />
+              {deals.length > 0 && <ul className="divide-y divide-white/[0.06]">{deals.map((d) => <li key={d.id} className="p-5"><DealView d={{ ...d, company: null }} full={can(u.role, 'money', 'full')} edit={can(u.role, 'demos', 'edit')} pay={can(u.role, 'money', 'edit') && d.status !== 'lost' && (d.left ?? 1) > 0 && <QuickAdd kinds={['payment']} companyId={id} label="Add payment" className="btn-primary btn-sm" />} /></li>)}</ul>}
+            </Card>
+          )}
           <Card>
-            <CardHead title="Demo website" sub={demo ? 'Public link you send to the lead' : 'Build one. It makes the outreach convert'} right={<div className="flex items-center gap-3">{demo && <Tag>{demo.views} views</Tag>}</div>} />
+            <CardHead title="Demo website" sub={demo?.url ? 'Your own site. The short link counts who opens it' : demo ? 'Public link you send to the lead' : 'Build one, or use a site you already made'} right={demo && <Tag>{demo.views === 1 ? '1 view' : `${demo.views} views`}</Tag>} />
             <div className="p-5">
               {demoUrl ? (
                 <div className="space-y-4">
-                  <DemoLink url={demoUrl} previewUrl={`/demo/${demo.slug}?preview=1`} />
-                  <div className="h-[320px] overflow-hidden rounded-xl border border-white/10 bg-white sm:h-[380px]">
+                  <DemoLink url={demoUrl} previewUrl={demo.url ?? `/demo/${demo.slug}?preview=1`} />
+                  {can(u.role, 'demos', 'edit') && <OwnDemo companyId={id} url={demo.url} />}
+                  {!demo.url && <div className="h-[320px] overflow-hidden rounded-xl border border-white/10 bg-white sm:h-[380px]">
                     <iframe src={`/demo/${demo.slug}?preview=1`} title="Demo preview" className="pointer-events-none h-[760px] w-[200%] origin-top-left scale-50" />
-                  </div>
+                  </div>}
                   {demo.views >= 3 && <p className="text-xs text-amber-300">Opened {demo.views} times. Call or message them now.</p>}
                 </div>
-              ) : <p className="text-sm text-muted">No demo yet. Click <b className="text-white">Build demo</b> above.</p>}
+              ) : <div className="space-y-3"><p className="text-sm text-muted">No demo yet. Press <b className="text-white">Build demo</b> above, or use a site you built yourself.</p>{can(u.role, 'demos', 'edit') && <OwnDemo companyId={id} url={null} />}</div>}
             </div>
           </Card>
 
@@ -142,10 +151,6 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                 ))}
               </ul>
             </Card>
-          )}
-
-          {projects.length > 0 && (
-            <Card><CardHead title="Client project" /><ul className="divide-y divide-white/[0.06]">{projects.map((p) => <li key={p.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5 text-sm"><span className="font-semibold">{p.name}</span>{p.repo_url && <a className="text-blue-300 hover:underline" href={p.repo_url}>GitHub</a>}{p.vercel_url && <a className="text-blue-300 hover:underline" href={p.vercel_url}>Vercel</a>}</li>)}</ul></Card>
           )}
 
           <Card>

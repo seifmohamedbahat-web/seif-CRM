@@ -1,19 +1,25 @@
 import nodemailer from 'nodemailer';
 import { env, has } from '../env';
 import { jfetch } from './http';
+import { access } from './signin';
 
 export type OutMail = { to: string; subject: string; text: string; html?: string; headers?: Record<string, string>; replyTo?: string };
 
-export const emailProvider = () => (has('RESEND_API_KEY') ? 'resend' : has('SMTP_HOST', 'SMTP_USER', 'SMTP_PASS') ? 'smtp' : null);
+const smtp = () => has('SMTP_HOST', 'SMTP_USER', 'SMTP_PASS');
+/** What can write to leads. Resend needs a sender address on your own domain for that. */
+export const emailProvider = () => (has('RESEND_API_KEY', 'OUTREACH_FROM') ? 'resend' : smtp() ? 'smtp' : null);
+/** What can write to you. Without your own domain, Resend still delivers to the address of its account. */
+export const selfProvider = () => emailProvider() ?? (has('RESEND_API_KEY') ? 'resend' : null);
+const RESEND_OWN = 'Seifo CRM <onboarding@resend.dev>';
 
 export async function sendMail(m: OutMail): Promise<{ id: string }> {
-  const from = env('OUTREACH_FROM') || env('SMTP_USER');
-  if (!from) throw new Error('OUTREACH_FROM is not set');
-  const p = emailProvider();
+  const p = selfProvider();
+  const from = env('OUTREACH_FROM') || (p === 'resend' ? RESEND_OWN : env('SMTP_USER'));
   if (p === 'resend') {
+    const a = await access('resend');
     const j = await jfetch<{ id: string }>('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { authorization: `Bearer ${env('RESEND_API_KEY')}`, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${a.key ?? a.token}`, 'content-type': 'application/json' },
       body: JSON.stringify({ from, to: [m.to], subject: m.subject, text: m.text, html: m.html, headers: m.headers, reply_to: m.replyTo }),
     });
     return { id: j.id };

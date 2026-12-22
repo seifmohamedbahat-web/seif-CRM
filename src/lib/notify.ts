@@ -2,7 +2,7 @@
 import { sql } from './db';
 import { decrypt, encrypt } from './crypto';
 import { getSettings } from './settings';
-import { emailProvider, sendMail } from './integrations/email';
+import { selfProvider, sendMail } from './integrations/email';
 import { googleStatus, sendGmail } from './integrations/google';
 import { linksArePublic, publicUrl } from './local';
 import { later } from './later';
@@ -37,7 +37,7 @@ export async function ownerEmail(): Promise<string | null> {
   return o?.email ?? null;
 }
 /** 'resend' | 'smtp' | 'gmail', or null when nothing can send yet. */
-export const noteSender = async () => emailProvider() ?? ((await googleStatus()).connected ? 'gmail' as const : null);
+export const noteSender = async () => selfProvider() ?? ((await googleStatus()).connected ? 'gmail' as const : null);
 
 export async function email(n: { title: string; body?: string; href?: string }): Promise<boolean> {
   const [via, to] = [await noteSender(), await ownerEmail()];

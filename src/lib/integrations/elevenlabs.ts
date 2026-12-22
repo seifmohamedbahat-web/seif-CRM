@@ -1,11 +1,12 @@
 import { env } from '../env';
 import { jfetch } from './http';
+import { access } from './signin';
 
 const BASE = 'https://api.elevenlabs.io';
-const headers = () => ({ 'xi-api-key': env('ELEVENLABS_API_KEY') });
+const headers = async (): Promise<Record<string, string>> => { const a = await access('elevenlabs'); return a.key ? { 'xi-api-key': a.key } : { authorization: `Bearer ${a.token}` }; };
 
 export async function listVoices(): Promise<{ id: string; name: string }[]> {
-  const j = await jfetch<{ voices: { voice_id: string; name: string }[] }>(`${BASE}/v2/voices?page_size=100`, { headers: headers() });
+  const j = await jfetch<{ voices: { voice_id: string; name: string }[] }>(`${BASE}/v2/voices?page_size=100`, { headers: await headers() });
   return j.voices.map((v) => ({ id: v.voice_id, name: v.name }));
 }
 
@@ -25,7 +26,7 @@ export async function speak(text: string, voiceId: string): Promise<ReadableStre
   const voice = voiceId || (await listVoices())[0]?.id;
   if (!voice) throw new Error('No voice in this ElevenLabs account');
   const r = await fetch(`${BASE}/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_128`, {
-    method: 'POST', headers: { ...headers(), 'content-type': 'application/json' },
+    method: 'POST', headers: { ...(await headers()), 'content-type': 'application/json' },
     body: JSON.stringify({ text: text.slice(0, 1500), model_id: 'eleven_flash_v2_5', language_code: /[\u0600-\u06FF]/.test(text) ? 'ar' : 'en' }),
   });
   if (!r.ok || !r.body) throw new Error(`ElevenLabs ${r.status}: ${(await r.text()).slice(0, 200)}`);

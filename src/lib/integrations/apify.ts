@@ -1,11 +1,11 @@
-import { env } from '../env';
 import { jfetch } from './http';
+import { access } from './signin';
 
 const base = process.env.APIFY_BASE_URL || 'https://api.apify.com/v2';
-const tok = () => {
-  const t = env('APIFY_TOKEN');
-  if (!t) throw new Error('APIFY_TOKEN is not set (Apify has a free $5/month tier).');
-  return t;
+/** A pasted token and a sign-in go the same way. */
+const api = async <T>(path: string, init: RequestInit & { timeoutMs?: number } = {}) => {
+  const a = await access('apify');
+  return jfetch<T>(base + path, { ...init, headers: { authorization: `Bearer ${a.key ?? a.token}`, 'content-type': 'application/json' } });
 };
 
 export const ACTORS = {
@@ -16,21 +16,15 @@ export const ACTORS = {
 } as const;
 
 export async function startRun(actor: string, input: unknown): Promise<{ id: string; datasetId: string }> {
-  const j = await jfetch<{ data: { id: string; defaultDatasetId: string } }>(`${base}/acts/${actor}/runs?token=${tok()}`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
-  });
+  const j = await api<{ data: { id: string; defaultDatasetId: string } }>(`/acts/${actor}/runs`, { method: 'POST', body: JSON.stringify(input) });
   return { id: j.data.id, datasetId: j.data.defaultDatasetId };
 }
 
 export async function getRun(id: string): Promise<{ status: string; datasetId: string }> {
-  const j = await jfetch<{ data: { status: string; defaultDatasetId: string } }>(`${base}/actor-runs/${id}?token=${tok()}`);
+  const j = await api<{ data: { status: string; defaultDatasetId: string } }>(`/actor-runs/${id}`);
   return { status: j.data.status, datasetId: j.data.defaultDatasetId };
 }
 
-export async function getItems<T = Record<string, unknown>>(datasetId: string, limit = 200): Promise<T[]> {
-  return jfetch<T[]>(`${base}/datasets/${datasetId}/items?token=${tok()}&clean=true&limit=${limit}`, { timeoutMs: 40000 });
-}
+export const getItems = <T = Record<string, unknown>>(datasetId: string, limit = 200) => api<T[]>(`/datasets/${datasetId}/items?clean=true&limit=${limit}`, { timeoutMs: 40000 });
 
-export async function whoami() {
-  return jfetch<{ data: { username: string } }>(`${base}/users/me?token=${tok()}`);
-}
+export const whoami = () => api<{ data: { username: string } }>('/users/me');

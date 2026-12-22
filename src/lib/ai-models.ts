@@ -1,5 +1,6 @@
 // The models each connected AI account can really use, asked live from the provider so the list never goes stale.
 import { env, has } from './env';
+import { CC_MODELS, claudeCodeReady } from './claude-code';
 import { claude, COMPAT_BASE, KEYS, PROVIDER_NAME, type Provider } from './llm';
 import { jfetch } from './integrations/http';
 import { errMsg } from './util';
@@ -25,13 +26,14 @@ async function load(p: Provider): Promise<ModelOption[]> {
 
 let cache: { at: number; sig: string; groups: ModelGroup[] } | undefined;
 export async function listModels(): Promise<ModelGroup[]> {
+  const mine: ModelGroup[] = claudeCodeReady() ? [{ provider: 'claude_code', name: 'Claude Code (this computer, no key)', models: CC_MODELS.map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) })) }] : [];
   const ps = (['anthropic', 'gemini', 'openai', 'groq', 'openrouter'] as Provider[]).filter((p) => has(KEYS[p]));
   const sig = ps.map((p) => p + env(KEYS[p])).join('|');
-  if (cache && cache.sig === sig && Date.now() - cache.at < 10 * 60_000) return cache.groups;
+  if (cache && cache.sig === sig && Date.now() - cache.at < 10 * 60_000) return [...cache.groups, ...mine];
   const groups = await Promise.all(ps.map(async (provider): Promise<ModelGroup> => {
     const name = PROVIDER_NAME[provider];
     try { return { provider, name, models: await load(provider) }; } catch (e) { return { provider, name, models: [], error: errMsg(e).slice(0, 160) }; }
   }));
   if (groups.every((g) => !g.error)) cache = { at: Date.now(), sig, groups };
-  return groups;
+  return [...groups, ...mine];
 }

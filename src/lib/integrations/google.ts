@@ -1,10 +1,29 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { env, has, appUrl } from '../env';
+import { isLocal } from '../local';
 import { sql } from '../db';
 import { decrypt, encrypt } from '../crypto';
 import { jfetch } from './http';
 import { TZ } from '../util';
 
 export const googleConfigured = () => has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET');
+/** The file Google gives with "Download JSON" when you create the client, so nothing has to be copied. The newest one in Downloads, on your own computer only. */
+export function googleFile(): string | null {
+  if (!isLocal()) return null;
+  const dir = join(homedir(), 'Downloads');
+  try { return readdirSync(dir).filter((f) => /^client_secret.*\.json$/i.test(f)).map((f) => join(dir, f)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? null; } catch { return null; }
+}
+export function readGoogleFile(): { GOOGLE_CLIENT_ID: string; GOOGLE_CLIENT_SECRET: string } {
+  const file = googleFile();
+  if (!file) throw new Error('There is no file from Google in Downloads. Press "Download JSON" in Google first.');
+  const j = JSON.parse(readFileSync(file, 'utf8')) as Record<'web' | 'installed', { client_id?: string; client_secret?: string; redirect_uris?: string[] } | undefined>;
+  const c = j.web ?? j.installed;
+  if (!c?.client_id || !c.client_secret) throw new Error('The file from Google has no client secret in it. In Google open the client, add a secret, and download it again.');
+  if (j.web && !c.redirect_uris?.includes(redirectUri())) throw new Error(`In Google open this client and add ${redirectUri()} to "Authorized redirect URIs", then download the file again.`);
+  return { GOOGLE_CLIENT_ID: c.client_id, GOOGLE_CLIENT_SECRET: c.client_secret };
+}
 export const SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/gmail.readonly',

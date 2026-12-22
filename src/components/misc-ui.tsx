@@ -4,7 +4,7 @@ import { Check, ExternalLink, Loader2, PlugZap, Undo2, Eye } from 'lucide-react'
 import { ActionButton, ActionForm } from './action';
 import { Tag } from './ui';
 import { useToast } from './toast';
-import { changeRequestAction, checkAllAction, connectMetaAction, disconnectMetaAction, forgetKeysAction, pasteKeyAction, saveKeysAction, testConnectionAction, useSigninAction, type Conn } from '@/actions/admin';
+import { changeRequestAction, checkAllAction, connectMetaAction, disconnectMetaAction, forgetKeysAction, pasteKeyAction, saveKeysAction, signOutAction, testConnectionAction, useGoogleFileAction, useSigninAction, type Conn } from '@/actions/admin';
 import { syncSocialAction, updateProjectAction, weeklyReportAction } from '@/actions/crm';
 
 export type CR = { id: string; scope: string; repo: string; pr_number: number; pr_url: string; title: string; status: string; preview_url: string | null; created_by: string | null; created_at: string };
@@ -68,6 +68,16 @@ export function CheckAll({ count }: { count: number }) {
   );
 }
 
+/** One press, then only Allow on each page. */
+export const SignInAll = ({ names }: { names: string[] }) => (
+  <section className="card flex flex-wrap items-center justify-between gap-3 p-5">
+    <div className="min-w-0"><h2 className="text-sm font-semibold">Connect {names.length} services by signing in</h2><p className="mt-0.5 text-xs text-muted">{names.join(', ')}. No keys: each one opens its own page, you press Allow, and the next one opens.</p></div>
+    <a className="btn-primary btn-sm" href="/api/signin/all">Start</a>
+  </section>
+);
+
+export const GoogleFileButton = () => <ActionButton className="btn-primary btn-sm" run={useGoogleFileAction}>Use the file in Downloads</ActionButton>;
+
 export const SigninButton = ({ which, on }: { which: 'github' | 'vercel'; on: boolean }) => (
   <ActionButton className={on ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} run={() => useSigninAction(which, !on)}>{on ? 'Stop using this computer’s sign-in' : 'Use this computer’s sign-in'}</ActionButton>
 );
@@ -87,13 +97,15 @@ export function ConnRow({ c, extra }: { c: Conn; extra?: React.ReactNode }) {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold">{c.name}</span>{c.free && <span className="text-xs text-white/60">{c.free}</span>}</div>
           <p className="mt-0.5 text-xs text-muted">{c.detail}</p>
-          {!c.configured && <p className="mt-1.5 break-words font-mono text-xs text-white/60">{c.env.join(' · ')}{c.docs && <> · <a className="text-blue-300 hover:underline" target="_blank" rel="noreferrer" href={c.docs}>get key</a></>}</p>}
+          {!c.configured && !c.signin && <p className="mt-1.5 break-words font-mono text-xs text-white/60">{c.env.join(' · ')}{c.docs && <> · <a className="text-blue-300 hover:underline" target="_blank" rel="noreferrer" href={c.docs}>get key</a></>}</p>}
           {res && <p className={`mt-1.5 text-xs ${res.ok ? 'text-emerald-300' : 'text-red-300'}`}>{res.text}</p>}
         </div>
       </div>
-      <div className="flex shrink-0 gap-2">
+      <div className="flex shrink-0 flex-wrap gap-2">
         {extra}
-        {editable.length > 0 && <button className={c.configured ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} onClick={() => setOpen((o) => !o)} aria-expanded={open}>{open ? 'Close' : c.configured ? 'Edit' : 'Connect'}</button>}
+        {c.signin && !c.configured && <a className="btn-primary btn-sm" href={`/api/signin/${c.signin.id}`}>{c.signin.ended ? 'Sign in again' : 'Sign in'}</a>}
+        {c.signin?.on && <ActionButton className="btn-ghost btn-sm" confirm={`Disconnect ${c.name}?`} run={() => signOutAction(c.signin!.id)}>Sign out</ActionButton>}
+        {editable.length > (c.signin?.on ? 1 : 0) && <button className={c.configured || c.signin ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} onClick={() => setOpen((o) => !o)} aria-expanded={open}>{open ? 'Close' : c.configured ? 'Edit' : c.signin ? 'Use a key' : 'Connect'}</button>}
         {c.configured && <button className="btn-ghost btn-sm" disabled={busy} onClick={async () => { setBusy(true); const r = await testConnectionAction(c.id); setBusy(false); const text = r.ok ? String(r.data ?? 'OK') : r.error; setRes({ ok: r.ok, text }); if (!r.ok) toast(text, false); }}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlugZap className="h-3.5 w-3.5" />}Test</button>}
       </div>
     </div>

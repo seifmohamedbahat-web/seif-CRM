@@ -1,8 +1,9 @@
 // Runs the Claude Code that is installed on this computer. It builds demos and sites in ~/Seifo Sites and does file tasks
 // in a folder the owner confirmed. It gets file tools only (no shell, no web), and can write only inside its own folder.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { delimiter, join, resolve, sep } from 'node:path';
 import { sql } from './db';
 import { env } from './env';
@@ -51,30 +52,47 @@ export function friendly(msg: string): string {
   return msg;
 }
 
-/** Asks Claude Code for one word with the same sign-in a build uses. Costs next to nothing. */
-export function testClaudeCode(useKey: boolean): Promise<string> {
+let asking = 0;
+/** One answer from Claude Code with no tools and no files. */
+async function once(o: { prompt: string; model: string; useKey: boolean; system?: string; effort?: string; limitMs: number }): Promise<{ text: string; model: string }> {
   const exe = findClaude();
-  if (!isLocal() || !exe) return Promise.reject(new Error('Claude Code works only on your computer, with Claude Code installed.'));
-  if (useKey && !env('ANTHROPIC_API_KEY')) return Promise.reject(new Error('Claude Code is set to pay with a Claude API key, and there is none in Connections.'));
-  const js = /\.[cm]?js$/.test(exe);
-  return new Promise((ok, no) => {
-    const child = spawn(js ? process.execPath : exe, [...(js ? [exe] : []), '-p', '--output-format', 'json', '--model', 'haiku', '--tools', '', '--setting-sources', '', '--strict-mcp-config'], { env: childEnv(useKey), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
-    let out = '', err = '';
-    const timer = setTimeout(() => child.kill(), 60_000);
-    child.stdout.setEncoding('utf8').on('data', (d: string) => { out += d; });
-    child.stderr.setEncoding('utf8').on('data', (d: string) => { err += d; });
-    child.on('error', (e) => { clearTimeout(timer); no(e); });
-    child.on('close', () => {
-      clearTimeout(timer);
-      let r: { is_error?: boolean; result?: string } | null = null;
-      try { r = JSON.parse(out.slice(out.indexOf('{'))); } catch { /* it stopped before answering */ }
-      if (r && !r.is_error) ok(`Claude Code answered, paid with ${useKey ? 'your Claude API key' : 'its own sign-in'}`);
-      else no(new Error(friendly(r?.result || err.trim().slice(-300) || 'Claude Code gave no answer in a minute')));
+  if (!isLocal() || !exe) throw new Error('Claude Code works only on your computer, with Claude Code installed.');
+  while (asking >= 3) await new Promise((ok) => setTimeout(ok, 200)); // each one is a program of its own
+  asking++;
+  // A file, because Windows limits how long a command can be and the assistant's instructions list every tool.
+  const file = o.system ? join(tmpdir(), `seifo-${randomUUID()}.txt`) : '';
+  try {
+    if (file) writeFileSync(file, o.system!);
+    const js = /\.[cm]?js$/.test(exe);
+    return await new Promise((ok, no) => {
+      const child = spawn(js ? process.execPath : exe, [...(js ? [exe] : []), '-p', '--output-format', 'json', '--model', o.model, ...(o.effort ? ['--effort', o.effort] : []), ...(file ? ['--system-prompt-file', file] : []),
+        '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--no-session-persistence'], { env: childEnv(o.useKey), cwd: tmpdir(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      let out = '', err = '';
+      const timer = setTimeout(() => child.kill(), o.limitMs);
+      child.stdout.setEncoding('utf8').on('data', (d: string) => { out += d; });
+      child.stderr.setEncoding('utf8').on('data', (d: string) => { err += d; });
+      child.on('error', (e) => { clearTimeout(timer); no(e); });
+      child.on('close', () => {
+        clearTimeout(timer);
+        let r: { is_error?: boolean; result?: string; modelUsage?: Record<string, unknown> } | null = null;
+        try { r = JSON.parse(out.slice(out.indexOf('{'))); } catch { /* it stopped before answering */ }
+        if (r && !r.is_error) ok({ text: r.result ?? '', model: Object.keys(r.modelUsage ?? {}).find((m) => m.includes(o.model)) ?? o.model });
+        else no(new Error(friendly(r?.result || err.trim().slice(-300) || `Claude Code gave no answer in ${Math.round(o.limitMs / 1000)} seconds`)));
+      });
+      child.stdin.on('error', () => {});
+      child.stdin.end(o.prompt);
     });
-    child.stdin.on('error', () => {});
-    child.stdin.end('Reply with the single word OK');
-  });
+  } finally { asking--; if (file) rmSync(file, { force: true }); }
 }
+
+/** Asks Claude Code for one word with the same sign-in a build uses. Costs next to nothing. */
+export async function testClaudeCode(useKey: boolean): Promise<string> {
+  if (useKey && !env('ANTHROPIC_API_KEY')) throw new Error('Claude Code is set to pay with a Claude API key, and there is none in Connections.');
+  await once({ prompt: 'Reply with the single word OK', model: 'haiku', useKey, limitMs: 60_000 });
+  return `Claude Code answered, paid with ${useKey ? 'your Claude API key' : 'its own sign-in'}`;
+}
+/** What the agents think with when there is no AI key: Claude, through the sign-in of Claude Code on this computer. */
+export const askClaudeCode = (o: { system: string; prompt: string; model: string; effort: string }) => once({ ...o, useKey: false, limitMs: 150_000 });
 
 const running: Map<string, ChildProcess> = ((globalThis as { __ccRuns?: Map<string, ChildProcess> }).__ccRuns ??= new Map());
 const RULES = {

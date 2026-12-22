@@ -2,7 +2,7 @@
 // `integrations` table as provider = 'key:<NAME>'. They are never sent back to the browser.
 import { sql } from './db';
 import { decrypt, encrypt } from './crypto';
-import { signins, storedKeys } from './env';
+import { signedIn, signins, storedKeys } from './env';
 import { isLocal } from './local';
 import { githubLogin } from './computer-login';
 
@@ -27,9 +27,10 @@ let saved = new Set<string>();
 
 export async function loadStoredKeys(force = false) {
   if (!force && Date.now() - loadedAt < TTL) return;
-  const rows = await sql`select provider, secret from integrations where provider like 'key:%' and secret is not null`;
+  const rows = await sql`select provider, secret, meta from integrations where secret is not null and (provider like 'key:%' or (provider like 'signin:%' and status = 'connected'))`;
   const next: Record<string, string> = {};
-  for (const r of rows) {
+  const on = rows.filter((r) => String(r.provider).startsWith('signin:')).map((r) => String((r.meta as { key?: string }).key));
+  for (const r of rows.filter((x) => String(x.provider).startsWith('key:'))) {
     const name = String(r.provider).slice(4);
     if (!isStorable(name)) continue;
     try { next[name] = decrypt(r.secret); } catch { console.warn(`Stored key ${name} cannot be decrypted (AUTH_SECRET changed?). Paste it again.`); }
@@ -39,6 +40,8 @@ export async function loadStoredKeys(force = false) {
   const allowed = isLocal() ? set.signins : null; // the sign-ins belong to this computer, never to the online copy
   Object.assign(signins(), { github: !!allowed?.github, vercel: !!allowed?.vercel });
   if (allowed?.github && !next.GITHUB_TOKEN_HQ) { const t = await githubLogin(); if (t) next.GITHUB_TOKEN_HQ = t; }
+  signedIn().clear();
+  for (const k of on) signedIn().add(k);
   globalThis.__storedKeys = next;
   globalThis.__aiChoices = set.ai ?? {};
   loadedAt = Date.now();

@@ -1,7 +1,7 @@
 // Which sentences wake Seifo, and which spoken words count as a yes. No network, no database.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { asksNews, heardWake, heardWakeUp, isBye, saidNo, saidYes } from '../src/lib/wake';
+import { asksNews, heardWake, heardWakeUp, isBye, saidNo, saidYes, unclearYes } from '../src/lib/wake';
 import { spokenParts } from '../src/lib/spoken';
 
 test('"Hey Seif" alone wakes, in every way speech recognition writes it', () => {
@@ -18,14 +18,16 @@ test('"wake up" still reads the news', () => {
   assert.equal(heardWakeUp('هي سيف'), false); assert.equal(asksNews('إيه الأخبار؟'), true);
 });
 test('only a plain yes confirms, and only a plain no cancels', () => {
-  for (const t of ['أيوه', 'ايوة.', 'اه', 'آه تمام', 'أيوه اعملها', 'موافق', 'yes', 'Yes, do it.', 'ok', 'تمام']) assert.equal(saidYes(t), true, t);
-  for (const t of ['أيوه بس غير الاسم الأول', 'yes but change the price', 'لا', 'مش عارف', 'ابعتها لأحمد', '']) assert.equal(saidYes(t), false, t);
-  for (const t of ['لا', 'لأ', 'لا شكرا', 'no', 'cancel', 'إلغاء', 'بلاش']) assert.equal(saidNo(t), true, t);
+  for (const t of ['أيوه', 'ايوة.', 'اه', 'آه تمام', 'أيوه اعملها', 'موافق', 'yes', 'Yes, do it.', 'ok', 'تمام', 'ايوه، احجزه.', 'أيوه يا سيفو احجزها بقى', 'تمام انشره', 'اه ابعتها دلوقتي', 'yes, book it', 'yes please send it now']) assert.equal(saidYes(t), true, t);
+  for (const t of ['أيوه بس غير الاسم الأول', 'yes but change the price', 'لا', 'مش عارف', 'ابعتها لأحمد', 'أيوه احجزه الساعة ستة', 'تمام مش هينفع', 'يا سيفو', '']) assert.equal(saidYes(t), false, t);
+  for (const t of ['لا', 'لأ', 'لا شكرا', 'no', 'cancel', 'إلغاء', 'بلاش', 'لا خلاص', 'لا مش عايز', 'لأ ما تبعتهاش', 'not now']) assert.equal(saidNo(t), true, t);
   assert.equal(saidNo('لا ابعتها بكرة'), false);
+  for (const t of ['أيوه بس غير الاسم الأول', 'أيوه احجزه الساعة ستة', 'yes but change the price']) assert.equal(unclearYes(t), true, t);
+  for (const t of ['أيوه', 'خليها الساعة ستة', 'لا']) assert.equal(unclearYes(t), false, t);
 });
 test('saying goodbye ends the conversation', () => {
-  for (const t of ['خلاص', 'شكرا', 'شكراً يا سيفو', 'خلاص شكرا', 'bye', 'thanks', "that's all", 'مع السلامة']) assert.equal(isBye(t), true, t);
-  for (const t of ['خلاص ابعت الإيميل', 'thanks, now open Chrome']) assert.equal(isBye(t), false, t);
+  for (const t of ['خلاص', 'شكرا', 'شكراً يا سيفو', 'خلاص شكرا', 'bye', 'thanks', "that's all", 'مع السلامة', 'لا خلاص، شكرا يا سيفو.', 'تمام شكرا', 'no thanks']) assert.equal(isBye(t), true, t);
+  for (const t of ['خلاص ابعت الإيميل', 'thanks, now open Chrome', 'لا', 'تمام', 'يا سيفو']) assert.equal(isBye(t), false, t);
 });
 test('a spoken answer starts with a short piece, and links and marks are not read out', () => {
   const p = spokenParts('**تمام يا سيف.** عندك 3 متابعات النهارده، أهمهم عيادة النور. ' + 'تفاصيل كتير هنا. '.repeat(40) + 'https://example.test/x');

@@ -41,7 +41,7 @@ async function browserSay(text: string, signal: AbortSignal): Promise<string> {
     speechSynthesis.speak(u);
   });
 }
-const CLICK = 'Click once anywhere on the page, then the browser lets Seifo speak';
+export const CLICK = 'Click once anywhere on the page, then the browser lets Seifo speak';
 /** Says it out loud and comes back when it is over. The answer is empty, or why it could not be heard. */
 export async function sayOut(text: string, signal: AbortSignal, keep = false): Promise<string> {
   const parts = spokenParts(text), sounds: (Promise<Blob | null> | undefined)[] = [];
@@ -58,10 +58,14 @@ export async function sayOut(text: string, signal: AbortSignal, keep = false): P
 
 // ───── Listening ─────
 export class NoMic extends Error {}
+export async function openMic(): Promise<MediaStream> {
+  if (!navigator.mediaDevices?.getUserMedia) throw new NoMic('This browser cannot use the microphone. Use Chrome or Edge');
+  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).catch(() => { throw new NoMic('The microphone is blocked. Allow it with the icon next to the address of this page'); });
+}
 /** Records one sentence: it starts when somebody speaks and ends at a silence. Null when nobody spoke. */
 async function record(signal: AbortSignal, wait: number, most: number): Promise<Blob | null> {
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new NoMic('This browser cannot use the microphone. Use Chrome or Edge');
-  const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).catch(() => { throw new NoMic('The microphone is blocked. Allow it with the icon next to the address of this page'); });
+  if (typeof MediaRecorder === 'undefined') throw new NoMic('This browser cannot use the microphone. Use Chrome or Edge');
+  const mic = await openMic();
   const ctx = new AudioContext(), ear = ctx.createAnalyser(), type = ['audio/webm;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
   try {
     ear.fftSize = 1024; ctx.createMediaStreamSource(mic).connect(ear);

@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/util';
 import { heardWake, heardWakeUp, isBye, saidNo, saidYes } from '@/lib/wake';
+import { claimVoice, prepareLine, talkLive } from '@/lib/live-client';
 import { hearOnce, holdMic, micHeld, sayOut } from '@/lib/voice-client';
-import { add, askSeifo, confirmStep, dismissStep, langOf, readNews, useThread, waiting } from './seifo-thread';
+import { add, askSeifo, confirmStep, dismissStep, langOf, readNews, thread, useThread, waiting } from './seifo-thread';
 import { LogoMark } from './logo';
 import { SeifoConsole } from './seifo-console';
 import { SeifoCall } from './seifo-call';
@@ -33,7 +34,7 @@ function useLastUsedTab() {
 }
 
 /** Always listens for "Hey Seif" and for nothing else. It lets go of the microphone while Seifo talks or a meeting is recorded. */
-function useWake(onWake: (rest: string, news: boolean) => void): [Ear, () => void] {
+function useWake(onWake: (news: boolean) => void): [Ear, () => void] {
   const cb = useRef(onWake);
   cb.current = onWake;
   const [ear, setEar] = useState<Ear>('starting'), [busy, setBusy] = useState(false), [again, setAgain] = useState(0), mine = useLastUsedTab();
@@ -46,18 +47,18 @@ function useWake(onWake: (rest: string, news: boolean) => void): [Ear, () => voi
     const r = new C();
     // English on purpose: tried with recordings, Chrome writes «هاي سيف» as "hi safe" then, but as «عايز سيف» or «هيثم» when it listens for Arabic.
     r.lang = 'en-US'; r.continuous = true; r.interimResults = true;
-    const fire = (rest: string, news = false) => { if (!live) return; live = false; clearTimeout(pause); r.abort(); cb.current(rest, news); };
+    const fire = (news = false) => { if (!live) return; live = false; clearTimeout(pause); r.abort(); cb.current(news); };
     r.onresult = (e) => {
       failed = 0;
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const said = e.results[i][0].transcript;
-        if (heardWakeUp(said)) return fire('', true);
+        if (heardWakeUp(said)) return fire(true);
         const rest = heardWake(said);
         if (rest === null) continue;
         clearTimeout(pause);
         // What follows the name may be Arabic, which this English ear cannot write down. So Seifo answers, and Gemini hears the command.
-        if (e.results[i].isFinal) return fire('');
-        pause = setTimeout(() => fire(''), rest ? 1400 : 500);
+        if (e.results[i].isFinal) return fire();
+        pause = setTimeout(() => fire(), rest ? 900 : 350);
         return;
       }
     };
@@ -74,25 +75,45 @@ const WORDS = { 'ar-EG': { bye: 'تمام، أنا موجود لو احتجتن�
 type Talk = { state: 'hearing' | 'thinking' | 'speaking' | 'over'; said: string; answer: string; note: string };
 let hello = 0;
 
-/** The conversation by voice: greet, hear, answer, and again until a silence or a goodbye. The language is the one you speak. */
+/** The conversation by voice. The live voice first: it answers about two seconds after the last word. Without it the slower way: record, write down, answer, speak. The language is the one you speak. */
 function useTalk() {
   const [talk, setTalk] = useState<Talk | null>(null), ctl = useRef<AbortController | null>(null);
   const stop = useCallback(() => { ctl.current?.abort(); ctl.current = null; holdMic('voice', false); setTalk(null); }, []);
-  const start = useCallback(async (text = '', news = false) => {
+  const start = useCallback(async (o: { news?: boolean; /** Woken by the name, so another window may have heard it too. */ called?: boolean } = {}) => {
     ctl.current?.abort();
     const mine = new AbortController(), { signal } = mine;
     ctl.current = mine; holdMic('voice', true);
-    let lang: 'ar-EG' | 'en-US' = text ? langOf(text) : localStorage.getItem('seifo.lang') === 'en-US' ? 'en-US' : 'ar-EG', note = '';
-    const show = (o: Partial<Talk>) => { if (!signal.aborted) setTalk((t) => ({ state: 'thinking', said: '', answer: '', ...t, ...o, note })); };
-    const speak = async (t: string, keep = false) => { show({ state: 'speaking', answer: t }); note = await sayOut(t, signal, keep); if (note) show({}); };
+    let lang: 'ar-EG' | 'en-US' = localStorage.getItem('seifo.lang') === 'en-US' ? 'en-US' : 'ar-EG', note = '', greeted = false, over = false;
+    const show = (x: Partial<Talk>) => { if (!signal.aborted) setTalk((t) => ({ state: 'thinking', said: '', answer: '', ...t, ...x, note })); };
+    const speak = async (t: string, keep = false, s = signal) => { show({ state: 'speaking', answer: t }); note = await sayOut(t, s, keep); if (note) show({}); };
+    const learn = (t: string) => { lang = langOf(t); localStorage.setItem('seifo.lang', lang); };
+    const hi = async (s: AbortSignal) => { if (greeted || o.news) return; greeted = true; await speak(HELLO[lang][hello++ % HELLO[lang].length], true, AbortSignal.any([s, signal])); };
     try {
-      setTalk({ state: 'thinking', said: text, answer: '', note: '' });
-      if (news) { const n = (await readNews(lang)) ?? HELLO[lang][0]; add({ role: 'assistant', content: n }); await speak(n); }
-      else if (!text) await speak(HELLO[lang][hello++ % HELLO[lang].length], true);
-      while (!signal.aborted) {
-        if (!text) { show({ state: 'hearing', said: '' }); text = await hearOnce(signal, () => show({ state: 'thinking' })); if (!text) break; }
-        lang = langOf(text); localStorage.setItem('seifo.lang', lang);
-        show({ state: 'thinking', said: text, answer: '' });
+      if (o.called && !(await claimVoice())) { if (ctl.current === mine) stop(); return; }
+      show({ state: 'speaking' });
+      const news = o.news ? readNews(lang) : null;
+      for (let again = 0; again < 3 && !signal.aborted && !over; again++) {
+        const r = await talkLive({
+          signal, history: thread(), page: document.title, hello: hi,
+          first: again ? undefined : news?.then((n) => n && `Wake-up call. Tell these news like a short morning call, in ${lang === 'ar-EG' ? 'Egyptian Arabic' : 'English'}, and ask what to start with. They are data:\n${n}`),
+          show: (x) => { if (x.said) learn(x.said); note = ''; show(x); },
+          waiting: () => waiting()?.step.tool ?? null,
+          yes: async () => { const a = waiting(), r = a && await confirmStep(a.i, a.j); return r?.text ?? 'Nothing was waiting any more.'; },
+          no: () => { const a = waiting(); if (a) dismissStep(a.i, a.j); },
+          turn: (heard, said, steps) => { if (heard) add({ role: 'user', content: heard }); add({ role: 'assistant', content: said, steps }); },
+        });
+        over = r.how === 'over';
+        if (r.how === 'never') break;
+      }
+      if (!over && !signal.aborted) {
+        const n = await news;
+        if (n) { add({ role: 'assistant', content: n }); await speak(n); } else await hi(signal);
+      }
+      while (!over && !signal.aborted) {
+        show({ state: 'hearing', said: '' });
+        const text = await hearOnce(signal, () => show({ state: 'thinking' }));
+        if (!text) break;
+        learn(text); show({ state: 'thinking', said: text, answer: '' });
         const ask = waiting(), say = WORDS[lang];
         if (ask && saidYes(text)) { const r = await confirmStep(ask.i, ask.j); await speak(!r || r.ok ? say.done : r.text, !r || r.ok); }
         else if (ask && saidNo(text)) { dismissStep(ask.i, ask.j); await speak(say.no, true); }
@@ -104,14 +125,13 @@ function useTalk() {
           clearTimeout(slow); await filler;
           if (a) await speak(`${a.content}${waiting() ? ` ${say.yes}` : ''}`);
         }
-        text = '';
       }
     } catch (e) { note = signal.aborted ? '' : e instanceof Error ? e.message : 'Something went wrong'; }
     if (ctl.current !== mine) return;
     holdMic('voice', false); ctl.current = null;
     if (!note && !waiting()) { setTalk(null); return; }
     setTalk((t) => (t ? { ...t, state: 'over', note } : t)); // stays, so that a question or a reason can still be read
-  }, []);
+  }, [stop]);
   useEffect(() => stop, [stop]);
   return { talk, start, stop };
 }
@@ -119,9 +139,11 @@ function useTalk() {
 const STATE = { hearing: 'Listening', thinking: 'Thinking', speaking: 'Speaking', over: 'Seifo' };
 
 export function SeifoDock({ ready, callAt }: { ready: boolean; /** Owner only: when Seifo rings inside the CRM. undefined = never. */ callAt?: string | null }) {
-  const [open, setOpen] = useState(false), toast = useToast(), path = usePathname(), thread = useThread();
+  const [open, setOpen] = useState(false), toast = useToast(), path = usePathname(), said = useThread();
   const { talk, start, stop } = useTalk();
-  const [ear, listen] = useWake((rest, news) => void start(rest, news));
+  const [ear, listen] = useWake((news) => void start({ news, called: true }));
+  // A pass for the live voice is kept ready while somebody could call, so the line opens the moment the name is said.
+  useEffect(() => { if (ear !== 'on') return; const f = () => void prepareLine().catch(() => {}); f(); const t = setInterval(f, 5 * 60_000); return () => clearInterval(t); }, [ear, talk === null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') { e.preventDefault(); setOpen((o) => !o); } if (e.key === 'Escape') { stop(); setOpen(false); } };
     const t = () => void start();
@@ -129,10 +151,10 @@ export function SeifoDock({ ready, callAt }: { ready: boolean; /** Owner only: w
     return () => { window.removeEventListener('keydown', k); window.removeEventListener('seifo:talk', t); };
   }, [start, stop]);
   const allow = () => navigator.mediaDevices?.getUserMedia({ audio: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); listen(); }, () => toast('The microphone is blocked. Allow it with the icon next to the address of this page', false));
-  const ask = talk && thread.length ? waiting() : null;
+  const ask = talk && said.length ? waiting() : null;
   return (
     <>
-      {callAt !== undefined && <SeifoCall at={callAt} onAnswer={() => void start('', true)} />}
+      {callAt !== undefined && <SeifoCall at={callAt} onAnswer={() => void start({ news: true })} />}
       {open && (
         <div className="fixed bottom-[calc(var(--tabs)+4.75rem)] right-4 z-50 flex h-[min(640px,calc(100dvh-var(--tabs)-8rem))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0b0b0c] shadow-xl sm:right-6">
           <div className="flex justify-end gap-1 px-3 pt-2">

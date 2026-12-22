@@ -12,6 +12,7 @@ const subs = new Set<() => void>(), NONE: Msg[] = [];
 const tell = () => subs.forEach((f) => f());
 const set = (next: Msg[]) => { msgs = next; tell(); };
 const sub = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+export const thread = () => msgs;
 export const useThread = () => useSyncExternalStore(sub, () => msgs, () => NONE);
 export const useThinking = () => useSyncExternalStore(sub, () => busy, () => false);
 const think = async <T,>(f: () => Promise<T>) => { busy = true; tell(); try { return await f(); } finally { busy = false; tell(); } };

@@ -22,11 +22,21 @@ export const heardWakeUp = (text: string) => NEWS.test(text);
 /** Asking for the news in a normal sentence. */
 export const asksNews = (text: string) => text.length < 60 && /(what'?s|what is|tell me|give me).{0,12}\bnews\b|what'?s new|(ايه|إيه|اي|قول ?ل?ي|هات).{0,10}(ال)?[اأ]خبار|[اأ]خبار (النهارده|ايه|إيه)|(ايه|إيه) الجديد/iu.test(text);
 
-// The whole sentence has to be a yes. "Yes, but change the price" is a new wish, not a yes.
-const only = (words: string) => new RegExp(String.raw`^[\s,.!?،؟]*(?:(?:${words})[\s,.!?،؟]*){1,4}$`, 'iu');
-const YES = only(String.raw`[اأإآ]يو[هة]|[اآأ]ه|نعم|تمام|ماشي|موافق|اكيد|أكيد|اعملها|اعمله|ابعتها|ابعته|نفذ|اتفضل|يلا|yes|yeah|yep|yup|ok|okay|sure|confirm|do it|go ahead|please`);
-const NO = only(String.raw`ل[اأآ]|لاء|بلاش|[إا]لغاء|[إا]لغي|كنسل|شكر[اًا]+|no|nope|cancel|stop|don'?t|thanks|thank you`);
-const BYE = only(String.raw`خلاص|شكر[اًا]+|يا ?سيفو|يا ?سيف|متشكر|تسلم|بس كده|كفاية|مع السلامة|سلام|باي|bye|goodbye|thanks|thank you|that'?s all|stop|seifo|seif`);
-export const saidYes = (t: string) => YES.test(t);
-export const saidNo = (t: string) => !saidYes(t) && NO.test(t);
-export const isBye = (t: string) => BYE.test(t);
+// The whole sentence has to be a yes. "Yes, but change the price" is a new wish, not a yes. So every word must be known: at least one that counts, the others only polite.
+const SEP = String.raw`[\s,.!?،؟]`;
+function only(core: string, more = POLITE) {
+  const whole = new RegExp(String.raw`^${SEP}*(?:(?:${core}|${more})(?:${SEP}+|$)){1,8}$`, 'iu'), one = new RegExp(String.raw`(?:^|${SEP})(?:${core})(?=$|${SEP})`, 'iu');
+  return (t: string) => whole.test(t) && one.test(t);
+}
+const POLITE = String.raw`يا ?(?:سيفو|سيف|باشا|عم|معلم|ريس|[أا]سطى|برنس|حبيبي)|سيفو|سيف|بقى|بقا|خلاص|كد[هة]|دلوقتي?|حالا|من فضلك|لو سمحت|هو|هي|د[هي]|قشط[هة]|صح|شكر[اًا]+|please|now|it|that|right|correct|seifo|seif|thanks|thank you`;
+const AGREE = String.raw`[اأإآ]يو[هةا]|[اآأ]ه|نعم|تمام|ماشي|موافق|[اأ]كيد|طبع[اًا]+|حاضر|yes|yeah|yep|yup|ok|okay|sure|go ahead`;
+/** «ابعتها», «احجزه», "send it": what somebody says instead of a yes. */
+const DOING = String.raw`(?:[إا]عمل|[إا]بعت|[إا]حجز|[أا]نشر|سج+ل|نف+ذ|شغ+ل|[إا]فتح|[إا]مسح|[إا]حذف|[أا]كتب|وافق)(?:ه|ها|هم|هالي|هولي|لي|لي عليها)?|[إا]تفضل|يلا|confirm(?: it)?|do it|go|(?:book|send|publish|post|approve|delete|open|save|write) (?:it|them)`;
+const REFUSE = String.raw`ل[اأآ]|لاء|بلاش|[إا]لغاء|[إا]لغي(?:ه|ها)?|كنسل|استن[ىي]|مش (?:عاي[زز]|دلوقتي?|لازم)(?:ه|ها)?|م?ا? ?ت(?:عمل|بعت|حجز|نشر|مسح)(?:ه|ها|هم)?و?ش(?: حاجة)?|no|nope|cancel(?: it)?|stop|don'?t(?: do it| send it)?|not now|never ?mind`;
+const LEAVE = String.raw`خلاص|شكر[اًا]+|متشكر(?:ين)?|تسلم|بس كد[هة]|كفاي[هة]|مع السلام[هة]|سلام|باي|bye|goodbye|thanks|thank you|that'?s all|stop`;
+const yes = only(`${AGREE}|${DOING}`), no = only(String.raw`${REFUSE}|شكر[اًا]+|thanks|thank you`), bye = only(LEAVE, String.raw`${POLITE}|ل[اأآ]|لاء|no|${AGREE}`), anyYes = new RegExp(String.raw`(?:^|${SEP})(?:${AGREE})(?=$|${SEP})`, 'iu');
+export const saidYes = (t: string) => yes(t);
+export const saidNo = (t: string) => !yes(t) && no(t);
+export const isBye = (t: string) => bye(t);
+/** There is a yes in it, and something else too. */
+export const unclearYes = (t: string) => anyYes.test(t) && !yes(t) && !bye(t);

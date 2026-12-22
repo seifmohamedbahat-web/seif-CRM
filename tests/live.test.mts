@@ -10,6 +10,7 @@ Object.assign(process.env, { DATABASE_URL: `postgres://postgres:postgres@127.0.0
 const { sql } = await import('../src/lib/db');
 const { applySchema } = await import('../src/lib/apply-schema');
 const { claimVoice, liveTool, openLine, VOICES } = await import('../src/lib/agents/live');
+const { PASS_MINUTES } = await import('../src/lib/live-talk');
 const { toolsFor } = await import('../src/lib/agents/tools');
 const { wakeAll } = await import('../src/lib/llm');
 
@@ -31,9 +32,11 @@ after(async () => { await sql.end(); await server.stop(); await db.close(); });
 
 test('a conversation starts with rules, voice and tools that are fixed on the server, and the page never sees the key', async () => {
   const l = await openLine(owner, {}), a = asked[0], setup = a.body.bidiGenerateContentSetup;
-  assert.equal(l.token, 'auth_tokens/for-gemini-4-live'); assert.equal(l.model, 'gemini-4-live');
+  assert.equal(l.token, 'auth_tokens/for-gemini-3.8-live'); assert.equal(l.model, 'gemini-3.8-live');
   assert.match(a.url, /\/v1beta\/auth_tokens$/); assert.ok(!a.url.includes(KEY) && !JSON.stringify(l).includes(KEY));
-  assert.equal(a.body.uses, 1); assert.ok(new Date(a.body.expireTime).getTime() - Date.now() <= 31 * 60_000); assert.ok(new Date(a.body.newSessionExpireTime).getTime() - Date.now() <= 3 * 60_000);
+  assert.equal(a.body.uses, 1); assert.ok(new Date(a.body.expireTime).getTime() - Date.now() <= 61 * 60_000);
+  const open = new Date(a.body.newSessionExpireTime).getTime() - Date.now(); assert.ok(open > PASS_MINUTES * 60_000 && open <= 31 * 60_000, 'a pass made ahead is still good when the name is said');
+  assert.equal(setup.historyConfig.initialHistoryInClientContent, true, 'the page sends what was said before');
   assert.deepEqual(setup.generationConfig.responseModalities, ['AUDIO']); assert.ok(setup.inputAudioTranscription && setup.outputAudioTranscription);
   assert.ok(VOICES.includes(setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName));
   const names = setup.tools[0].functionDeclarations.map((t: any) => t.name);
@@ -45,17 +48,12 @@ test('a team member gets only the tools of the role', async () => {
   assert.ok(names.includes('generate_content') && !names.includes('get_profit') && !names.some((n: string) => n.startsWith('computer_')));
   assert.deepEqual(await liveTool(writer, 'get_profit', {}), { ok: false, result: 'Forbidden: role content cannot use get_profit' });
 });
-test('what was said before is remembered, but not without end', async () => {
-  await openLine(owner, { history: [...Array.from({ length: 30 }, (_, i) => ({ role: 'user' as const, content: `old ${i} ` + 'x'.repeat(2000) })), { role: 'assistant', content: 'The demo of Nour Clinic is ready' }] });
-  const text = asked[0].body.bidiGenerateContentSetup.systemInstruction.parts[0].text;
-  assert.match(text, /The demo of Nour Clinic is ready/); assert.ok(!text.includes('old 3 ')); assert.ok(text.length < 14_000, `${text.length} characters`);
-});
 test('when one voice model is used up the next one answers, and the used up one is left alone for a while', async () => {
-  refuse['gemini-4-live'] = [429, 'Quota exceeded for GenerateRequestsPerDay'];
-  assert.equal((await openLine(owner, {})).model, 'gemini-live-1');
-  asked = []; assert.equal((await openLine(owner, {})).model, 'gemini-live-1'); assert.deepEqual(asked.map((a) => a.model), ['gemini-live-1']);
-  wakeAll(); refuse = {}; assert.equal((await openLine(owner, { failed: 'gemini-4-live', why: 'You exceeded your current quota' })).model, 'gemini-live-1', 'the page says which one hung up');
-  wakeAll(); refuse = Object.fromEntries(['gemini-4-live', 'gemini-live-1', 'gemini-3.8-live'].map((m) => [m, [503, 'busy']])); await assert.rejects(openLine(owner, {}), /busy|voice/i);
+  refuse['gemini-3.8-live'] = [429, 'Quota exceeded for GenerateRequestsPerDay'];
+  assert.equal((await openLine(owner, {})).model, 'gemini-4-live');
+  asked = []; assert.equal((await openLine(owner, {})).model, 'gemini-4-live'); assert.deepEqual(asked.map((a) => a.model), ['gemini-4-live']);
+  wakeAll(); refuse = {}; assert.equal((await openLine(owner, { failed: 'gemini-3.8-live', why: 'You exceeded your current quota' })).model, 'gemini-4-live', 'the page says which one hung up');
+  wakeAll(); refuse = Object.fromEntries(['gemini-3.8-live', 'gemini-4-live', 'gemini-3.1-flash-live-preview'].map((m) => [m, [503, 'busy']])); await assert.rejects(openLine(owner, {}), /busy|voice/i);
 });
 test('a tool runs as the person who talks, and its answer is not endless', async () => {
   const r = await liveTool(owner, 'crm_overview', {});

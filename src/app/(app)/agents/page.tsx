@@ -23,7 +23,7 @@ export default async function Agents() {
   const s = await getSettings();
   const runs = await sql`select id, agent, status, input, output, error, started_at, finished_at, created_by from agent_runs order by started_at desc limit 14`;
   const running = runs.some((r) => r.status === 'running' && (r.agent.startsWith('lead') || r.agent === 'study-and-write'));
-  const ai = { smart: pick('smart'), fast: pick('fast'), code: pick('code') };
+  const ai = { smart: pick('smart'), fast: pick('fast') };
   const none = ai.smart.provider === 'template';
   const cc = claudeCodeReady();
   const roster: { name: string; desc: string; ok: boolean; need?: string; note?: string; limited?: boolean }[] = [
@@ -36,7 +36,7 @@ export default async function Agents() {
     { name: 'Cold email outreach', desc: 'Sends approved emails daily, capped, with unsubscribe', ok: !!emailProvider(), need: 'RESEND_API_KEY or SMTP_*' },
     { name: 'Instagram and LinkedIn messages', desc: 'Drafts messages you send by hand (no bulk automation)', ok: true },
     { name: 'Reply classifier', desc: 'Interested / not now / unsubscribe → stops sequence, drafts reply', ok: true, limited: none, note: none ? 'Keyword rules until an AI is connected' : `Working on ${ai.fast.model}` },
-    { name: 'Builder', desc: 'Claude Code builds sites on this computer; live sites change through GitHub', ok: cc || has('GITHUB_TOKEN_HQ') || has('GITHUB_TOKEN_CLIENTS'), need: 'Claude Code or GITHUB_TOKEN_HQ', note: cc ? 'Claude Code found on this computer' : undefined },
+    { name: 'Builder', desc: 'Runs only on Claude Code: builds sites on this computer and changes live sites through GitHub', ok: cc, need: 'Claude Code on this computer', note: cc ? 'Claude Code found on this computer' : undefined },
   ];
   return (
     <>

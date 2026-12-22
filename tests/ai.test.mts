@@ -15,7 +15,7 @@ const { sql } = await import('../src/lib/db');
 const { applySchema } = await import('../src/lib/apply-schema');
 const { startResearch, syncRun, syncAllRunning } = await import('../src/lib/agents/leads');
 const { studyLead, studyAndDraft } = await import('../src/lib/agents/study');
-const { buildLeadDemo, buildSite } = await import('../src/lib/agents/sites');
+const { buildLeadDemo, buildSite, editSite } = await import('../src/lib/agents/sites');
 const { buildFile, childEnv } = await import('../src/lib/claude-code');
 const { confirmLabel, runTool, toolsFor } = await import('../src/lib/agents/tools');
 const pc = await import('../src/lib/computer');
@@ -132,6 +132,44 @@ test('a Claude Code account with no credit gives a clear message', async () => {
   await until(async () => (await sql`select status from builds where id = ${id}`)[0].status === 'failed');
   assert.match((await sql`select result from builds where id = ${id}`)[0].result, /no credit/);
   await assert.rejects(() => buildSite('x', 'y', { model: 'sonnet; rm', effort: 'low' }, me), /Pick a model/);
+});
+
+test('Claude Code changes a live site: private copy, pull request, main branch untouched', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { existsSync, readFileSync } = await import('node:fs');
+  const origin = join(tmp, 'gh', 'acme', 'shop.git'), work = join(tmp, 'work');
+  const g = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
+  mkdirSync(origin, { recursive: true }); mkdirSync(work);
+  g(origin, 'init', '--bare', '-b', 'trunk'); g(work, 'init', '-b', 'trunk');
+  writeFileSync(join(work, 'page.html'), 'old'); g(work, 'add', '-A'); g(work, 'commit', '-m', 'first'); g(work, 'push', origin.replaceAll('\\', '/'), 'trunk');
+  const main = g(origin, 'rev-parse', 'trunk');
+  Object.assign(process.env, { GITHUB_GIT_BASE: 'file:///' + join(tmp, 'gh').replaceAll('\\', '/').replace(/^\//, ''), GITHUB_API_BASE: 'http://github.test', GITHUB_TOKEN_HQ: 'secret-token' });
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (u: string, i: RequestInit = {}) => { if (!String(u).startsWith('http://github.test')) return real(u, i); calls.push({ url: String(u), body: JSON.parse(String(i.body)) }); return Response.json({ number: 7, html_url: 'https://github.test/pr/7', head: { sha: 'x' } }); }) as typeof fetch;
+  const wait = async (id: string) => { await until(async () => (await sql`select status from builds where id = ${id}`)[0].status !== 'running'); return (await sql`select * from builds where id = ${id}`)[0]; };
+  const o = { model: 'opus', effort: 'high' };
+
+  const b = await wait(await editSite('acme/shop', 'hq', 'Make a new home page', o, me));
+  assert.deepEqual([b.status, b.kind, b.repo, b.scope], ['done', 'repo', 'acme/shop', 'hq'], b.result);
+  const [cr] = await sql`select * from change_requests where repo = 'acme/shop'`;
+  assert.deepEqual([cr.pr_number, cr.status, calls.at(-1)!.body.base], [7, 'open', 'trunk']);
+  assert.equal(g(origin, 'rev-parse', 'trunk'), main, 'the live branch did not move');
+  assert.equal(g(origin, 'rev-parse', cr.branch), cr.head_sha);
+  assert.equal(existsSync(join(b.folder, '.git')), false, 'Git data is outside the folder Claude Code writes in');
+  const seen = readFileSync(join(b.folder, 'index.html'), 'utf8');
+  assert.equal(/secret-token|GIT_CONFIG|GITHUB/.test(seen), false, 'Claude Code never gets the token');
+  assert.equal(readFileSync(`${b.folder}.git/config`, 'utf8').includes('extraheader'), false);
+
+  const again = await wait(await buildSite('', 'Make it shorter', o, me, b.id));
+  assert.equal(again.status, 'done', again.result);
+  const [cr2] = await sql`select * from change_requests where repo = 'acme/shop'`;
+  assert.notEqual(cr2.head_sha, cr.head_sha, 'the same pull request got the second change');
+  await sql`update change_requests set status = 'merged' where id = ${cr.id}`;
+  await assert.rejects(() => buildSite('', 'More', o, me, b.id), /already published/);
+  const env = await wait(await editSite('acme/shop', 'hq', 'WRITE ENV', o, me));
+  assert.match(env.result, /may hold secrets/);
+  await assert.rejects(() => editSite('../x', 'hq', 'y', o, me), /Pick a site/);
+  globalThis.fetch = real; delete process.env.GITHUB_TOKEN_HQ; delete process.env.GITHUB_API_BASE; delete process.env.GITHUB_GIT_BASE;
 });
 
 test('previews never leave the site folder', () => {

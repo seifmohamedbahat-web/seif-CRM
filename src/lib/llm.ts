@@ -9,8 +9,8 @@ export type Msg = { role: Role; content: string; toolCalls?: ToolCall[]; toolCal
   /** Claude's untouched content blocks. Thinking blocks must be replayed exactly, so tool turns send these back as is. */
   raw?: Anthropic.Beta.BetaContentBlock[] };
 export type ToolDef = { name: string; description: string; parameters: Record<string, unknown> };
-/** fast = classification · smart = writing · chat = the assistant · code = the Builder agent */
-export type Tier = 'fast' | 'smart' | 'chat' | 'code';
+/** fast = classification · smart = writing · chat = the assistant. The Builder is not here: it runs on Claude Code only. */
+export type Tier = 'fast' | 'smart' | 'chat';
 export type Provider = 'anthropic' | 'gemini' | 'openai' | 'groq' | 'openrouter' | 'custom' | 'template';
 export const PROVIDER_NAME: Record<Provider, string> = { anthropic: 'Claude', gemini: 'Gemini', openai: 'ChatGPT', groq: 'Groq', openrouter: 'OpenRouter', custom: 'Custom endpoint', template: 'No AI key' };
 
@@ -26,7 +26,7 @@ export function parseChoice(choice?: string | null): { provider: Provider; model
 export function pick(tier: Tier, choice?: string | null): { provider: Provider; model: string } {
   const saved = globalThis.__aiChoices ?? {};
   const p = activeProvider();
-  return parseChoice(choice) ?? parseChoice({ fast: saved.fast, smart: saved.writing, chat: saved.chat, code: saved.code }[tier]) ?? { provider: p, model: model(p, tier) };
+  return parseChoice(choice) ?? parseChoice({ fast: saved.fast, smart: saved.writing, chat: saved.chat }[tier]) ?? { provider: p, model: model(p, tier) };
 }
 
 export function activeProvider(): Provider {
@@ -40,10 +40,10 @@ export function activeProvider(): Provider {
   return 'template';
 }
 
-const MODELS: Record<Exclude<Provider, 'template'>, { fast: string; smart: string; chat?: string; code?: string }> = {
+const MODELS: Record<Exclude<Provider, 'template'>, { fast: string; smart: string; chat?: string }> = {
   openai: { fast: '', smart: '' }, // no guess: used only with a model the owner picked
   custom: { fast: env('LLM_MODEL') || 'default', smart: env('LLM_MODEL') || 'default' },
-  anthropic: { fast: 'claude-haiku-5-5', smart: 'claude-sonnet-5-6', code: 'claude-opus-5-6' },
+  anthropic: { fast: 'claude-haiku-5-5', smart: 'claude-sonnet-5-6' },
   gemini: { fast: 'gemini-flash-latest', smart: 'gemini-flash-latest' },
   groq: { fast: 'llama-3.3-70b-versatile', smart: 'llama-3.3-70b-versatile' },
   openrouter: { fast: 'meta-llama/llama-3.3-70b-instruct:free', smart: 'meta-llama/llama-3.3-70b-instruct:free' },
@@ -124,7 +124,7 @@ export function claudeError(e: unknown): Error {
   return e instanceof Error ? e : new Error(String(e));
 }
 
-const EFFORT: Record<Tier, 'low' | 'medium'> = { fast: 'low', smart: 'medium', chat: 'medium', code: 'medium' };
+const EFFORT: Record<Tier, 'low' | 'medium'> = { fast: 'low', smart: 'medium', chat: 'medium' };
 /** Models that can hand a declined request to another model on the server. */
 const FALLBACK_OK = /^claude-(fable-5-\d|opus-5(-\d)?|sonnet-5-\d)$/;
 

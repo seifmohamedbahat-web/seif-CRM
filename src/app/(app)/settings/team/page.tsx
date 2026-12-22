@@ -13,7 +13,7 @@ const LVL = { none: '—', view: 'View', edit: 'Edit', full: 'Full' } as const;
 
 export default async function Team() {
   const me = await pageAccess('team', 'full');
-  const users = await sql`select id, email, name, role, status, last_login_at from users order by created_at`;
+  const users = await sql`select id, email, name, role, status, last_login_at from users order by status = 'pending' desc, created_at`;
   return (
     <>
       <PageHeader title="Team and roles" sub="Roles are enforced in the database layer, in every server action, and again before every agent tool runs." />
@@ -23,7 +23,7 @@ export default async function Team() {
           <ul className="divide-y divide-white/[0.06]">
             {users.map((u) => (
               <li key={u.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
-                <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="text-sm font-semibold">{u.name || u.email}</span>{u.status !== 'active' && <Tag tone={u.status === 'invited' ? 'amber' : 'red'}>{u.status}</Tag>}</div><div className="mt-0.5 font-mono text-xs text-white/60" dir="ltr">{u.email} · {u.last_login_at ? `seen ${timeAgo(u.last_login_at)}` : 'never logged in'}</div></div>
+                <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="text-sm font-semibold">{u.name || u.email}</span>{u.status !== 'active' && <Tag tone={u.status === 'disabled' ? 'red' : 'amber'}>{u.status === 'pending' ? 'wants access' : u.status}</Tag>}</div><div className="mt-0.5 font-mono text-xs text-white/60" dir="ltr">{u.email} · {u.last_login_at ? `seen ${timeAgo(u.last_login_at)}` : 'never logged in'}</div></div>
                 <div className="flex items-center gap-2"><RoleSelect id={u.id} role={u.role} self={u.id === me.id} /><UserToggle id={u.id} status={u.status} self={u.id === me.id} /></div>
               </li>
             ))}

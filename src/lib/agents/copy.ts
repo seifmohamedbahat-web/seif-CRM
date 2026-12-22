@@ -9,34 +9,36 @@ export type CopyCtx = {
 export type Draft = { subject: string | null; body: string };
 
 const wordCount = (t: string) => t.trim().split(/\s+/).length;
+/** "Dr. Ahmed Ali" → "Dr. Ahmed", "Sara Adel" → "Sara", nothing → ''. */
+export const firstName = (n?: string | null) => n?.trim().match(/^(?:(?:dr|eng|prof|mr|mrs|ms|د|م|أ)\.?\s+)?\S+/i)?.[0] ?? '';
 
 function template(c: CopyCtx, sender: string, bookingUrl: string): Draft {
-  const who = c.contactName?.split(' ')[0];
+  const who = firstName(c.contactName);
   const place = c.city ? (c.language === 'en' ? ` in ${c.city}` : ` في ${c.city}`) : '';
   const found = c.source === 'linkedin' ? 'LinkedIn' : c.source === 'instagram' ? (c.language === 'en' ? 'Instagram' : 'إنستجرام') : c.source === 'google_maps' ? (c.language === 'en' ? 'Google Maps' : 'جوجل ماب') : (c.language === 'en' ? 'online' : 'أونلاين');
   const love = c.rating && c.rating >= 4 && (c.reviews ?? 0) >= 10
-    ? (c.language === 'en' ? ` Your ${c.rating}★ rating shows customers like you.` : ` وتقييمكم ${c.rating}★ واضح إن الناس بتحبكم.`) : '';
+    ? (c.language === 'en' ? `, and your ${c.rating}★ rating shows customers like you` : `، وتقييمكم ${c.rating}★ واضح إن الناس بتحبكم`) : '';
   const book = bookingUrl ? (c.language === 'en' ? `\nOr book 20 minutes: ${bookingUrl}` : `\nأو احجز 20 دقيقة: ${bookingUrl}`) : '';
 
   if (c.language === 'en') {
-    if (c.step === 0) return { subject: `A website demo for ${c.name}`, body: `Hi ${who ?? 'there'},\n\nI'm ${sender}, a web developer${place ? ' in Alexandria' : ''}. I found ${c.name}${place} on ${found}${love} — but I couldn't find a website.\n\nSo I built you a quick demo, no commitment: ${c.demoUrl}\n\nIf you like it, I can launch it under your own name and domain. Want me to send details?${book}\n\n— ${sender}` };
-    if (c.step === 1) return { subject: `Re: A website demo for ${c.name}`, body: `Hi ${who ?? 'there'}, a quick follow-up: did you get a chance to look at the demo I made for ${c.name}? ${c.demoUrl}\n\nHappy to adjust colours, wording or photos. Worth a quick chat?\n\n— ${sender}` };
-    return { subject: `Closing the loop — ${c.name}`, body: `Hi ${who ?? 'there'}, last note from me. The demo for ${c.name} stays live for a few more days: ${c.demoUrl}\n\nIf a website isn't a priority right now, no problem at all — just reply "no" and I won't write again.\n\n— ${sender}` };
+    if (c.step === 0) return { subject: `A website demo for ${c.name}`, body: `Hi ${who || 'there'},\n\nI'm ${sender}, a web developer${place ? ' in Alexandria' : ''}. I found ${c.name}${place} on ${found}${love}, but I couldn't find a website.\n\nSo I built you a quick demo, no commitment: ${c.demoUrl}\n\nIf you like it, I can launch it under your own name and domain. Want me to send details?${book}\n\n${sender}` };
+    if (c.step === 1) return { subject: `Re: A website demo for ${c.name}`, body: `Hi ${who || 'there'}, a quick follow-up: did you get a chance to look at the demo I made for ${c.name}? ${c.demoUrl}\n\nHappy to adjust colours, wording or photos. Worth a quick chat?\n\n${sender}` };
+    return { subject: `Last note about ${c.name}`, body: `Hi ${who || 'there'}, last note from me. The demo for ${c.name} stays live for a few more days: ${c.demoUrl}\n\nIf a website isn't a priority right now, no problem at all: just reply "no" and I won't write again.\n\n${sender}` };
   }
-  const g = c.language === 'ar-gulf';
+  const g = c.language === 'ar-gulf', hello = `أهلاً ${who || `بفريق ${c.name}`}`;
   if (c.step === 0) return {
     subject: `ديمو موقع لـ ${c.name}`,
-    body: `أهلاً ${who ?? 'بفريق'} ${c.name}،\n\nأنا ${sender}، مطوّر مواقع${place ? ' في إسكندرية' : ''}. لقيت ${c.name}${place} على ${found}${love} بس ما لقيت لكم موقع.\n\n${g ? 'سويت لكم' : 'عملت لكم'} ديمو سريع من غير أي التزام: ${c.demoUrl}\n\n${g ? 'لو عجبكم' : 'لو عجبك'}، أطلقه باسمكم ودومينكم. ${g ? 'تبغى' : 'تحب'} أبعتلك التفاصيل؟${book}\n\n${sender}`,
+    body: `${hello}،\n\nأنا ${sender}، مطوّر مواقع${place ? ' في إسكندرية' : ''}. لقيت ${c.name}${place} على ${found}${love}، بس ${g ? 'ما لقيت لكم موقع' : 'ملقيتش ليكم موقع'}.\n\n${g ? 'سويت لكم' : 'عملت لكم'} ديمو سريع من غير أي التزام: ${c.demoUrl}\n\n${g ? 'لو عجبكم' : 'لو عجبك'}، أطلقه باسمكم ودومينكم. ${g ? 'تبغى' : 'تحب'} أبعتلك التفاصيل؟${book}\n\n${sender}`,
   };
-  if (c.step === 1) return { subject: `Re: ديمو موقع لـ ${c.name}`, body: `أهلاً ${who ?? ''}، متابعة سريعة: ${g ? 'شفتوا' : 'شفت'} الديمو اللي ${g ? 'سويته' : 'عملته'} لـ ${c.name}؟ ${c.demoUrl}\n\n${g ? 'أقدر أعدّل' : 'أقدر أعدّل'} الألوان أو الكلام أو الصور. نتكلم 5 دقايق؟\n\n${sender}` };
-  return { subject: `آخر رسالة — ${c.name}`, body: `أهلاً ${who ?? ''}، آخر رسالة مني. الديمو بتاع ${c.name} هيفضل شغال كام يوم: ${c.demoUrl}\n\nلو الموقع مش أولوية دلوقتي مفيش مشكلة خالص — رد بـ "لا" ومش هبعتلك تاني.\n\n${sender}` };
+  if (c.step === 1) return { subject: `Re: ديمو موقع لـ ${c.name}`, body: `${hello}، متابعة سريعة: ${g ? 'شفتوا' : 'شفت'} الديمو اللي ${g ? 'سويته' : 'عملته'} لـ ${c.name}؟ ${c.demoUrl}\n\n${g ? 'أقدر أعدّل' : 'أقدر أعدّل'} الألوان أو الكلام أو الصور. نتكلم 5 دقايق؟\n\n${sender}` };
+  return { subject: `آخر رسالة بخصوص ${c.name}`, body: `${hello}، آخر رسالة مني. الديمو بتاع ${c.name} هيفضل شغال كام يوم: ${c.demoUrl}\n\nلو الموقع مش أولوية دلوقتي مفيش مشكلة خالص، رد بـ "لا" ومش هبعتلك تاني.\n\n${sender}` };
 }
 
 function dmTemplate(c: CopyCtx, sender: string): Draft {
-  const who = c.contactName?.split(' ')[0] ?? '';
+  const who = firstName(c.contactName);
   if (c.language === 'en')
-    return { subject: null, body: c.step === 0 ? `Hi ${who}! I'm ${sender}, a web developer. I built a free demo website for ${c.name} — take a look: ${c.demoUrl}\nWant me to tailor it to you?` : `Hi ${who}, did you see the demo I made for ${c.name}? ${c.demoUrl} Happy to tweak anything.` };
-  return { subject: null, body: c.step === 0 ? `أهلاً ${who} 👋 أنا ${sender}، مطوّر مواقع. عملتلكم ديمو موقع مجاني لـ ${c.name}، بصّوا عليه: ${c.demoUrl}\nتحبوا أظبطه عليكم؟` : `أهلاً ${who}، شفتوا الديمو اللي عملته لـ ${c.name}؟ ${c.demoUrl} أقدر أعدّل أي حاجة.` };
+    return { subject: null, body: c.step === 0 ? `Hi ${who || 'there'}! I'm ${sender}, a web developer. I built a free demo website for ${c.name}, take a look: ${c.demoUrl}\nWant me to tailor it to you?` : `Hi ${who || 'there'}, did you see the demo I made for ${c.name}? ${c.demoUrl} Happy to tweak anything.` };
+  return { subject: null, body: c.step === 0 ? `أهلاً${who && ` ${who}`} 👋 أنا ${sender}، مطوّر مواقع. عملتلكم ديمو موقع مجاني لـ ${c.name}، بصّوا عليه: ${c.demoUrl}\nتحبوا أظبطه عليكم؟` : `أهلاً${who && ` ${who}`}، شفتوا الديمو اللي عملته لـ ${c.name}؟ ${c.demoUrl} أقدر أعدّل أي حاجة.` };
 }
 
 const SYSTEM = (lang: string, channel: string, step: number) => `You are Seif, a freelance web developer writing a ${channel === 'email' ? 'cold email' : 'short direct message'} to a local business owner who has NO website.
@@ -49,7 +51,7 @@ Sign as "${'Seif'}". Return JSON: {"subject": string${channel === 'email' ? '' :
 export async function draftMessage(c: CopyCtx): Promise<Draft> {
   const s = await getSettings();
   const sender = s.outreach.senderName;
-  const ai = await askJson<Draft>(SYSTEM(c.language, c.channel, c.step), JSON.stringify({ business: c.name, contact_first_name: c.contactName?.split(' ')[0] ?? null, category: c.industry, city: c.city, rating: c.rating, reviews: c.reviews, found_on: c.source, study: c.study ?? null, demo_link: c.demoUrl }), 'smart');
+  const ai = await askJson<Draft>(SYSTEM(c.language, c.channel, c.step), JSON.stringify({ business: c.name, contact_first_name: firstName(c.contactName) || null, category: c.industry, city: c.city, rating: c.rating, reviews: c.reviews, found_on: c.source, study: c.study ?? null, demo_link: c.demoUrl }), 'smart');
   const limit = c.channel === 'email' ? 110 : 70;
   if (ai?.body && wordCount(ai.body) <= limit && ai.body.includes(c.demoUrl)) return { subject: c.channel === 'email' ? ai.subject || `A website demo for ${c.name}` : null, body: ai.body.trim() };
   return c.channel === 'email' ? template(c, sender, s.brand.bookingUrl) : dmTemplate(c, sender);
@@ -63,6 +65,6 @@ export async function draftReply(opts: { lang: 'ar-eg' | 'ar-gulf' | 'en'; name:
   if (ai?.body) return ai.body;
   const link = opts.bookingUrl ? `\n${opts.bookingUrl}` : '';
   return opts.lang === 'en'
-    ? `Thanks for getting back to me! I'd love to walk you through the demo in 20 minutes and answer any questions. Pick a time that suits you:${link}\n\n— Seif`
+    ? `Thanks for getting back to me! I'd love to walk you through the demo in 20 minutes and answer any questions. Pick a time that suits you:${link}\n\nSeif`
     : `شكراً على ردّك! يسعدني أعرض عليك الديمو في 20 دقيقة وأجاوب على أي سؤال. اختار الوقت المناسب ليك:${link}\n\nسيف`;
 }

@@ -1,5 +1,6 @@
 // `npm run online`: gets the CRM ready for your phone. It moves your data to your own Supabase project, points this computer at it,
-// and, if you say yes, puts it online on your own Vercel account. You paste the database address yourself; secrets are never printed.
+// and, if you say yes (or add --yes), puts it online on your own Vercel account. You paste the database address yourself; secrets are never printed.
+// With --db=<address without the password> it asks only for the password.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -38,20 +39,43 @@ async function line(ask: string): Promise<string> {
   return v.trim();
 }
 
-let url = process.env.DATABASE_URL ?? '';
-if (!url) {
+/** People paste passwords with signs that an address cannot hold as they are. */
+const plain = (v: string) => { try { return decodeURIComponent(v); } catch { return v; } };
+const tidy = (a: string) => a.trim().replace(/^(postgres(?:ql)?:\/\/[^:/@]+:)(.*)(@[^@]+)$/, (_, start: string, pw: string, end: string) => start + encodeURIComponent(plain(pw)) + end);
+const withPassword = (address: string, pw: string) => { const u = new URL(address); u.password = encodeURIComponent(pw); return u.toString(); };
+const askPassword = () => secret('Paste your Supabase database password and press Enter (it stays hidden): ');
+
+let url = process.env.DATABASE_URL || process.argv.find((a) => a.startsWith('--db='))?.slice(5) || '';
+if (url) {
+  const known = (() => { try { return new URL(url); } catch { return fail('The address after --db= is not right.'); } })();
+  if (!known.password) {
+    console.log(`Your database is on Supabase: ${known.hostname}\nForgot its password? In Supabase press Connect, then "Reset database password", and copy the new one.\n`);
+    url = withPassword(url, await askPassword());
+  }
+} else {
   console.log(`1. Open your project on supabase.com and press Connect at the top.
 2. Choose "Session pooler" and copy the address. It starts with postgresql:// and ends with :5432/postgres
-3. Put your database password in place of [YOUR-PASSWORD]. (Forgot it? Project Settings → Database → Reset password.)\n`);
-  url = await secret('Paste the address here and press Enter (it stays hidden): ');
+3. Put your database password in place of [YOUR-DATABASE-PASSWORD]. (Forgot it? Press "Reset database password" on the same page.)\n`);
+  url = tidy(await secret('Paste the address here and press Enter (it stays hidden): '));
 }
-if (/\[YOUR-PASSWORD\]/i.test(url)) fail('The address still says [YOUR-PASSWORD]. Put your database password there and run this again.');
-let host = ''; try { const u = new URL(url); host = u.hostname; if (!/^postgres(ql)?:$/.test(u.protocol) || !u.password) throw 0; if (u.port === '6543') fail('That is the Transaction pooler. Choose "Session pooler" (port 5432).'); } catch { fail('That does not look like a database address. If the password has signs like @ or #, reset it to letters and numbers.'); }
+if (/(\[|%5B)YOUR-/i.test(url)) fail('The address still says [YOUR-DATABASE-PASSWORD]. Put your database password there and run this again.');
+let host = ''; try { const u = new URL(url); host = u.hostname; if (!/^postgres(ql)?:$/.test(u.protocol) || !u.password) throw 0; if (u.port === '6543') fail('That is the Transaction pooler. Choose "Session pooler" (port 5432).'); } catch { fail('That does not look like a database address.'); }
 if (/^db\..*supabase\.co$/.test(host)) fail('That is the direct address, which often does not work from home or Vercel. Choose "Session pooler".');
 
 const connect = () => postgres(url, { ssl: /127\.0\.0\.1|localhost/.test(host) ? false : 'require', prepare: false, max: 1, onnotice: () => {}, connect_timeout: 20, connection: schemaOptions(url) });
 let remote = connect();
-try { await remote`select 1`; } catch (e) { fail(`Could not connect: ${(e as Error).message}`); }
+for (let tries = 1; ; tries++) {
+  try { await remote`select 1`; break; }
+  catch (e) {
+    await remote.end({ timeout: 1 }).catch(() => {});
+    const why = (e as Error).message;
+    // Supabase blocks an address for a while after many wrong passwords, so not more than three.
+    if (!/password|SASL|SCRAM/i.test(why) || tries === 3 || !process.stdin.isTTY) fail(`Could not connect: ${why}`);
+    console.log('Supabase did not accept that password. Paste it again, without the [ ] signs.');
+    url = withPassword(url, await askPassword());
+    remote = connect();
+  }
+}
 const schema = await applySchema(remote, url);
 await remote.end(); remote = connect();
 const [{ s }] = await remote`select current_schema() s`;
@@ -99,7 +123,7 @@ if (!process.env.SETUP_TOKEN) { process.env.SETUP_TOKEN = randomBytes(24).toStri
 writeFileSync('.env.local', file);
 console.log('✔ This computer uses Supabase from the next start');
 
-const vars = [['DATABASE_URL', url], ['AUTH_SECRET', process.env.AUTH_SECRET], ['CRON_SECRET', process.env.CRON_SECRET], ['SETUP_TOKEN', process.env.SETUP_TOKEN]] as [string, string][];
+const vars = [['DATABASE_URL', url], ['AUTH_SECRET', process.env.AUTH_SECRET], ['CRON_SECRET', process.env.CRON_SECRET], ['SETUP_TOKEN', process.env.SETUP_TOKEN], ['DATABASE_POOL_MAX', '2']] as [string, string][];
 const phone = `On the phone: open that address, log in${owners ? ' with the same email and password' : ''}, then Install app (Android) or Share → Add to Home Screen (iPhone).
 Close the CRM window and open it again from its icon to switch to Supabase.`;
 
@@ -111,7 +135,7 @@ const vercel = (args: string[], o: { input?: string; show?: boolean } = {}) => {
   return { ok: r.status === 0, out: r.stdout ?? '', err: `${r.stderr ?? ''}${r.stdout ?? ''}` };
 };
 const who = cli ? vercel(['whoami']) : null;
-if (who?.ok && /^y/i.test(await line(`\nPut the CRM online now with your Vercel account "${who.out.trim().split('\n').at(-1)}"? It becomes the project "${NAME}", and only people with an account in the CRM can log in. [y/N] `))) {
+if (who?.ok && (process.argv.includes('--yes') || /^y/i.test(await line(`\nPut the CRM online now with your Vercel account "${who.out.trim().split('\n').at(-1)}"? It becomes the project "${NAME}", and only people with an account in the CRM can log in. [y/N] `)))) {
   const need = (r: { ok: boolean; err: string }, what: string) => { if (!r.ok) fail(`Vercel stopped at "${what}": ${r.err.trim().slice(-400)}\nYour data is safe in Supabase. Run this again after fixing it.`); };
   const project = () => { const r = vercel(['api', `/v9/projects/${NAME}`, '--raw']); try { return r.ok ? JSON.parse(r.out) : null; } catch { return null; } };
   if (!project()) {
@@ -143,7 +167,7 @@ console.log(ok ? '✔ The settings for Vercel are on your clipboard. They are se
 console.log(`
 Next:
 1. Open https://vercel.com/new and import the GitHub repo seif-CRM.
-2. Open Environment Variables, click the first Key box and press Ctrl+V. All four fill in.
+2. Open Environment Variables, click the first Key box and press Ctrl+V. All of them fill in.
 3. Press Deploy, and copy the address you get.
 4. In the CRM on this computer: Connections → Public address → paste it.
 5. ${phone}`);

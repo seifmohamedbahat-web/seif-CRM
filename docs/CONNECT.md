@@ -8,15 +8,23 @@ Replace `YOUR-APP` with your address. On your own computer that is `http://local
 Create a key at https://platform.claude.com/settings/keys, then Connections → **Claude** → Connect. The key is checked before it is saved.
 
 ## Install it on your phone
-A phone only installs a page that has an https address, so the CRM has to be online first. One command does the database part:
+A phone only installs a page that has an https address, so the CRM has to be online first. One command does it:
 
 ```
 npm run online
 ```
 
-It asks for your Supabase address (hidden while you paste), moves your data there, and points this computer at the same database. If you have signed in to the Vercel program (`vercel login`), it then offers to put the CRM online by itself and prints the address. Otherwise it copies the four settings Vercel needs and prints the steps. On the phone: Android Chrome → **Install app**; iPhone Safari → Share → **Add to Home Screen**. After that open Notifications in the CRM and press **Turn on** for that phone.
+It asks for your Supabase address (hidden while you paste), moves your data there, and points this computer at the same database. If you have signed in to the Vercel program (`vercel login`), it then offers to put the CRM online by itself and prints the address. Otherwise it copies the settings Vercel needs and prints the steps.
 
-Videos and computer control stay on your own computer.
+To be asked only for the password, give it the address without one: `npm run online -- --yes --db=postgresql://postgres.YOUR-PROJECT@YOUR-POOLER.supabase.com:5432/postgres`. `--yes` puts it online without asking.
+
+On the phone:
+1. Open the address it printed and log in with the same email and password.
+2. Android: Chrome menu → **Install app**. iPhone: Safari → Share → **Add to Home Screen**. From here on open it from its icon.
+3. Menu → **Notifications** → **Turn on for this device**. On iPhone this works only from the icon.
+4. Allow the microphone the first time you press **Talk**.
+
+These stay on your own computer: Claude Code (Builder), videos and computer control. GitHub and Vercel through “this computer's sign-in” work there too; for the phone, paste a token for each in Connections.
 
 ## 1. Facebook + Instagram (Meta): inside the CRM, no env vars
 1. Instagram → Settings → **Account type → Professional (Business/Creator)**, and link it to a Facebook **Page** (Page → Linked accounts).
@@ -69,7 +77,7 @@ https://supabase.com/dashboard/account/tokens → create a token → Connections
 Each row in **Connections** has a **Test** button, and **Check everything** at the top asks all of them for a real answer.
 
 ## 9. Claude Code (Builder and Demo builder)
-Install Claude Code, run `claude auth login` in a terminal and choose your Claude subscription (or add API credit at platform.claude.com). The CRM finds it by itself. To pay with the Claude key saved in Connections instead, turn that on in AI and voice.
+Install Claude Code, run `claude auth login` in a terminal and choose your Claude subscription (or add API credit at platform.claude.com). The CRM finds it by itself. The Builder runs only on Claude Code, with its own models: Sonnet, Opus, Haiku and Fable (Fable needs usage credits). `claude update` brings newer ones. **Test Claude Code** on the Builder page asks it one real question. To pay with the Claude key saved in Connections instead, turn that on in AI and voice.
 
 ## 10. Gemini and ChatGPT
 Gemini key: aistudio.google.com/apikey. OpenAI key: platform.openai.com/api-keys. Paste them in Connections, then pick models in AI and voice.

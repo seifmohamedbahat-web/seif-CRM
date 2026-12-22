@@ -371,6 +371,10 @@ create table if not exists builds (
   finished_at timestamptz
 );
 create index if not exists builds_created_idx on builds(created_at desc);
+alter table builds add column if not exists repo text;
+alter table builds add column if not exists scope text;
+alter table builds drop constraint if exists builds_kind_check;
+alter table builds add constraint builds_kind_check check (kind in ('site','demo','task','repo'));
 alter table builds enable row level security;
 
 -- ── "Create an account" on the sign-in page: waits as pending until the owner approves ──

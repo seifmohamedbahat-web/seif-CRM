@@ -53,7 +53,7 @@ async function browserVoice(lang: string) {
   return same.sort((a, b) => score(b) - score(a))[0];
 }
 
-export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, builder = false, ask }: { mode?: 'dock' | 'page'; name?: string; provider?: string; builder?: boolean; /** Set by the "Hey Seifo" listener. Empty text = greet, then listen. */ ask?: Ask | null }) {
+export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, ask }: { mode?: 'dock' | 'page'; name?: string; provider?: string; /** Set by the "Hey Seifo" listener. Empty text = greet, then listen. */ ask?: Ask | null }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -66,7 +66,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, builder 
   const [speaking, setSpeaking] = useState(false);
   const [voiceNote, setVoiceNote] = useState('');
   const [aiModel, setAiModel] = useState('');
-  const modelKey = builder ? 'seifo.model.builder' : 'seifo.model';
+  const modelKey = 'seifo.model';
   const audio = useRef<HTMLAudioElement | null>(null);
   const sessionId = useRef<string | null>(null);
   const rec = useRef<SR | null>(null);
@@ -139,7 +139,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, builder 
         say(told, () => { if (handsFreeRef.current || talking.current) now.current.listen(); });
         return;
       }
-      const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: next.map(({ role, content }) => ({ role, content })), sessionId: sessionId.current, voice, builder, model: aiModel || undefined }) });
+      const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: next.map(({ role, content }) => ({ role, content })), sessionId: sessionId.current, voice, model: aiModel || undefined }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? 'Request failed');
       sessionId.current = j.sessionId ?? sessionId.current;
@@ -148,7 +148,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, builder 
     } catch (e) {
       setMsgs((m) => [...m, { role: 'assistant', content: `${e instanceof Error ? e.message : 'Something went wrong'}` }]);
     } finally { setBusy(false); }
-  }, [msgs, busy, say, builder, aiModel]);
+  }, [msgs, busy, say, aiModel]);
 
   /** Runs a step the agent asked for, then records the outcome in the conversation so the next turn knows about it. */
   const confirmStep = useCallback(async (i: number, j: number, s: Step) => {
@@ -223,7 +223,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, builder 
         </div>
       </div>
 
-      <div className="flex items-center gap-3 border-b border-white/[0.07] px-4 py-2 text-xs text-white/60">Model<ModelSelect job={builder ? 'code' : 'chat'} value={aiModel} onChange={(v) => { setAiModel(v); try { localStorage.setItem(modelKey, v); } catch { /* ignore */ } }} className="field min-w-0 flex-1 !py-1.5 text-xs" /></div>
+      <div className="flex items-center gap-3 border-b border-white/[0.07] px-4 py-2 text-xs text-white/60">Model<ModelSelect value={aiModel} onChange={(v) => { setAiModel(v); try { localStorage.setItem(modelKey, v); } catch { /* ignore */ } }} className="field min-w-0 flex-1 !py-1.5 text-xs" /></div>
 
       {voiceNote && <p role="status" className="border-b border-white/[0.07] px-4 py-2 text-xs text-amber-200">{voiceNote}</p>}
 

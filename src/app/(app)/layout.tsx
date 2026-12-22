@@ -2,6 +2,7 @@ import { requireUser } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { sql } from '@/lib/db';
 import { pick } from '@/lib/llm';
+import { getSettings } from '@/lib/settings';
 import { logoutAction } from '@/actions/auth';
 import { Sidebar, type NavGroup } from '@/components/nav';
 import type { AddKind } from '@/components/quick-add';
@@ -14,6 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const r = u.role;
   const owner = can(r, 'team', 'full');
   const crm = can(r, 'leads', 'edit');
+  const call = (await getSettings()).voice;
   const [n] = await sql`select (select count(*)::int from messages where status = 'draft' and direction = 'out') drafts,
     (select count(*)::int from followups where done_at is null and due_at < now() + interval '12 hours') due`;
   const groups: NavGroup[] = [
@@ -59,9 +61,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="min-h-screen">
       <Sidebar groups={groups} user={u} add={add} logout={logoutAction} bell={owner} />
       <main className="lg:pl-[240px]">
-        <div className="mx-auto w-full max-w-[1200px] px-4 pb-28 pt-6 sm:px-8">{children}</div>
+        <div className="mx-auto w-full max-w-[1200px] px-4 pb-[calc(var(--tabs)+7rem)] pt-6 sm:px-8">{children}</div>
       </main>
-      <SeifoDock provider={pick('chat').provider} />
+      <SeifoDock provider={pick('chat').provider} callAt={owner ? (call.dailyCall ? call.callAt : null) : undefined} />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { LogoMark } from './logo';
 import { SeifoConsole } from './seifo-console';
+import { SeifoCall } from './seifo-call';
 import { useToast } from './toast';
 import { heardWake, heardWakeUp } from '@/lib/wake';
 
@@ -41,7 +42,7 @@ function useWake(on: boolean, onWake: (rest: string, news?: boolean) => void, on
   }, [on, busy]);
 }
 
-export function SeifoDock({ provider }: { provider: string }) {
+export function SeifoDock({ provider, callAt }: { provider: string; /** Owner only: when Seifo rings inside the CRM. undefined = never. */ callAt?: string | null }) {
   const [open, setOpen] = useState(false);
   const [wake, setWake] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -49,7 +50,8 @@ export function SeifoDock({ provider }: { provider: string }) {
   const path = usePathname();
   useEffect(() => { try { setWake(localStorage.getItem('seifo.wake') === '1'); } catch { /* storage may be blocked */ } }, []);
   const turn = (v: boolean) => { setWake(v); try { localStorage.setItem('seifo.wake', v ? '1' : '0'); } catch { /* ignore */ } };
-  useWake(wake, (text, news) => { setOpen(true); setAsk((a) => ({ text, news, n: (a?.n ?? 0) + 1 })); }, () => { turn(false); toast('The microphone is blocked, or this browser has no speech recognition. Use Chrome or Edge.', false); });
+  const wakeUp = (text: string, news?: boolean) => { setOpen(true); setAsk((a) => ({ text, news, n: (a?.n ?? 0) + 1 })); };
+  useWake(wake, wakeUp, () => { turn(false); toast('The microphone is blocked, or this browser has no speech recognition. Use Chrome or Edge.', false); });
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') { e.preventDefault(); setOpen((o) => !o); } if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', k);
@@ -57,8 +59,9 @@ export function SeifoDock({ provider }: { provider: string }) {
   }, []);
   return (
     <>
+      {callAt !== undefined && <SeifoCall at={callAt} onAnswer={() => wakeUp('', true)} />}
       {open && (
-        <div className="fixed bottom-24 right-4 z-50 flex h-[min(640px,calc(100dvh-8rem))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0b0b0c] shadow-xl sm:right-6">
+        <div className="fixed bottom-[calc(var(--tabs)+4.75rem)] right-4 z-50 flex h-[min(640px,calc(100dvh-var(--tabs)-8rem))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0b0b0c] shadow-xl sm:right-6">
           <div className="flex justify-end gap-1 px-3 pt-2">
             {path !== '/seifo' && <Link href="/seifo" className="rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Open full screen"><Maximize2 className="h-4 w-4" /></Link>}
             <button onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Close"><X className="h-4 w-4" /></button>
@@ -66,9 +69,9 @@ export function SeifoDock({ provider }: { provider: string }) {
           <div className="min-h-0 flex-1"><SeifoConsole provider={provider} ask={ask} /></div>
         </div>
       )}
-      <div className="fixed bottom-5 right-4 z-40 flex items-stretch overflow-hidden rounded-lg border border-white/15 bg-[#0d0d0e] text-sm font-medium sm:right-6">
+      <div className="fixed bottom-[calc(var(--tabs)+0.75rem)] right-4 z-40 flex items-stretch sm:bottom-[calc(var(--tabs)+1.25rem)] overflow-hidden rounded-lg border border-white/15 bg-[#0d0d0e] text-sm font-medium sm:right-6">
         <button onClick={() => turn(!wake)} aria-pressed={wake} title="When on, say “Hey Seif, wake up” / «هي سيف ويك اب» for the news, or “Hey Seifo” / «يا سيفو» and a command. Chrome and Edge send the sound to Google or Microsoft to turn it into text." className="flex items-center gap-2 border-r border-white/15 px-3 text-xs text-white/70 hover:bg-[#161617]"><span className={`h-2 w-2 rounded-full ${wake ? 'bg-emerald-400' : 'bg-white/25'}`} /><span className="sr-only sm:not-sr-only">{wake ? 'Say “Hey Seif, wake up”' : '“Hey Seif” is off'}</span></button>
-        <button onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Ctrl+J" className="flex items-center gap-2.5 py-2 pl-2 pr-4 hover:bg-[#161617]"><LogoMark size={28} />Ask Seifo</button>
+        <button onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Ctrl+J" className="flex items-center gap-2.5 p-2 hover:bg-[#161617] sm:pr-4"><LogoMark size={28} /><span className="sr-only sm:not-sr-only">Ask Seifo</span></button>
       </div>
     </>
   );

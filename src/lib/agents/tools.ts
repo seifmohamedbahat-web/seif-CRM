@@ -190,7 +190,7 @@ const codeTools = (scope: 'hq' | 'clients'): Tool[] => {
         const sc = scopeFor(u, scope);
         const [cr] = await sql`select * from change_requests where id = ${String(a.change_request)} and scope = ${scope} and status = 'merged'`;
         if (!cr) throw new Error('No merged change request with that id');
-        const pr = await gh.revertPr(sc, cr.repo, (await getSettings()).site.branch || 'main', cr.pr_number);
+        const pr = await gh.revertPr(sc, cr.repo, cr.pr_number);
         const id = await savePr(sc, cr.repo, pr, `Revert: ${cr.title}`, `Reverts PR #${cr.pr_number}`, u, cr.id);
         await sql`update change_requests set status = 'reverted' where id = ${cr.id}`;
         return { change_request: id, pr_url: pr.url };

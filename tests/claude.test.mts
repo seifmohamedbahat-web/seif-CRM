@@ -33,7 +33,7 @@ test('Claude is the provider even when other keys exist, with the right model pe
   const { activeProvider, chat } = await import('../src/lib/llm');
   process.env.GEMINI_API_KEY = 'x';
   assert.equal(activeProvider(), 'anthropic');
-  for (const [tier, id] of [['fast', 'claude-haiku-5-5'], ['smart', 'claude-sonnet-5-6'], ['code', 'claude-opus-5-6']] as const) {
+  for (const [tier, id] of [['fast', 'claude-haiku-5-5'], ['smart', 'claude-sonnet-5-6'], ['chat', 'claude-sonnet-5-6']] as const) {
     replies = [say('ok')];
     const r = await chat({ messages: [{ role: 'system', content: 's' }, { role: 'user', content: 'hi' }], tier, temperature: 0.7, maxTokens: 10 });
     assert.equal(r.text, 'ok');

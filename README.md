@@ -18,7 +18,7 @@ Open http://localhost:3000 and create the owner account. Nothing else is needed:
 npm run desktop
 ```
 
-This puts a Seifo CRM icon on the Desktop. It opens the CRM in its own window; closing the window stops it. While it is open it listens for “Hey Seifo” or “Hey Seif, wake up”. The second one reads you the news: new leads, clients, access requests, finished work and what is due.
+This puts a Seifo CRM icon on the Desktop. It opens the CRM in its own window, without a terminal; closing the window stops it. What the CRM prints is in `.data/seifo.log`. While it is open it listens for “Hey Seifo” or “Hey Seif, wake up”. The second one reads you the news: new leads, clients, access requests, finished work and what is due.
 
 ### Use Supabase as the database
 

@@ -1,8 +1,10 @@
 // `npm run desktop`        puts a "Seifo CRM" icon on the Desktop (Windows).
-// The icon runs `... open`: it starts the CRM on this computer and opens it in its own app window.
+// The icon runs scripts/launch.js, which runs `... open hidden` without a terminal: it starts the CRM on this computer and opens it in its own app window.
 // Edge is used because it has natural Egyptian Arabic voices; Chrome is the second choice.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { createServer as createHttp } from 'node:http';
+import { connect, createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -11,24 +13,24 @@ const PORT = Number(process.env.PORT || 3000);
 const URL_ = `http://localhost:${PORT}`;
 const DIST = '.next-app'; // separate from `npm run local`, so the two never overwrite each other
 const nodeArgs = ['--import', 'tsx'];
+const wscript = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe');
+const launch = ['//Nologo', '//E:JScript', resolve('scripts/launch.js'), process.execPath];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 if (process.platform !== 'win32') { console.error('The desktop icon is for Windows. On other systems use npm run local.'); process.exit(1); }
 
-const isUp = async () => { try { return (await fetch(`${URL_}/manifest.webmanifest`)).ok && (await (await fetch(`${URL_}/manifest.webmanifest`)).text()).includes('Seifo'); } catch { return false; } };
+const isUp = async () => { try { const r = await fetch(`${URL_}/manifest.webmanifest`); return r.ok && (await r.text()).includes('Seifo'); } catch { return false; } };
 
 function newest(dir: string): number {
   let t = 0;
   for (const e of readdirSync(dir, { withFileTypes: true })) t = Math.max(t, e.isDirectory() ? newest(join(dir, e.name)) : statSync(join(dir, e.name)).mtimeMs);
   return t;
 }
-function build() {
+const updated = () => {
   const id = join(DIST, 'BUILD_ID');
-  const changed = Math.max(newest('src'), statSync('package.json').mtimeMs, statSync('next.config.mjs').mtimeMs);
-  if (existsSync(id) && statSync(id).mtimeMs > changed) return;
-  console.log('Preparing Seifo CRM. This happens once after every update…');
-  const r = spawnSync(process.execPath, ['node_modules/next/dist/bin/next', 'build'], { stdio: 'inherit', env: { ...process.env, NEXT_DIST: DIST } });
-  if (r.status !== 0) throw new Error('The build failed. The messages above say why.');
-}
+  return !existsSync(id) || statSync(id).mtimeMs <= Math.max(newest('src'), statSync('package.json').mtimeMs, statSync('next.config.mjs').mtimeMs);
+};
+const buildArgs = ['node_modules/next/dist/bin/next', 'build'];
 
 /** An .ico file can hold a PNG as it is, so no image tool is needed. */
 function makeIcon() {
@@ -42,34 +44,124 @@ function makeIcon() {
   writeFileSync(out, Buffer.concat([head, png]));
   return out;
 }
-
-if (process.argv[2] !== 'open') {
-  build();
+function makeShortcut(): string {
   const ps = `$w = New-Object -ComObject WScript.Shell
 $s = $w.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Seifo CRM.lnk'))
-$s.TargetPath = $env:SEIFO_NODE; $s.Arguments = $env:SEIFO_ARGS; $s.WorkingDirectory = $env:SEIFO_ROOT; $s.IconLocation = $env:SEIFO_ICON; $s.WindowStyle = 7; $s.Description = 'Seifo CRM'
+$s.TargetPath = $env:SEIFO_HOST; $s.Arguments = $env:SEIFO_ARGS; $s.WorkingDirectory = $env:SEIFO_ROOT; $s.IconLocation = $env:SEIFO_ICON; $s.WindowStyle = 1; $s.Description = 'Seifo CRM'
 $s.Save(); $s.FullName`;
-  const path = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', env: { ...process.env, SEIFO_NODE: process.execPath, SEIFO_ARGS: `${nodeArgs.join(' ')} scripts/desktop.mts open`, SEIFO_ROOT: root, SEIFO_ICON: makeIcon() } }).trim();
-  console.log(`✔ Icon created: ${path}`);
+  return execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true, env: { ...process.env, SEIFO_HOST: wscript, SEIFO_ARGS: launch.map((a) => (/[\s]/.test(a) ? `"${a}"` : a)).join(' '), SEIFO_ROOT: root, SEIFO_ICON: makeIcon() } }).trim();
+}
+
+if (process.argv[2] !== 'open') {
+  if (updated()) {
+    console.log('Preparing Seifo CRM…');
+    if (spawnSync(process.execPath, buildArgs, { stdio: 'inherit', env: { ...process.env, NEXT_DIST: DIST } }).status !== 0) { console.error('The build failed. The messages above say why.'); process.exit(1); }
+  }
+  console.log(`✔ Icon created: ${makeShortcut()}`);
+  process.exit(0);
+}
+if (process.argv[3] !== 'hidden') {
+  // An icon from before this version runs node itself. Repair it and start again without the terminal.
+  try { makeShortcut(); } catch { /* the CRM still opens */ }
+  spawn(wscript, launch, { detached: true, stdio: 'ignore' }).unref();
   process.exit(0);
 }
 
-process.title = 'Seifo CRM (closing this window stops it)';
-let server: ReturnType<typeof spawn> | null = null;
-if (!(await isUp())) {
-  build();
-  server = spawn(process.execPath, [...nodeArgs, 'scripts/local.mts', '--prod'], { stdio: ['inherit', 'inherit', 'inherit', 'ipc'], env: { ...process.env, NEXT_DIST: DIST } });
-  server.on('exit', (c) => process.exit(c ?? 0));
-  for (let i = 0; i < 120 && !(await isUp()); i++) await new Promise((r) => setTimeout(r, 500));
+// ── From here on there is no terminal. Messages go to a file, and the app window says what is happening. ──
+mkdirSync('.data', { recursive: true });
+const LOG = resolve('.data/seifo.log');
+let server: ReturnType<typeof spawn> | null = null, ready = false, closing = false, problem = '';
+
+/** One copy at a time. A second click on the icon asks the first copy to show its window. */
+const PIPE = `\\\\.\\pipe\\seifo-crm-${PORT}`;
+async function first(): Promise<boolean> {
+  for (let i = 0; i < 60; i++) {
+    const s = createServer((c) => { c.on('error', () => {}); c.end(closing ? 'closing' : 'ok'); if (ready && !closing) openWindow(); });
+    if (await new Promise<boolean>((ok) => { s.once('error', () => ok(false)); s.listen(PIPE, () => ok(true)); })) return true;
+    const answer = await new Promise<string>((ok) => { let t = ''; connect(PIPE).on('data', (d) => { t += d; }).on('error', () => ok('')).on('close', () => ok(t)); });
+    if (answer === 'ok') return false;
+    await sleep(500); // the first copy is closing: take over when it is gone
+  }
+  return false;
+}
+if (!(await first())) process.exit(0);
+
+const log = openSync(LOG, 'w');
+const say = (m: string) => { writeSync(log, `${m}\n`); };
+process.on('uncaughtException', (e) => { say(e.stack ?? String(e)); process.exit(1); });
+
+/** What the app window shows until the CRM answers. It has the same address, so the window goes on to the CRM by itself. */
+const page = (building: boolean) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>Seifo CRM</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:20px;background:#050505;color:#fff;font:15px/1.6 "Segoe UI",system-ui,sans-serif;text-align:center}img{width:96px;height:96px;border-radius:24px}h1{margin:0;font-size:20px;font-weight:600}p{margin:0;max-width:460px;color:#ffffffa6;white-space:pre-line;overflow-wrap:anywhere}</style>
+<img src="/icons/icon-192.png" alt=""><h1 id="t">${building ? 'Preparing the new version' : 'Starting Seifo CRM'}</h1><p id="d">${building ? 'About two minutes. This happens once after an update.' : 'Just a few seconds.'}</p>
+<script>
+const look = async () => {
+  try {
+    const r = await fetch('/manifest.webmanifest', { cache: 'no-store' }), text = await r.text();
+    if (r.ok && text.includes('Seifo')) return location.reload();
+    if (text) { t.textContent = 'Seifo CRM could not start'; d.textContent = text; }
+  } catch { /* not up yet */ }
+  setTimeout(look, 500);
+};
+look();
+</script></html>`;
+async function waitingRoom(building: boolean) {
+  let shown = () => {};
+  const seen = new Promise<void>((r) => { shown = r; });
+  const s = createHttp((req, res) => {
+    res.setHeader('cache-control', 'no-store');
+    if (req.url?.startsWith('/icons/')) { res.setHeader('content-type', 'image/png'); return res.end(readFileSync('public/icons/icon-192.png')); }
+    if (req.url?.startsWith('/manifest')) { res.statusCode = 503; res.setHeader('content-type', 'text/plain; charset=utf-8'); return res.end(problem); }
+    res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(page(building), () => setTimeout(shown, 250));
+  });
+  const ok = await new Promise<boolean>((r) => { s.once('error', () => r(false)); s.listen(PORT, 'localhost', () => r(true)); });
+  return ok ? { /** The window has the page, so the address can be handed to the CRM. */ seen: () => Promise.race([seen, sleep(10_000)]), close: () => new Promise<void>((r) => { s.close(() => r()); s.closeAllConnections(); }) } : null;
 }
 
 const pf = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean) as string[];
 const browser = ['Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe'].flatMap((p) => pf.map((d) => join(d, p))).find((p) => existsSync(p));
-if (!browser) { console.log(`Open ${URL_} in your browser.`); }
-else {
-  const opened = Date.now();
+const profile = resolve('.data/window');
+function openWindow() {
+  if (!browser) { spawn('explorer.exe', [URL_], { stdio: 'ignore' }).on('error', () => {}); return; }
   // Its own profile: the microphone is allowed once for this app only, and Seifo may speak without a click first.
-  const win = spawn(browser, [`--app=${URL_}/window.html`, `--user-data-dir=${resolve('.data/window')}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'], { stdio: 'ignore' });
-  // Closing the app window also stops the CRM that this icon started. A very quick exit means the window was handed to a browser that is already open.
-  win.on('exit', () => { if (Date.now() - opened < 10_000) { if (!server) process.exit(0); return; } if (server) server.send('stop'); setTimeout(() => process.exit(0), 5000).unref(); if (!server) process.exit(0); });
+  spawn(browser, [`--app=${URL_}/window.html`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'], { stdio: 'ignore' }).on('error', (e) => say(e.message));
 }
+/** The browser keeps this file for as long as a window of this profile is open. */
+const windowOpen = () => existsSync(join(profile, 'lockfile'));
+
+const run = (args: string[]) => spawn(process.execPath, args, { stdio: ['ignore', log, log, 'ipc'], windowsHide: true, env: { ...process.env, NEXT_DIST: DIST } });
+const done = (p: ReturnType<typeof spawn>) => new Promise<number>((r) => p.once('exit', (c) => r(c ?? 1)));
+
+/** The last lines of the log, or plain words for the usual reasons. */
+function reason(): string {
+  const text = readFileSync(LOG, 'utf8').replace(/\x1b\[[0-9;]*m/g, '');
+  if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|CONNECT_TIMEOUT/.test(text)) return 'The online database did not answer. Check the internet connection, close this window and open Seifo CRM again.';
+  if (/password authentication failed|Tenant or user not found/i.test(text)) return 'The database password is not right any more. Run npm run online again.';
+  return `${text.trim().split('\n').slice(-4).join('\n').slice(-500)}\n\nClose this window and open Seifo CRM again. All messages are in .data\\seifo.log`;
+}
+
+if (await isUp()) openWindow(); // started somewhere else, for example with npm run local
+else {
+  const building = updated();
+  let room = await waitingRoom(building);
+  if (!room) { say(`Port ${PORT} is used by another program on this computer.`); process.exit(1); }
+  openWindow();
+  const fail = async () => { problem = reason(); room = await waitingRoom(false); if (!room) process.exit(1); };
+  if (building && (await done(run(buildArgs))) !== 0) problem = reason();
+  else {
+    await room.seen();
+    await room.close();
+    const s = server = run([...nodeArgs, 'scripts/local.mts', '--prod']);
+    s.once('exit', () => { server = null; if (!closing) void fail(); });
+    for (let i = 0; i < 240 && server && !(await isUp()); i++) await sleep(250);
+  }
+}
+ready = true;
+
+// Closing the app window also stops the CRM that this icon started.
+if (!browser) await new Promise(() => {});
+for (let i = 0; i < 60 && !windowOpen(); i++) await sleep(500);
+for (let gone = 0; gone < 2; gone = windowOpen() ? 0 : gone + 1) await sleep(700);
+closing = true;
+if (server) { const over = done(server); server.send('stop'); await Promise.race([over, sleep(8000)]); server?.kill(); }
+process.exit(0);

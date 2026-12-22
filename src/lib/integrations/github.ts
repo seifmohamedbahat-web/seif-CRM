@@ -16,7 +16,7 @@ const gh = <T>(s: Scope, path: string, init: RequestInit = {}) =>
 
 export const me = (s: Scope) => gh<{ login: string }>(s, '/user');
 
-export const listRepos = (s: Scope) => gh<{ full_name: string; html_url: string; private: boolean; pushed_at: string }[]>(s, '/user/repos?sort=pushed&per_page=20');
+export const listRepos = (s: Scope) => gh<{ full_name: string; html_url: string; private: boolean; pushed_at: string }[]>(s, '/user/repos?sort=pushed&per_page=50');
 
 export async function listFiles(s: Scope, repo: string, ref: string, dir = ''): Promise<{ path: string; type: string; size: number }[]> {
   const j = await gh<{ path: string; type: string; size: number }[] | { path: string; type: string; size: number }>(s, `/repos/${repo}/contents/${dir}?ref=${encodeURIComponent(ref)}`);
@@ -44,11 +44,14 @@ export async function proposeChanges(s: Scope, repo: string, base: string, title
       await gh(s, `/repos/${repo}/contents/${c.path}`, { method: 'PUT', body: JSON.stringify({ message: `Update ${c.path}`, content: Buffer.from(c.content).toString('base64'), sha, branch }) });
     }
   }
-  const pr = await gh<{ number: number; html_url: string; head: { sha: string } }>(s, `/repos/${repo}/pulls`, {
-    method: 'POST', body: JSON.stringify({ title, body: `${body}\n\n_Opened by Seifo (CRM agent). Review the Vercel preview, then Publish._`, head: branch, base }),
-  });
+  const pr = await openPr(s, repo, branch, base, title, body);
   return { number: pr.number, url: pr.html_url, branch, sha: pr.head.sha };
 }
+
+export const openPr = (s: Scope, repo: string, branch: string, base: string, title: string, body: string) =>
+  gh<{ number: number; html_url: string; head: { sha: string } }>(s, `/repos/${repo}/pulls`, {
+    method: 'POST', body: JSON.stringify({ title, body: `${body}\n\n_Opened by Seifo (CRM agent). Review the Vercel preview, then Publish._`, head: branch, base }),
+  });
 
 /** Vercel's GitHub integration reports each preview as a deployment status; read the URL back from there. */
 export async function previewUrl(s: Scope, repo: string, sha: string): Promise<{ state: string; url: string | null }> {
@@ -64,8 +67,8 @@ export const mergePr = (s: Scope, repo: string, n: number) =>
   gh<{ merged: boolean; sha: string }>(s, `/repos/${repo}/pulls/${n}/merge`, { method: 'PUT', body: JSON.stringify({ merge_method: 'squash' }) });
 
 /** Revert = new PR that restores every file touched by a merged PR to its pre-merge content. */
-export async function revertPr(s: Scope, repo: string, base: string, n: number) {
-  const pr = await gh<{ merge_commit_sha: string; title: string }>(s, `/repos/${repo}/pulls/${n}`);
+export async function revertPr(s: Scope, repo: string, n: number) {
+  const pr = await gh<{ merge_commit_sha: string; title: string; base: { ref: string } }>(s, `/repos/${repo}/pulls/${n}`);
   const files = await gh<{ filename: string; status: string }[]>(s, `/repos/${repo}/pulls/${n}/files?per_page=100`);
   const commit = await gh<{ parents: { sha: string }[] }>(s, `/repos/${repo}/commits/${pr.merge_commit_sha}`);
   const parent = commit.parents[0].sha;
@@ -74,7 +77,7 @@ export async function revertPr(s: Scope, repo: string, base: string, n: number) 
     if (f.status === 'added') changes.push({ path: f.filename, content: null });
     else { try { changes.push({ path: f.filename, content: (await readFile(s, repo, parent, f.filename)).content }); } catch { /* skip */ } }
   }
-  return proposeChanges(s, repo, base, `Revert: ${pr.title}`, `Reverts #${n}.`, changes);
+  return proposeChanges(s, repo, pr.base.ref, `Revert: ${pr.title}`, `Reverts #${n}.`, changes);
 }
 
 export async function createFromTemplate(s: Scope, template: string, owner: string, name: string, isPrivate = true) {

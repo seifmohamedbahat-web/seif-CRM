@@ -8,6 +8,8 @@ import { rand, slugify } from '../util';
 import type { Actor } from '../activity';
 import { ensureDemo } from './demo';
 import { studyLead } from './study';
+import { continueLiveSite, editLiveSite } from './live-site';
+import type { Scope } from '../integrations/github';
 
 export type CodeOpts = { model: string; effort: string };
 export const CODE_DEFAULT: CodeOpts = { model: 'sonnet', effort: 'medium' };
@@ -36,9 +38,10 @@ ${wishes.trim() ? `Extra wishes from the owner: ${wishes.trim()}` : ''}`;
 /** A new site, or a change to one that Claude Code already built (buildId). */
 export async function buildSite(name: string, prompt: string, o: CodeOpts, actor: Actor, buildId?: string | null): Promise<string> {
   if (buildId) {
-    const [b] = await sql`select kind, name, folder, session_id, company_id from builds where id = ${buildId}`;
+    const [b] = await sql`select kind, name, folder, session_id, company_id, repo, scope from builds where id = ${buildId}`;
     if (!b) throw new Error('Build not found');
     if (b.kind === 'demo') return buildLeadDemo(b.company_id, prompt, o, actor);
+    if (b.kind === 'repo') return continueLiveSite({ folder: b.folder, repo: b.repo, scope: b.scope as Scope, session_id: b.session_id }, prompt, { ...o, useKey: await useKey() }, actor);
     return startBuild({ kind: b.kind, name: b.name, folder: b.folder, prompt, ...o, useKey: await useKey(), companyId: b.company_id, session: b.session_id }, actor);
   }
   if (!name.trim()) throw new Error('Give the site a name');
@@ -49,3 +52,6 @@ export async function folderTask(folder: string, task: string, o: CodeOpts, acto
   const full = ownPath(folder);
   return startBuild({ kind: 'task', name: task.slice(0, 80), folder: full, prompt: task, ...o, useKey: await useKey() }, actor);
 }
+
+/** Changes a site that is already on GitHub. Ends in a pull request, never on the live site. */
+export const editSite = async (repo: string, scope: Scope, prompt: string, o: CodeOpts, actor: Actor) => editLiveSite({ repo, scope }, prompt, { ...o, useKey: await useKey() }, actor);

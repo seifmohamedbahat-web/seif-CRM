@@ -9,6 +9,13 @@ body { font-family: 'Inter Variable', Inter, ui-sans-serif, system-ui, sans-seri
 * { scrollbar-width: thin; scrollbar-color: #2e2e2e transparent; }
 :focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; border-radius: 6px; }
 
+/* How much of the bottom the phone's tab bar takes. Everything that floats sits above it. */
+:root { --tabs: 0px; }
+@media (max-width: 1023px) { body:has([data-tabs]) { --tabs: calc(60px + env(safe-area-inset-bottom)); } }
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+/* One long name or a wide table must never push the whole page sideways. */
+.grid > * { min-width: 0; }
+
 .card { @apply rounded-xl border border-white/[0.08] bg-[#0b0b0c]; }
 .field { @apply w-full rounded-lg border border-white/15 bg-[#0f0f10] px-3 py-2.5 text-sm text-white placeholder:text-white/45 outline-none transition-colors focus:border-brand-500 disabled:opacity-50; }
 .btn { @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50; }
@@ -20,4 +27,11 @@ body { font-family: 'Inter Variable', Inter, ui-sans-serif, system-ui, sans-seri
 .td { @apply px-4 py-3 text-sm; }
 [dir='rtl'] .rtl-flip { transform: scaleX(-1); }
 .arabic { font-family: 'Inter Variable', 'Segoe UI', Tahoma, sans-serif; }
+/* Phones: buttons a finger can hit, and no field under 16px, because iPhones zoom into those and stay zoomed. */
+@media (pointer: coarse) {
+  .btn, .btn-primary, .btn-ghost, .btn-danger { min-height: 44px; }
+  .btn-sm { min-height: 38px; }
+  input, select, textarea { font-size: 16px !important; }
+  input[type='date'], input[type='datetime-local'] { -webkit-appearance: none; appearance: none; min-width: 0; }
+}
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

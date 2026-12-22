@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { LogOut, Menu, X } from 'lucide-react';
+import { CalendarClock, ChartColumn, Clapperboard, FolderKanban, House, LogOut, Menu, Users, Wallet, X, type LucideIcon } from 'lucide-react';
 import { LogoMark, Wordmark } from './logo';
 import { QuickAdd, type AddKind } from './quick-add';
 import { Bell } from './bell';
@@ -11,10 +11,19 @@ import { cn } from '@/lib/util';
 export type NavItem = { href: string; label: string; badge?: number };
 export type NavGroup = { title: string; items: NavItem[] };
 
+/** Phones show the first four of these that this role can open, at the bottom where the thumb is. */
+const TABS: [href: string, label: string, Icon: LucideIcon][] = [
+  ['/dashboard', 'Home', House], ['/leads', 'Leads', Users], ['/followups', 'Follow-ups', CalendarClock], ['/finances', 'Money', Wallet],
+  ['/projects', 'Projects', FolderKanban], ['/content', 'Content', Clapperboard], ['/analytics', 'Analytics', ChartColumn],
+];
+const TAB = 'relative flex h-[60px] flex-1 flex-col items-center justify-center gap-1 text-[11px]';
+
 export function Sidebar({ groups, user, add, logout, bell }: { /** Owners see notifications. */ bell: boolean; groups: NavGroup[]; user: { name: string; email: string; role: string }; add: AddKind[]; logout: () => Promise<void> }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const active = (h: string) => (h === '/leads' ? path === '/leads' || (path.startsWith('/leads/') && !path.startsWith('/leads/pipeline')) : path === h || path.startsWith(h + '/'));
+  const all = groups.flatMap((g) => g.items);
+  const tabs = TABS.flatMap(([href, label, Icon]) => { const i = all.find((x) => x.href === href); return i ? [{ href, label, Icon, badge: i.badge }] : []; }).slice(0, 4);
   const body = (
     <div className="flex h-full flex-col">
       <div className="px-5 pb-4 pt-5"><Wordmark /></div>
@@ -52,19 +61,30 @@ export function Sidebar({ groups, user, add, logout, bell }: { /** Owners see no
   return (
     <>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[240px] border-r border-white/[0.07] bg-[#080808] lg:block">{body}</aside>
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-white/[0.07] bg-[#050505] px-4 py-3 lg:ml-[240px] lg:justify-end lg:px-8">
+      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-white/[0.07] bg-[#050505] px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:ml-[240px] lg:justify-end lg:px-8">
         <div className="lg:hidden"><Wordmark /></div>
         <div className="flex items-center gap-2">
           {add.length > 0 && <QuickAdd kinds={add} />}
           {bell && <Bell />}
-          <button onClick={() => setOpen(true)} className="rounded-lg p-2 text-white/70 hover:bg-white/10 lg:hidden" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
         </div>
       </div>
+      <nav data-tabs aria-label="Main pages" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-white/[0.07] bg-[#080808] pb-[env(safe-area-inset-bottom)] lg:hidden">
+        {tabs.map(({ href, label, Icon, badge }) => {
+          const on = active(href);
+          return (
+            <Link key={href} href={href} aria-current={on ? 'page' : undefined} className={cn(TAB, on ? 'font-medium text-white' : 'text-white/60')}>
+              <Icon className={cn('h-5 w-5', on && 'text-brand-400')} aria-hidden />{label}
+              {!!badge && <span className="absolute left-1/2 top-1.5 ml-1.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] leading-4 text-white">{badge}</span>}
+            </Link>
+          );
+        })}
+        <button onClick={() => setOpen(true)} aria-expanded={open} className={cn(TAB, 'text-white/60')}><Menu className="h-5 w-5" aria-hidden />Menu</button>
+      </nav>
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-black/70" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r border-white/10 bg-[#080808]">
-            <button onClick={() => setOpen(false)} className="absolute right-3 top-4 rounded-lg p-2 text-white/60 hover:bg-white/10" aria-label="Close menu"><X className="h-5 w-5" /></button>
+          <aside className="absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r border-white/10 bg-[#080808] pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
+            <button onClick={() => setOpen(false)} className="absolute right-3 top-[calc(1rem+env(safe-area-inset-top))] rounded-lg p-2 text-white/60 hover:bg-white/10" aria-label="Close menu"><X className="h-5 w-5" /></button>
             {body}
           </aside>
         </div>

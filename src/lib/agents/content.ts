@@ -21,10 +21,11 @@ export async function generateCaptions(idea: string, type: string, platforms: st
   const s = await getSettings();
   const ai = await askJson<{ captions: Record<string, string>; script?: string }>(
     `You are the social copywriter for ${s.brand.name} (${s.brand.services}). Brand voice: confident, clear, builder-minded, no hype. Language: ${lang === 'ar-eg' ? 'Egyptian Arabic' : 'English'} (keep tech terms in English).
-Return {"captions": { "<platform>": string }, "script": string}. One caption per requested platform, tuned to it (Instagram: hook line + short body + 5-8 hashtags; LinkedIn: professional, no hashtag spam; X: <270 chars; TikTok/YouTube: short + hook). If type is reel, "script" = a 20-30s reel script with beats; otherwise "".`,
+Return {"captions": { "<platform>": string }, "script": string}. One caption per requested platform, tuned to it (Instagram: hook line + short body + 5-8 hashtags; LinkedIn: professional, no hashtag spam; X: <270 chars; TikTok/YouTube: short + hook). If type is reel, "script" = a 20-30s reel script with beats; otherwise "".
+Use only what the idea says. Never invent results, numbers, client quotes, features or offers.`,
     JSON.stringify({ idea, type, platforms }), 'smart');
   if (ai?.captions) return { captions: ai.captions, script: ai.script ?? '' };
-  const base = `${idea}\n\n— ${s.brand.name}`;
+  const base = `${idea}\n\n${s.brand.name}`;
   return {
     captions: Object.fromEntries(platforms.map((p) => [p, p === 'x' ? base.slice(0, 270) : `${base}\n\n#webdevelopment #shopify #egypt`])),
     script: type === 'reel' ? `Hook (0-3s): ${idea}\nProof (3-15s): show the work on screen\nCTA (15-25s): DM "site" for a free demo` : '',

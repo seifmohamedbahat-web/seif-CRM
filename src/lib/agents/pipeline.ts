@@ -68,7 +68,8 @@ export async function runStage(stage: Stage) {
   if (stage === 'brief' || stage === 'all') {
     await step('brief', async () => {
       const b = await dailyBrief();
-      if (s.voice.dailyCall && has('BLAND_API_KEY')) { await callOwner(s.voice.phone, `Deliver this daily brief in Egyptian Arabic: ${b.text}`, 'صباح الخير يا سيف، معاك سيفو.'); return { ...b, called: true }; }
+      if (s.voice.dailyCall) await notify({ kind: 'agent', title: 'Seifo is calling with your news', body: 'Open it to listen.', href: '/dashboard?call=1' });
+      if (s.voice.phoneCall && has('BLAND_API_KEY')) { await callOwner(s.voice.phone, `Deliver this daily brief in Egyptian Arabic: ${b.text}`, 'صباح الخير يا سيف، معاك سيفو.'); return { ...b, called: true }; }
       return b;
     });
   }

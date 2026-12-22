@@ -55,10 +55,13 @@ export function SettingsForms({ s }: { s: Settings }) {
         <Field label="Clients GitHub org"><input className="field" dir="ltr" placeholder="seif-clients" value={clients.org} onChange={(e) => setClients({ ...clients, org: e.target.value.trim() })} /></Field>
         <Field label="Template repo (owner/name)"><input className="field" dir="ltr" placeholder="seif-clients/site-template" value={clients.templateRepo} onChange={(e) => setClients({ ...clients, templateRepo: e.target.value.trim() })} /></Field>
       </Section>
-      <Section title="Voice" sub="Browser voice is free. Phone calls need BLAND_API_KEY and cost per minute." onSave={() => saveSettingsAction('voice', voice)}>
+      <Section title="Voice" sub="Seifo can ring you inside the CRM and read your news out loud, for free." onSave={() => saveSettingsAction('voice', voice)}>
         <Field label="Voice language"><select className="field" value={voice.lang} onChange={(e) => setVoice({ ...voice, lang: e.target.value as 'ar-EG' | 'en-US' })}><option value="ar-EG">Egyptian Arabic</option><option value="en-US">English</option></select></Field>
         <Field label="Your phone (for calls)"><input className="field" dir="ltr" value={voice.phone} onChange={(e) => setVoice({ ...voice, phone: e.target.value })} /></Field>
-        <label className="flex cursor-pointer items-center gap-3 text-sm sm:col-span-2"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={voice.dailyCall} onChange={(e) => setVoice({ ...voice, dailyCall: e.target.checked })} />Call me with the daily brief <span className="text-xs text-muted">(paid, opt-in)</span></label>
+        <label className="flex cursor-pointer items-center gap-3 text-sm sm:col-span-2"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={voice.dailyCall} onChange={(e) => setVoice({ ...voice, dailyCall: e.target.checked })} />Ring me in the CRM every day with my news <span className="text-xs text-muted">(free)</span></label>
+        <Field label="Ring at (Cairo time)" hint="While the CRM is open. When it is online, a phone with notifications on gets the call at about 9 in the morning."><input type="time" className="field" value={voice.callAt} onChange={(e) => setVoice({ ...voice, callAt: e.target.value || '09:00' })} /></Field>
+        <div className="flex items-end"><button type="button" className="btn-ghost btn-sm" onClick={() => window.dispatchEvent(new Event('seifo:call'))}>Call me now</button></div>
+        <label className="flex cursor-pointer items-start gap-3 text-sm sm:col-span-2"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-blue-600" checked={voice.phoneCall} onChange={(e) => setVoice({ ...voice, phoneCall: e.target.checked })} /><span>Call my phone number through Bland<br /><span className="text-xs text-muted">Not free: Bland calls outside the US and Canada need at least $5 of credit, then it is paid per minute.</span></span></label>
       </Section>
     </div>
   );

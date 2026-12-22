@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { finishRecordingAction, startRecordingAction } from '@/actions/work';
+import { holdMic } from '@/lib/voice-client';
 import { useToast } from './toast';
 
 const PIECE = 4 * 60_000; // each piece is written down while the call goes on, so a closed browser loses four minutes at most
@@ -56,7 +57,7 @@ export function Recorder() {
     const turn = setInterval(() => { const old = cur; cur = listen(); old.rec.stop(); }, PIECE); // the next one starts first, so no word is lost
     stop.current = async () => {
       stop.current = null; clearInterval(turn); setBusy(true);
-      cur.rec.stop(); await cur.over; end(screen); end(mic); void ctx.close(); setOn(null);
+      cur.rec.stop(); await cur.over; end(screen); end(mic); void ctx.close(); setOn(null); holdMic('recorder', false);
       await Promise.all(sent);
       const f = await finishRecordingAction(id);
       setBusy(false);
@@ -64,7 +65,7 @@ export function Recorder() {
       if (f.ok) router.push(`/meetings?open=${id}`);
     };
     screen.getTracks().forEach((t) => { t.onended = () => stop.current?.(); }); // "Stop sharing", or the tab was closed
-    setNow(Date.now()); setOn({ title, since: Date.now() });
+    holdMic('recorder', true); setNow(Date.now()); setOn({ title, since: Date.now() });
   }, [toast, router]);
 
   useEffect(() => { const f = (e: Event) => void begin((e as CustomEvent<Meeting | null>).detail); window.addEventListener('seifo:record', f); return () => window.removeEventListener('seifo:record', f); }, [begin]);

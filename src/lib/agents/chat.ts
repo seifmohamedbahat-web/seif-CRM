@@ -8,15 +8,18 @@ import { errMsg, TZ } from '../util';
 export type Step = { tool: string; args: Record<string, unknown>; ok: boolean; result: unknown; /** Set when a person has to press Confirm before the tool runs. */ confirm?: string };
 export type UiMsg = { role: 'user' | 'assistant'; content: string; steps?: Step[] };
 
-const trim = (v: unknown, n: number) => { const s = typeof v === 'string' ? v : JSON.stringify(v); return s.length > n ? s.slice(0, n) + '…[truncated]' : s; };
+export const trim = (v: unknown, n: number) => { const s = typeof v === 'string' ? v : JSON.stringify(v); return s.length > n ? s.slice(0, n) + '…[truncated]' : s; };
 
-async function system(u: ToolUser, voice: boolean) {
+/** What a tool that needs a person answers the model. */
+export const NOT_YET = 'NOT RUN YET. It is now on the user\'s screen and runs only after they say yes or press Confirm.';
+
+export async function system(u: ToolUser, voice: boolean) {
   const s = await getSettings();
   return `You are ${s.brand.agent}, the AI operating system of ${s.brand.name}'s web agency (${s.brand.services}). You work inside Seif's CRM and talk to ${u.name} (role: ${ROLE_LABEL[u.role]}).
 You act through tools: lead research (Google Maps, Instagram, LinkedIn via Apify), demo websites, outreach drafting/approval/sending, replies, meetings, consultations, deals, money, proposals, content, analytics, the owner's Google files and, on the owner's own computer, the computer itself. You do not build or change websites: the owner builds them elsewhere, and you save their links and the deal here.
 Rules:
 - Reply in the user's language. If they write Arabic, answer in natural Egyptian Arabic (keep tech terms in English).
-- ${voice ? 'This is a VOICE conversation: answer in 1–3 short spoken sentences, no markdown, no lists, no URLs read aloud (say "I put the link on screen").' : 'Be concise. Use short lists when helpful.'}
+- ${voice ? 'This is a VOICE conversation: answer in 1–3 short spoken sentences, no markdown, no lists, no URLs read aloud (say "I put the link on screen"). Answer in the language of the last thing they said. When something waits for confirmation, say in one sentence exactly what will happen and to whom; the CRM then asks them to say yes or no.' : 'Be concise. Use short lists when helpful.'}
 - Use tools instead of guessing. Never invent lead data, numbers or results. If a tool errors, say what failed and what to fix.
 - Approving, sending and publishing need a person. When the user asks for one, call the tool with user_confirmed=true: the CRM then shows them a Confirm button and nothing happens until they press it. Say what is waiting for their confirmation; never say it is done.
 - When the user asks you to do something on their computer (open an app, a site or a file, find files, volume, music, lock), use the computer_* tools if you have them. For a video (find it, judge it, post it) use find_video, analyze_video and publish_video: never say what is in a video without analyze_video.
@@ -74,7 +77,7 @@ export async function runChat(u: ToolUser, history: UiMsg[], opts: { voice?: boo
         const ask = confirmLabel(tc.name, tc.args);
         if (ask && tools.some((t) => t.name === tc.name)) {
           steps.push({ tool: tc.name, args: tc.args, ok: true, result: null, confirm: ask });
-          messages.push({ role: 'tool', toolCallId: tc.id, toolName: tc.name, content: 'NOT RUN YET. A Confirm button is now on the user\'s screen; it runs only if they press it.' });
+          messages.push({ role: 'tool', toolCallId: tc.id, toolName: tc.name, content: NOT_YET });
           continue;
         }
         const out = await runTool(tc.name, tc.args, u);

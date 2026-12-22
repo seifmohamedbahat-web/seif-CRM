@@ -37,6 +37,8 @@ const resting = (): Map<string, { until: number; why: string }> => ((globalThis 
 const whyResting = (k: string) => { const r = resting().get(k); return r && r.until > Date.now() ? r.why : null; };
 export const restingWhy = (p: Provider, id?: string): string | null => whyResting(p) ?? (id ? whyResting(`${p}:${id}`) : null);
 export const wakeAll = () => resting().clear();
+/** A model that is asked outside of this file, such as the live voice, did not answer. */
+export const tired = (model: string, e: unknown) => rest({ provider: 'gemini', model }, e);
 
 function rest({ provider, model }: Use, e: unknown) {
   const { status = 0, detail = '' } = e as { status?: number; detail?: string };

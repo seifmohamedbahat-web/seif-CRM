@@ -1,76 +1,172 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
-import { Maximize2, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Maximize2, MessageSquare, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { cn } from '@/lib/util';
+import { heardWake, heardWakeUp, isBye, saidNo, saidYes } from '@/lib/wake';
+import { hearOnce, holdMic, micHeld, sayOut } from '@/lib/voice-client';
+import { add, askSeifo, confirmStep, dismissStep, langOf, readNews, useThread, waiting } from './seifo-thread';
 import { LogoMark } from './logo';
 import { SeifoConsole } from './seifo-console';
 import { SeifoCall } from './seifo-call';
 import { useToast } from './toast';
-import { heardWake, heardWakeUp } from '@/lib/wake';
-
-/** One wake-up. `news` = read the news first. */
-export type Ask = { text: string; n: number; news?: boolean };
 
 type Rec = { start(): void; abort(): void; lang: string; continuous: boolean; interimResults: boolean; onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null };
+type Ear = 'starting' | 'on' | 'blocked' | 'none';
 
-/** Keeps the microphone open for the wake word only, and lets go of it while a chat listens or speaks. */
-function useWake(on: boolean, onWake: (rest: string, news?: boolean) => void, onBlocked: () => void) {
-  const cb = useRef({ onWake, onBlocked });
-  cb.current = { onWake, onBlocked };
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { const f = (e: Event) => setBusy(!!(e as CustomEvent).detail); window.addEventListener('seifo:mic', f); return () => window.removeEventListener('seifo:mic', f); }, []);
+/** With the CRM open in several tabs only one listens: the one you used last. */
+function useLastUsedTab() {
+  const [mine, setMine] = useState(false);
   useEffect(() => {
-    if (!on || busy) return;
-    const w = window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec };
-    const C = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!C) { cb.current.onBlocked(); return; }
-    let live = true, timer: ReturnType<typeof setTimeout> | undefined;
-    const r = new C();
-    r.lang = localStorage.getItem('seifo.lang') === 'en-US' ? 'en-US' : 'ar-EG';
-    r.continuous = true; r.interimResults = true;
-    r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) { 
-      const said = e.results[i][0].transcript;
-      // "Wake up" is complete the moment it is heard. A name may be followed by a command, so that one waits for the end of the sentence.
-      const up = heardWakeUp(said), rest = up ? '' : e.results[i].isFinal ? heardWake(said) : null;
-      if (live && (up || rest !== null)) { live = false; r.abort(); cb.current.onWake(rest ?? '', up); return; }
-    } };
-    r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { live = false; cb.current.onBlocked(); } };
-    r.onend = () => { if (live) timer = setTimeout(() => { try { r.start(); } catch { /* already running */ } }, 400); };
-    try { r.start(); } catch { /* already running */ }
-    return () => { live = false; clearTimeout(timer); try { r.abort(); } catch { /* not running */ } };
-  }, [on, busy]);
+    if (!navigator.locks) { setMine(true); return; }
+    let have = false, let_go = () => {}, gone = false;
+    const take = () => {
+      if (have || gone || document.visibilityState !== 'visible') return;
+      have = true;
+      navigator.locks.request('seifo-ear', { steal: true }, () => { setMine(true); return new Promise<void>((ok) => { let_go = ok; }); }).catch(() => {}).finally(() => { have = false; if (!gone) setMine(false); });
+    };
+    take(); window.addEventListener('focus', take); document.addEventListener('visibilitychange', take);
+    return () => { gone = true; let_go(); window.removeEventListener('focus', take); document.removeEventListener('visibilitychange', take); };
+  }, []);
+  return mine;
 }
 
-export function SeifoDock({ ready, callAt }: { ready: boolean; /** Owner only: when Seifo rings inside the CRM. undefined = never. */ callAt?: string | null }) {
-  const [open, setOpen] = useState(false);
-  const [wake, setWake] = useState(false);
-  const [ask, setAsk] = useState<Ask | null>(null);
-  const toast = useToast();
-  const path = usePathname();
-  useEffect(() => { try { setWake(localStorage.getItem('seifo.wake') === '1'); } catch { /* storage may be blocked */ } }, []);
-  const turn = (v: boolean) => { setWake(v); try { localStorage.setItem('seifo.wake', v ? '1' : '0'); } catch { /* ignore */ } };
-  const wakeUp = (text: string, news?: boolean) => { setOpen(true); setAsk((a) => ({ text, news, n: (a?.n ?? 0) + 1 })); };
-  useWake(wake, wakeUp, () => { turn(false); toast('The microphone is blocked, or this browser has no speech recognition. Use Chrome or Edge.', false); });
+/** Always listens for "Hey Seif" and for nothing else. It lets go of the microphone while Seifo talks or a meeting is recorded. */
+function useWake(onWake: (rest: string, news: boolean) => void): [Ear, () => void] {
+  const cb = useRef(onWake);
+  cb.current = onWake;
+  const [ear, setEar] = useState<Ear>('starting'), [busy, setBusy] = useState(false), [again, setAgain] = useState(0), mine = useLastUsedTab();
+  useEffect(() => { const f = () => setBusy(micHeld()); f(); window.addEventListener('seifo:mic', f); return () => window.removeEventListener('seifo:mic', f); }, []);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') { e.preventDefault(); setOpen((o) => !o); } if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
+    if (busy || !mine) return;
+    const w = window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec }, C = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!C) { setEar('none'); return; }
+    let live = true, failed = 0, restart: ReturnType<typeof setTimeout> | undefined, pause: ReturnType<typeof setTimeout> | undefined;
+    const r = new C();
+    // English on purpose: tried with recordings, Chrome writes «هاي سيف» as "hi safe" then, but as «عايز سيف» or «هيثم» when it listens for Arabic.
+    r.lang = 'en-US'; r.continuous = true; r.interimResults = true;
+    const fire = (rest: string, news = false) => { if (!live) return; live = false; clearTimeout(pause); r.abort(); cb.current(rest, news); };
+    r.onresult = (e) => {
+      failed = 0;
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const said = e.results[i][0].transcript;
+        if (heardWakeUp(said)) return fire('', true);
+        const rest = heardWake(said);
+        if (rest === null) continue;
+        clearTimeout(pause);
+        // What follows the name may be Arabic, which this English ear cannot write down. So Seifo answers, and Gemini hears the command.
+        if (e.results[i].isFinal) return fire('');
+        pause = setTimeout(() => fire(''), rest ? 1400 : 500);
+        return;
+      }
+    };
+    r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { live = false; setEar('blocked'); } else if (e.error !== 'no-speech' && e.error !== 'aborted') failed++; };
+    r.onend = () => { if (live) restart = setTimeout(() => { try { r.start(); } catch { /* already running */ } }, Math.min(30_000, 300 * 2 ** failed)); };
+    try { r.start(); setEar('on'); } catch { /* already running */ }
+    return () => { live = false; clearTimeout(restart); clearTimeout(pause); try { r.abort(); } catch { /* not running */ } };
+  }, [busy, again, mine]);
+  return [ear, () => setAgain((n) => n + 1)];
+}
+
+const HELLO = { 'ar-EG': ['أيوه يا سيف، معاك.', 'سامعك، قول.', 'أيوه، محتاج إيه؟'], 'en-US': ['Yes Seif, I am here.', 'I am listening.', 'Yes, what do you need?'] };
+const WORDS = { 'ar-EG': { bye: 'تمام، أنا موجود لو احتجتني.', no: 'تمام، مش هعملها.', done: 'تم.', wait: 'ثواني.', yes: 'أعملها؟ قول أيوه أو لأ.' }, 'en-US': { bye: 'Okay, I am here if you need me.', no: 'Okay, I will not do it.', done: 'Done.', wait: 'One moment.', yes: 'Shall I do it? Say yes or no.' } };
+type Talk = { state: 'hearing' | 'thinking' | 'speaking' | 'over'; said: string; answer: string; note: string };
+let hello = 0;
+
+/** The conversation by voice: greet, hear, answer, and again until a silence or a goodbye. The language is the one you speak. */
+function useTalk() {
+  const [talk, setTalk] = useState<Talk | null>(null), ctl = useRef<AbortController | null>(null);
+  const stop = useCallback(() => { ctl.current?.abort(); ctl.current = null; holdMic('voice', false); setTalk(null); }, []);
+  const start = useCallback(async (text = '', news = false) => {
+    ctl.current?.abort();
+    const mine = new AbortController(), { signal } = mine;
+    ctl.current = mine; holdMic('voice', true);
+    let lang: 'ar-EG' | 'en-US' = text ? langOf(text) : localStorage.getItem('seifo.lang') === 'en-US' ? 'en-US' : 'ar-EG', note = '';
+    const show = (o: Partial<Talk>) => { if (!signal.aborted) setTalk((t) => ({ state: 'thinking', said: '', answer: '', ...t, ...o, note })); };
+    const speak = async (t: string, keep = false) => { show({ state: 'speaking', answer: t }); note = await sayOut(t, signal, keep); if (note) show({}); };
+    try {
+      setTalk({ state: 'thinking', said: text, answer: '', note: '' });
+      if (news) { const n = (await readNews(lang)) ?? HELLO[lang][0]; add({ role: 'assistant', content: n }); await speak(n); }
+      else if (!text) await speak(HELLO[lang][hello++ % HELLO[lang].length], true);
+      while (!signal.aborted) {
+        if (!text) { show({ state: 'hearing', said: '' }); text = await hearOnce(signal, () => show({ state: 'thinking' })); if (!text) break; }
+        lang = langOf(text); localStorage.setItem('seifo.lang', lang);
+        show({ state: 'thinking', said: text, answer: '' });
+        const ask = waiting(), say = WORDS[lang];
+        if (ask && saidYes(text)) { const r = await confirmStep(ask.i, ask.j); await speak(!r || r.ok ? say.done : r.text, !r || r.ok); }
+        else if (ask && saidNo(text)) { dismissStep(ask.i, ask.j); await speak(say.no, true); }
+        else if (isBye(text)) { await speak(say.bye, true); break; }
+        else {
+          let filler: Promise<string> | undefined;
+          const slow = setTimeout(() => { filler = sayOut(say.wait, signal, true); }, 3500);
+          const a = await askSeifo(text, true);
+          clearTimeout(slow); await filler;
+          if (a) await speak(`${a.content}${waiting() ? ` ${say.yes}` : ''}`);
+        }
+        text = '';
+      }
+    } catch (e) { note = signal.aborted ? '' : e instanceof Error ? e.message : 'Something went wrong'; }
+    if (ctl.current !== mine) return;
+    holdMic('voice', false); ctl.current = null;
+    if (!note && !waiting()) { setTalk(null); return; }
+    setTalk((t) => (t ? { ...t, state: 'over', note } : t)); // stays, so that a question or a reason can still be read
   }, []);
+  useEffect(() => stop, [stop]);
+  return { talk, start, stop };
+}
+
+const STATE = { hearing: 'Listening', thinking: 'Thinking', speaking: 'Speaking', over: 'Seifo' };
+
+export function SeifoDock({ ready, callAt }: { ready: boolean; /** Owner only: when Seifo rings inside the CRM. undefined = never. */ callAt?: string | null }) {
+  const [open, setOpen] = useState(false), toast = useToast(), path = usePathname(), thread = useThread();
+  const { talk, start, stop } = useTalk();
+  const [ear, listen] = useWake((rest, news) => void start(rest, news));
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') { e.preventDefault(); setOpen((o) => !o); } if (e.key === 'Escape') { stop(); setOpen(false); } };
+    const t = () => void start();
+    window.addEventListener('keydown', k); window.addEventListener('seifo:talk', t);
+    return () => { window.removeEventListener('keydown', k); window.removeEventListener('seifo:talk', t); };
+  }, [start, stop]);
+  const allow = () => navigator.mediaDevices?.getUserMedia({ audio: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); listen(); }, () => toast('The microphone is blocked. Allow it with the icon next to the address of this page', false));
+  const ask = talk && thread.length ? waiting() : null;
   return (
     <>
-      {callAt !== undefined && <SeifoCall at={callAt} onAnswer={() => wakeUp('', true)} />}
+      {callAt !== undefined && <SeifoCall at={callAt} onAnswer={() => void start('', true)} />}
       {open && (
         <div className="fixed bottom-[calc(var(--tabs)+4.75rem)] right-4 z-50 flex h-[min(640px,calc(100dvh-var(--tabs)-8rem))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0b0b0c] shadow-xl sm:right-6">
           <div className="flex justify-end gap-1 px-3 pt-2">
             {path !== '/seifo' && <Link href="/seifo" className="rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Open full screen"><Maximize2 className="h-4 w-4" /></Link>}
             <button onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Close"><X className="h-4 w-4" /></button>
           </div>
-          <div className="min-h-0 flex-1"><SeifoConsole ready={ready} ask={ask} /></div>
+          <div className="min-h-0 flex-1"><SeifoConsole ready={ready} /></div>
         </div>
       )}
-      <div className="fixed bottom-[calc(var(--tabs)+0.75rem)] right-4 z-40 flex items-stretch sm:bottom-[calc(var(--tabs)+1.25rem)] overflow-hidden rounded-lg border border-white/15 bg-[#0d0d0e] text-sm font-medium sm:right-6">
-        <button onClick={() => turn(!wake)} aria-pressed={wake} title="When on, say “Hey Seif, wake up” / «هي سيف ويك اب» for the news, or “Hey Seifo” / «يا سيفو» and a command. Chrome and Edge send the sound to Google or Microsoft to turn it into text." className="flex items-center gap-2 border-r border-white/15 px-3 text-xs text-white/70 hover:bg-[#161617]"><span className={`h-2 w-2 rounded-full ${wake ? 'bg-emerald-400' : 'bg-white/25'}`} /><span className="sr-only sm:not-sr-only">{wake ? 'Say “Hey Seif, wake up”' : '“Hey Seif” is off'}</span></button>
+      {talk && !open && (
+        <section aria-label="Seifo" className="fixed bottom-[calc(var(--tabs)+4.25rem)] right-4 z-50 w-[min(340px,calc(100vw-2rem))] rounded-xl border border-white/15 bg-[#0d0d0e] p-4 text-sm shadow-xl sm:bottom-[calc(var(--tabs)+4.75rem)] sm:right-6">
+          <div className="flex items-center gap-2">
+            <span className={cn('h-2 w-2 rounded-full', talk.state === 'hearing' ? 'animate-pulse bg-emerald-400' : talk.state === 'over' ? 'bg-white/40' : 'animate-pulse bg-blue-400')} />
+            <span role="status" className="flex-1 text-xs text-white/70">{STATE[talk.state]}</span>
+            <button onClick={() => setOpen(true)} className="rounded-lg p-1 text-white/60 hover:text-white" aria-label="Open the chat"><MessageSquare className="h-4 w-4" /></button>
+            <button onClick={stop} className="rounded-lg p-1 text-white/60 hover:text-white" aria-label="Stop"><X className="h-4 w-4" /></button>
+          </div>
+          {talk.said && <p dir="auto" className="mt-2.5 line-clamp-3 text-white/60">{talk.said}</p>}
+          {talk.answer && <p dir="auto" className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap leading-relaxed">{talk.answer}</p>}
+          {ask && talk.state !== 'thinking' && (
+            <div className="mt-3 border-t border-white/10 pt-3">
+              <p className="text-xs font-medium">{ask.step.confirm}?</p>
+              {Object.entries(ask.step.args).filter(([k]) => k !== 'user_confirmed').slice(0, 5).map(([k, v]) => <p key={k} dir="auto" className="mt-1 line-clamp-2 break-words text-xs text-white/60">{k.replace(/_/g, ' ')}: {typeof v === 'string' ? v : JSON.stringify(v)}</p>)}
+              <div className="mt-3 flex gap-2"><button className="btn-primary btn-sm" onClick={async () => { stop(); const r = await confirmStep(ask.i, ask.j); if (r) toast(r.text, r.ok); }}>Confirm</button><button className="btn-ghost btn-sm" onClick={() => { dismissStep(ask.i, ask.j); stop(); }}>Cancel</button></div>
+            </div>
+          )}
+          {talk.note && <p className="mt-2.5 text-xs text-amber-200">{talk.note}</p>}
+        </section>
+      )}
+      <div className="fixed bottom-[calc(var(--tabs)+0.75rem)] right-4 z-40 flex items-stretch overflow-hidden rounded-lg border border-white/15 bg-[#0d0d0e] text-sm font-medium sm:bottom-[calc(var(--tabs)+1.25rem)] sm:right-6">
+        <button onClick={() => (talk ? stop() : ear === 'blocked' ? allow() : void start())} title="Say “Hey Seif” / «هي سيف» and Seifo answers. “Hey Seif, wake up” reads your news. You can also press here and talk. Your browser turns the sound into text at Google or Microsoft." className="flex items-center gap-2 border-r border-white/15 px-3 text-xs text-white/70 hover:bg-[#161617] hover:text-white">
+          <span className={cn('h-2 w-2 rounded-full', talk ? 'bg-blue-400' : ear === 'on' ? 'bg-emerald-400' : ear === 'blocked' ? 'bg-amber-400' : 'bg-white/30')} />
+          {talk ? 'Stop' : ear === 'blocked' ? 'Allow the microphone' : ear === 'on' ? 'Say “Hey Seif”' : 'Talk'}
+        </button>
         <button onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Ctrl+J" className="flex items-center gap-2.5 p-2 hover:bg-[#161617] sm:pr-4"><LogoMark size={28} /><span className="sr-only sm:not-sr-only">Ask Seifo</span></button>
       </div>
     </>

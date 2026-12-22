@@ -14,7 +14,7 @@ export type Settings = {
     followupDays: [number, number]; igDailyDraftCap: number;
   };
   research: { dailyEnabled: boolean; presets: { mode: LeadMode; query: string; location: string; max: number }[] };
-  voice: { /** Rings inside the CRM, free */ dailyCall: boolean; callAt: string; elevenVoice: string };
+  voice: { /** Rings inside the CRM, free */ dailyCall: boolean; callAt: string; elevenVoice: string; /** The voice of a live conversation, one of Google's */ liveVoice: string };
   computer: { enabled: boolean };
   /** GitHub and Vercel sign-ins of this computer that the CRM may use. */
   signins: { github: boolean; vercel: boolean };
@@ -63,7 +63,7 @@ export const DEFAULTS: Settings = {
       { mode: 'instagram', query: 'interior design', location: 'Alexandria', max: 20 },
     ],
   },
-  voice: { dailyCall: true, callAt: '09:00', elevenVoice: '' },
+  voice: { dailyCall: true, callAt: '09:00', elevenVoice: '', liveVoice: 'Charon' },
   computer: { enabled: true },
   signins: { github: false, vercel: false },
   notify: { to: '', push: true, email: { access: true, lead: true, client: true, agent: true, reply: true, payment: true, meeting: true } },

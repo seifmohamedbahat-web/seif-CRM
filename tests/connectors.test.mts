@@ -44,6 +44,14 @@ test('Cal.com is only connected when bookings can really come', async () => {
   await sql`insert into meetings (title, starts_at, source) values ('Call', now(), 'cal.com')`; c = await row(); assert.equal(c.configured, true, 'a booking arrived, so its webhook works');
   await sql`delete from meetings`; delete process.env.CAL_WEBHOOK_SECRET;
 });
+test('Cal.com takes no more registrations, so the CRM shows its card there', async () => {
+  const { begin } = await import('../src/lib/integrations/signin'), old = globalThis.fetch, asked: string[] = [];
+  globalThis.fetch = (async (u: string) => { asked.push(String(u)); return Response.json({ authorization_endpoint: 'https://mcp.cal.com/oauth/authorize', token_endpoint: 'https://mcp.cal.com/oauth/token', registration_endpoint: 'https://mcp.cal.com/oauth/register', token_endpoint_auth_methods_supported: ['none'] }); }) as typeof fetch;
+  try {
+    const { url } = await begin('cal', 'u1'); assert.deepEqual(asked, ['https://mcp.cal.com/.well-known/oauth-authorization-server']);
+    assert.match(new URL(url).searchParams.get('client_id')!, /^https:\/\/.+\/oauth-client\.json$/); assert.equal(new URL(url).searchParams.get('scope'), 'PROFILE_READ BOOKING_READ EVENT_TYPE_READ');
+  } finally { globalThis.fetch = old; }
+});
 test('the section is called Connectors everywhere, and links to the old address still work', async () => {
   const files = (readdirSync('src', { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)), bad = files.filter((f) => /\bConnections\b|settings\/connections/.test(readFileSync(`src/${f}`, 'utf8')));
   assert.deepEqual(bad, []); assert.ok(existsSync('src/app/(app)/settings/connectors/page.tsx'));

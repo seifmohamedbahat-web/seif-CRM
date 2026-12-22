@@ -7,7 +7,8 @@ import { dbSchema } from './db-schema';
 export async function applySchema(sql: ReturnType<typeof postgres>, url: string) {
   const schema = dbSchema(url);
   await sql.begin(async (tx) => {
-    await tx.unsafe(`create schema if not exists ${schema}; set local search_path to ${schema};`);
+    // Asked first, because "create schema if not exists" needs rights on the whole database even when the schema is there.
+    await tx.unsafe(`do $$ begin if to_regnamespace('${schema}') is null then create schema ${schema}; end if; end $$; set local search_path to ${schema};`);
     await tx.unsafe(readFileSync(join(process.cwd(), 'db/schema.sql'), 'utf8'));
   });
   return schema;

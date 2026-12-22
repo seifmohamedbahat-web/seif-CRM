@@ -62,7 +62,7 @@ if (/(\[|%5B)YOUR-/i.test(url)) fail('The address still says [YOUR-DATABASE-PASS
 let host = ''; try { const u = new URL(url); host = u.hostname; if (!/^postgres(ql)?:$/.test(u.protocol) || !u.password) throw 0; if (u.port === '6543') fail('That is the Transaction pooler. Choose "Session pooler" (port 5432).'); } catch { fail('That does not look like a database address.'); }
 if (/^db\..*supabase\.co$/.test(host)) fail('That is the direct address, which often does not work from home or Vercel. Choose "Session pooler".');
 
-const connect = () => postgres(url, { ssl: /127\.0\.0\.1|localhost/.test(host) ? false : 'require', prepare: false, max: 1, onnotice: () => {}, connect_timeout: 20, connection: schemaOptions(url) });
+const connect = (to = url) => postgres(to, { ssl: /127\.0\.0\.1|localhost/.test(host) ? false : 'require', prepare: false, max: 1, onnotice: () => {}, connect_timeout: 20, connection: schemaOptions(to) });
 let remote = connect();
 for (let tries = 1; ; tries++) {
   try { await remote`select 1`; break; }
@@ -81,6 +81,14 @@ await remote.end(); remote = connect();
 const [{ s }] = await remote`select current_schema() s`;
 if (s !== schema) fail(`Connected, but it opened "${s}" instead of "${schema}". Make sure it is the Session pooler address.`);
 console.log(`✔ Supabase is ready (tables are in "${schema}")`);
+
+// Online, several copies of the CRM can run at once, and port 5432 has only a few places. Port 6543 shares them, so Vercel gets that one if it answers the same.
+let online = url;
+if (/\.pooler\.supabase\.com$/.test(host)) {
+  const shared = connect(url.replace(':5432/', ':6543/'));
+  try { const [{ s }] = await shared`select current_schema() s`; if (s === schema) online = url.replace(':5432/', ':6543/'); } catch { /* port 5432 works too */ }
+  await shared.end({ timeout: 1 });
+}
 
 // ── Your data from this computer. Rows that are already online are left as they are. ──
 type Q = (q: string) => Promise<Record<string, string>[]>;
@@ -123,7 +131,7 @@ if (!process.env.SETUP_TOKEN) { process.env.SETUP_TOKEN = randomBytes(24).toStri
 writeFileSync('.env.local', file);
 console.log('✔ This computer uses Supabase from the next start');
 
-const vars = [['DATABASE_URL', url], ['AUTH_SECRET', process.env.AUTH_SECRET], ['CRON_SECRET', process.env.CRON_SECRET], ['SETUP_TOKEN', process.env.SETUP_TOKEN], ['DATABASE_POOL_MAX', '2']] as [string, string][];
+const vars = [['DATABASE_URL', online], ['AUTH_SECRET', process.env.AUTH_SECRET], ['CRON_SECRET', process.env.CRON_SECRET], ['SETUP_TOKEN', process.env.SETUP_TOKEN], ['DATABASE_POOL_MAX', '2']] as [string, string][];
 const phone = `On the phone: open that address, log in${owners ? ' with the same email and password' : ''}, then Install app (Android) or Share → Add to Home Screen (iPhone).
 Close the CRM window and open it again from its icon to switch to Supabase.`;
 

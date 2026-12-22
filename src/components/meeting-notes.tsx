@@ -8,7 +8,7 @@ import { useToast } from './toast';
 export type WithNotes = { id: string; ai_notes: Notes | null; recording_url: string | null; heard: boolean; /** The browser closed before the recording was finished. */ unfinished?: boolean };
 
 const List = ({ title, items }: { title: string; items: string[] }) => (items.length ? <div><h4 className="text-xs text-white/55">{title}</h4><ul className="mt-1 list-disc space-y-0.5 ps-4 text-white/85">{items.map((x) => <li key={x} dir="auto">{x}</li>)}</ul></div> : null);
-const due = (s: Notes['steps'][number]) => `${s.title}${s.days === null ? '' : s.days === 0 ? ' (today)' : s.days === 1 ? ' (tomorrow)' : ` (in ${s.days} days)`}`;
+const due = (s: Notes['steps'][number]) => `${s.title}${s.due ? ` (by ${new Date(`${s.due}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })})` : ''}`;
 
 export function MeetingNotes({ m, open, edit }: { m: WithNotes; open?: boolean; edit: boolean }) {
   const [text, setText] = useState<string | null>(null), [busy, start] = useTransition(), toast = useToast(), n = m.ai_notes;

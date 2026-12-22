@@ -51,11 +51,16 @@ export function matchApp(name: string, apps: { name: string; path: string }[]) {
   const score = (a: string) => (a === n ? 0 : a.startsWith(n) ? 1 : a.includes(n) ? 2 : 9);
   return apps.map((a) => ({ a, s: score(a.name.toLowerCase()) })).filter((x) => x.s < 9).sort((x, y) => x.s - y.s || x.a.name.length - y.a.name.length)[0]?.a ?? null;
 }
+/** What people call an app and is a website on most laptops. */
+const SITES: Record<string, string> = { youtube: 'www.youtube.com', gmail: 'mail.google.com', 'google drive': 'drive.google.com', 'google calendar': 'calendar.google.com', 'google docs': 'docs.google.com', 'google sheets': 'sheets.google.com', 'google meet': 'meet.google.com', facebook: 'www.facebook.com', instagram: 'www.instagram.com', whatsapp: 'web.whatsapp.com', linkedin: 'www.linkedin.com', github: 'github.com', canva: 'www.canva.com', chatgpt: 'chatgpt.com', upwork: 'www.upwork.com', fiverr: 'www.fiverr.com', vercel: 'vercel.com', supabase: 'supabase.com', shopify: 'admin.shopify.com' };
+export const siteOf = (name: string) => { const s = SITES[name.toLowerCase().trim()]; return s ? `https://${s}/` : null; };
 export async function openApp(name: string) {
   const fixed = FIXED[name.toLowerCase().trim()];
   if (fixed) { await launch(...fixed); return { opened: name }; }
   const apps = startMenuApps();
   const app = matchApp(name, apps);
+  const site = siteOf(name);
+  if (!app && site) return openSite(site);
   if (!app) throw new Error(`No app called "${name}" in the Start menu`);
   await launch(explorer, [app.path]);
   return { opened: app.name };
@@ -75,10 +80,10 @@ export async function openSite(url: string) { const u = parseSite(url); await la
 export function findFiles(query: string) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) throw new Error('Say what to look for');
-  const out: { path: string; folder: boolean }[] = [];
+  const out: { path: string; folder: boolean; fits: number }[] = [];
   const stop = Date.now() + 8000;
-  for (const r of ROOTS()) walk(r, 5, (p, folder) => { const n = basename(p).toLowerCase(); if (words.every((w) => n.includes(w))) out.push({ path: p, folder }); return out.length < 25 && Date.now() < stop; });
-  return out;
+  for (const r of ROOTS()) walk(r, 5, (p, folder) => { const n = basename(p).toLowerCase(), fits = words.filter((w) => n.includes(w)).length; if (fits) out.push({ path: p, folder, fits }); return out.length < 3000 && Date.now() < stop; });
+  return out.sort((a, b) => b.fits - a.fits).slice(0, 25).map(({ path, folder }) => ({ path, folder }));
 }
 export const RUNS_CODE = /\.(exe|msi|msix|bat|cmd|com|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|scr|reg|lnk|url|jar|py|pyw|sh|cpl|msc|inf|appref-ms|scf|chm|dll|iso|img)$/i;
 /** A real path inside the owner's own folders. */

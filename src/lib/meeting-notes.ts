@@ -11,7 +11,7 @@ import { errMsg, TZ } from './util';
 /** What the pages need to show the notes, for a query where the meetings are called m. */
 export const NOTES_COLUMNS = () => sql`m.ai_notes, m.recording_url, m.transcript is not null heard, exists (select 1 from meeting_parts p where p.meeting_id = m.id and p.at < now() - interval '6 minutes') unfinished`;
 
-export type Notes = { summary: string; decisions: string[]; wants: string[]; money: string | null; steps: { title: string; who: 'me' | 'them'; days: number | null }[] };
+export type Notes = { summary: string; decisions: string[]; wants: string[]; money: string | null; steps: { title: string; who: 'me' | 'them'; /** YYYY-MM-DD, when a day was said. */ due?: string | null }[] };
 type Line = { who: string; text: string };
 type Recording = { id: string; title: string; start: string; end?: string | null; link?: string | null; url?: string | null; emails: string[]; lines: Line[]; /** What the service itself wrote, for when the AI is away. */ own?: { summary?: string | null; steps?: string[] } };
 
@@ -23,16 +23,22 @@ const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string =>
 const written = (lines: Line[]) => lines.reduce<Line[]>((all, l) => { const last = all.at(-1); if (last?.who === l.who) last.text += ` ${l.text}`; else all.push({ ...l }); return all; }, []).map((l) => `${l.who}: ${l.text}`).join('\n');
 const speakers = (text: string) => new Set([...text.matchAll(/^([^:\n]{1,60}):/gm)].map((m) => m[1].trim())).size;
 
-async function askNotes(title: string, text: string): Promise<Notes | null> {
+const dayOf = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: TZ }), plus = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+const named = (day: string) => `${new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })} ${day}`;
+/** A real day between the meeting and a year later, or nothing. */
+const realDay = (v: unknown, from: string) => (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`)) && plus(v, 0) === v && v >= from && v <= plus(from, 365) ? v : null);
+
+async function askNotes(title: string, text: string, when: Date): Promise<Notes | null> {
+  const day = dayOf(when);
   const r = await askJson<Partial<Notes>>(
     `You take notes in the meetings of Seif, a freelance web developer. "me" is Seif, "them" is the client or guest.
 Write in the language they spoke: Egyptian Arabic in Arabic letters when they spoke Arabic, tech words in English.
 Use only what was said. Never invent a price, a date or a promise. Leave a list empty when there is nothing for it.
-Return {"summary": 2 to 5 sentences: what it was about and how it ended, "decisions": string[], "wants": string[] what the client wants or needs, "money": string or null, prices and budgets that were said, "steps": [{"title": short, starts with a verb, "who": "me" | "them", "days": number or null, in how many days it is due}]}`,
-    `Meeting: ${title}\n\n${text.length > LONG ? `${text.slice(0, LONG / 2)}\n[…]\n${text.slice(-LONG / 2)}` : text}`, 'smart');
+Return {"summary": 2 to 5 sentences: what it was about and how it ended, "decisions": string[], "wants": string[] what the client wants or needs, "money": string or null, prices and budgets that were said, "steps": [{"title": short, starts with a verb, "who": "me" | "them", "due": "YYYY-MM-DD" when a day was said, otherwise null}]}`,
+    `Meeting: ${title}\nIt was on ${named(day)}. The days after it: ${Array.from({ length: 14 }, (_, i) => named(plus(day, i + 1))).join(', ')}.\n\n${text.length > LONG ? `${text.slice(0, LONG / 2)}\n[…]\n${text.slice(-LONG / 2)}` : text}`, 'smart');
   if (typeof r?.summary !== 'string' || !r.summary.trim()) return null;
   const steps = (Array.isArray(r.steps) ? r.steps : []).filter((s) => typeof s?.title === 'string' && s.title.trim()).slice(0, 12)
-    .map((s) => ({ title: s.title.trim(), who: s.who === 'them' ? 'them' as const : 'me' as const, days: typeof s.days === 'number' && s.days >= 0 && s.days <= 365 ? Math.round(s.days) : null }));
+    .map((s) => ({ title: s.title.trim(), who: s.who === 'them' ? 'them' as const : 'me' as const, due: realDay(s.due, day) }));
   return { summary: r.summary.trim(), decisions: strings(r.decisions), wants: strings(r.wants), money: typeof r.money === 'string' && r.money.trim() ? r.money.trim() : null, steps };
 }
 /** What Fathom wrote, without its headings and stars. */
@@ -43,16 +49,16 @@ async function keep(id: string, notes: Notes, first: boolean) {
   const [m] = await sql`update meetings set ai_notes = ${sql.json(notes)} where id = ${id} returning title, company_id`;
   if (!first) return;
   for (const s of notes.steps.filter((x) => x.who === 'me').slice(0, 6)) await sql`insert into followups (company_id, title, channel, due_at, note, created_by)
-    values (${m.company_id}, ${s.title.slice(0, 200)}, 'other', ((now() at time zone ${TZ})::date + ${s.days ?? 1}::int + time '10:00') at time zone ${TZ}, ${`From the meeting: ${m.title ?? 'Meeting'}`}, 'Note taker')`;
+    values (${m.company_id}, ${s.title.slice(0, 200)}, 'other', greatest((coalesce(${s.due ?? null}::date, (now() at time zone ${TZ})::date + 1) + time '10:00') at time zone ${TZ}, now() + interval '1 hour'), ${`From the meeting: ${m.title ?? 'Meeting'}`}, 'Note taker')`;
   await logActivity(ME, `wrote the notes of: ${m.title ?? 'a meeting'}`, 'company', m.company_id ?? undefined);
   await notify({ kind: 'meeting', title: `Notes are ready: ${m.title ?? 'your meeting'}`, body: notes.summary.slice(0, 200), href: `/meetings?open=${id}` });
 }
 
 /** Also the button "Write the notes again". */
 export async function writeNotes(id: string): Promise<Notes> {
-  const [m] = await sql`select title, transcript, ai_notes from meetings where id = ${id}`;
+  const [m] = await sql`select title, transcript, ai_notes, starts_at from meetings where id = ${id}`;
   if (!m?.transcript) throw new Error('There is no recording of this meeting');
-  const notes = await askNotes(m.title ?? 'Meeting', m.transcript);
+  const notes = await askNotes(m.title ?? 'Meeting', m.transcript, m.starts_at ?? new Date());
   if (!notes) throw new Error('The AI did not answer. Try again in a minute. What was said is saved');
   await keep(id, notes, !m.ai_notes);
   return notes;
@@ -74,7 +80,7 @@ async function saveRecording(r: Recording): Promise<boolean> {
   }
   const text = written(r.lines);
   await sql`update meetings set recording_id = ${r.id}, recording_url = ${r.url ?? null}, transcript = ${text || null}, ends_at = coalesce(ends_at, ${r.end ?? null}), attended = case when attended is null and ${speakers(text) > 1} then true else attended end where id = ${m.id}`;
-  const notes = (text ? await askNotes(r.title, text) : null) ?? (r.own?.summary || r.own?.steps?.length ? { summary: plain(r.own.summary ?? '') || r.title, decisions: [], wants: [], money: null, steps: (r.own.steps ?? []).map((title) => ({ title, who: 'me' as const, days: null })) } : null);
+  const notes = (text ? await askNotes(r.title, text, new Date(r.start)) : null) ?? (r.own?.summary || r.own?.steps?.length ? { summary: plain(r.own.summary ?? '') || r.title, decisions: [], wants: [], money: null, steps: (r.own.steps ?? []).map((title) => ({ title, who: 'me' as const, due: null })) } : null);
   if (notes) await keep(m.id, notes, true);
   return true;
 }

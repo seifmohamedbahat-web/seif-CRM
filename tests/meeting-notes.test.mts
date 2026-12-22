@@ -33,7 +33,8 @@ before(async () => {
 after(async () => { await sql.end(); await server.stop(); await db.close(); });
 beforeEach(async () => { asked.length = 0; fathom = []; refuse = 0; ai = () => null; wakeAll(); await sql`truncate companies, contacts, meetings, meeting_parts, followups, notifications, settings, activity_log cascade`; });
 
-const NOTES = { summary: 'العميل عايز موقع حجز لعيادته.', decisions: ['نبدأ بصفحة واحدة'], wants: ['حجز أونلاين'], money: '15,000 جنيه', steps: [{ title: 'ابعت العرض', who: 'me', days: 1 }, { title: 'يبعت اللوجو', who: 'them', days: 3 }] };
+function cairoDay(after: number) { return new Date(Date.now() - 2 * 36e5 + after * 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); }
+const NOTES = { summary: 'العميل عايز موقع حجز لعيادته.', decisions: ['نبدأ بصفحة واحدة'], wants: ['حجز أونلاين'], money: '15,000 جنيه', steps: [{ title: 'ابعت العرض', who: 'me', due: cairoDay(2) }, { title: 'يبعت اللوجو', who: 'them', due: null }] };
 const START = new Date(Date.now() - 2 * 36e5).toISOString(), at = (min: number) => new Date(Date.parse(START) + min * 60_000).toISOString();
 const rec = (o: object = {}) => ({ recording_id: 77, title: 'Clinic call', meeting_title: 'Clinic call', url: 'https://fathom.video/calls/77', share_url: 'https://fathom.video/share/x', meeting_url: 'https://meet.google.com/abc-defg-hij?authuser=0', created_at: at(35), scheduled_start_time: START, recording_start_time: at(1), recording_end_time: at(31), transcript_language: 'ar',
   calendar_invitees: [{ name: 'Mona', email: 'Mona@Example.test', is_external: true }], transcript: [{ speaker: { display_name: 'Seif' }, text: 'أهلا يا منى', timestamp: '00:00:01' }, { speaker: { display_name: 'Mona' }, text: 'عايزة موقع للعيادة', timestamp: '00:00:05' }, { speaker: { display_name: 'Mona' }, text: 'وفيه حجز', timestamp: '00:00:08' }],
@@ -48,11 +49,13 @@ test('a recording finds its meeting by the link: notes in the language of the ca
   assert.equal((await N.syncNotes(true)).read, 1); assert.equal((await N.syncNotes(true)).read, 0);
   assert.equal(asked[0].headers.get('x-api-key'), 'fathom-test'); assert.equal(asked[0].url.searchParams.get('include_transcript'), 'true');
   assert.match(told, /Mona: عايزة موقع للعيادة وفيه حجز/);
+  const day = (n: number) => `${new Date(`${cairoDay(n)}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })} ${cairoDay(n)}`; assert.ok(told.includes(day(0)) && told.includes(day(5)), 'it knows which day the meeting was, and which date the next Sunday has');
   const rows = await all(); assert.equal(rows.length, 1);
   assert.deepEqual([rows[0].id, rows[0].recording_id, rows[0].attended, rows[0].recording_url], [id, 'fathom:77', true, 'https://fathom.video/calls/77']);
   assert.deepEqual(rows[0].ai_notes, NOTES);
   const f = await sql`select title, company_id, note, created_by, due_at > now() ahead from followups`;
-  assert.deepEqual(f.map((x) => [x.title, x.company_id, x.ahead]), [['ابعت العرض', c, true]]); assert.match(f[0].note, /Clinic call|Call/);
+  assert.deepEqual(f.map((x) => [x.title, x.company_id, x.ahead]), [['ابعت العرض', c, true]]);
+  assert.equal((await sql`select to_char(due_at at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') t from followups`)[0].t, `${cairoDay(2)} 10:00`); assert.match(f[0].note, /Clinic call|Call/);
   const n = await sql`select kind, title, href from notifications`; assert.equal(n.length, 1); assert.equal(n[0].kind, 'meeting'); assert.match(n[0].title, /Notes/);
 });
 
@@ -79,6 +82,13 @@ test('the recorder of the CRM: pieces arrive in any order and become one text wi
   const [m] = await all(); assert.equal(m.transcript, 'Seif: ازيك\nClient: عايز موقع'); assert.equal(m.ai_notes.summary, NOTES.summary); assert.equal(m.attended, true);
   assert.equal((await sql`select 1 from meeting_parts`).length, 0); assert.equal((await sql`select 1 from followups`).length, 1);
   await assert.rejects(N.finishRecording(await meeting({ title: 'Silent' })), /Nothing was heard/);
+});
+
+test('a day that nobody said, or that makes no sense, is no day: then the follow-up is for tomorrow, and never for a time that is over', async () => {
+  const c = await lead('Clinic', 'mona@example.test'); await meeting({ link: 'https://meet.google.com/abc-defg-hij', company: c });
+  ai = () => ({ ...NOTES, steps: [...['Sunday', '2026-02-31', cairoDay(-9), cairoDay(900), 5].map((due) => ({ title: String(due), who: 'me', due })), { title: 'today', who: 'me', due: cairoDay(0) }] }); fathom = [rec()]; await N.syncNotes(true);
+  assert.deepEqual((await all())[0].ai_notes.steps.map((s: { due: string | null }) => s.due), [null, null, null, null, null, cairoDay(0)]);
+  const f = await sql`select title, due_at > now() ahead, due_at < now() + interval '50 hours' soon from followups`; assert.ok(f.length === 6 && f.every((x) => x.ahead && x.soon));
 });
 
 test('a refused key is said in plain words', async () => { refuse = 401; await assert.rejects(N.syncNotes(true), /Fathom does not accept the key/); });

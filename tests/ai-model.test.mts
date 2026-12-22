@@ -108,6 +108,16 @@ test('a tool step goes back to the model exactly as it wrote it, with its hidden
   assert.deepEqual(asked.at(-1)!.body.messages[2], { role: 'tool', tool_call_id: 'c1', content: '1' });
 });
 
+test('a step that another AI took can be finished by Gemini, which asks for its own mark on every step', async () => {
+  // Google, 22 December 2026: "Function call is missing a thought_signature in functionCall parts". The stand-in below is the one its documents give for such steps.
+  const tools = [{ name: 'look', description: 'd', parameters: { type: 'object', properties: {} } }], other = [{ id: 'a', type: 'function', function: { name: 'look', arguments: '{}' } }, { id: 'b', type: 'function', function: { name: 'look', arguments: '{}' } }];
+  reply[MODEL] = () => (asked.at(-1)!.body.messages.every((m: Body) => !m.tool_calls || m.tool_calls[0].extra_content?.google?.thought_signature) ? say('done') : refuse(400, 'Function call is missing a thought_signature in functionCall parts.'));
+  const messages = (raw?: unknown) => [{ role: 'user' as const, content: 'q' }, { role: 'assistant' as const, content: '', toolCalls: [{ id: 'a', name: 'look', args: {} }, { id: 'b', name: 'look', args: {} }], raw }, { role: 'tool' as const, toolCallId: 'a', content: '1' }, { role: 'tool' as const, toolCallId: 'b', content: '1' }];
+  for (const raw of [other, undefined]) { const r = await chat({ messages: messages(raw), tools, tier: 'chat' }); assert.deepEqual([r.text, r.model], ['done', MODEL]); }
+  assert.equal(other[0].hasOwnProperty('extra_content'), false, 'what is kept stays as it was');
+  delete process.env.GEMINI_API_KEY; process.env.OPENROUTER_API_KEY = 'r'; await chat({ messages: messages(other), tools }); assert.equal('extra_content' in asked.at(-1)!.body.messages[1].tool_calls[0], false, 'only Google gets the mark');
+});
+
 test('JSON answers are read also when words are around them, and a failure gives null', async () => {
   reply[MODEL] = () => say('Here it is: {"a":1} done');
   assert.deepEqual(await askJson('s', 'u'), { a: 1 });
@@ -157,4 +167,32 @@ test('the chat and the voice do not wait for a slow answer: the spare is asked t
   const written = ask('smart'); await soon(); t.mock.timers.tick(3000); await soon();
   assert.deepEqual(asked.map((a) => a.model), [MODEL]); // writing takes its time
   late(say('done')); assert.equal((await written).text, 'done');
+});
+
+// Measured on 22 December 2026 with the free key: each of the three models says "busy" for some seconds and answers again right after.
+const passTime = async (t: { mock: { timers: { tick: (ms: number) => void } } }, ms: number) => { for (let i = 0; i < ms; i += 500) { await new Promise((ok) => setImmediate(ok)); t.mock.timers.tick(500); } await new Promise((ok) => setImmediate(ok)); };
+test('busy for some seconds: the models are asked again before anybody gives up, and writing waits for them rather than for OpenRouter', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); process.env.OPENROUTER_API_KEY = 'r';
+  const all = [MODEL, SPARE, 'gemini-flash-lite-latest'], busyFirst = (times: number) => { for (const m of all) { let n = 0; reply[m] = () => (n++ < times ? busy() : say(`{"by":"${m}"}`)); } };
+  busyFirst(1);
+  const written = askJson('s', 'u', 'smart'); await passTime(t, 5000);
+  assert.deepEqual(await written, { by: MODEL }); assert.deepEqual(asked.map((a) => a.model), [...all, MODEL]);
+  assert.equal(aiNow()?.model, MODEL, 'it answered, so it is awake again');
+
+  wakeAll(); asked = []; busyFirst(9);
+  const spare = ask('smart'); await passTime(t, 20_000); assert.equal((await spare).provider, 'openrouter'); assert.equal(asked.length, 10, 'three rounds, and then OpenRouter');
+
+  wakeAll(); asked = []; busyFirst(9);
+  const spoken = ask('chat'); await passTime(t, 500); assert.equal((await spoken).provider, 'openrouter'); assert.equal(asked.length, 4, 'somebody is waiting: OpenRouter at once');
+
+  wakeAll(); asked = []; for (const m of all) reply[m] = usedUp;
+  const later = ask('smart'); await passTime(t, 500); await later; assert.equal(asked.length, 4, 'used up for today does not come back in some seconds');
+});
+
+test('writing does not hang on one silent model: the next is asked too', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  reply[MODEL] = () => new Promise<Response>(() => {}) as unknown as Response; reply[SPARE] = () => say('from the spare');
+  const r = ask('smart'); await passTime(t, 20_000); assert.equal((await r).text, 'from the spare');
+  // Also when the first in line is another one, because the first rests.
+  wakeAll(); asked = []; reply = { [MODEL]: busy, [SPARE]: () => new Promise<Response>(() => {}) as unknown as Response }; const s = ask('smart'); await passTime(t, 20_000); assert.equal((await s).model, 'gemini-flash-lite-latest');
 });

@@ -146,3 +146,10 @@ test('Seifo can open with Windows: only by the owner\'s own switch, and switchin
     assert.ok(!toolsFor('owner').some((t) => /start_with|autostart/.test(t.def.name)), 'the agent has no such tool');
   } finally { process.env.APPDATA = old; }
 });
+test('a file is found by either spelling of its name, the best fit first, and a famous site opens when there is no app of that name', async () => {
+  const pc = await import('../src/lib/computer'), dir = join(HOME, 'Documents');
+  for (const f of ['offer-mona.txt', 'mona.txt', 'old offer.txt', 'عقد احمد.txt', 'budget.txt']) writeFileSync(join(dir, f), 'x');
+  const names = (q: string) => pc.findFiles(q).map((f) => f.path.slice(dir.length + 1));
+  assert.equal(names('عرض offer منى mona')[0], 'offer-mona.txt'); assert.ok(names('عرض offer منى mona').includes('mona.txt') && !names('offer mona').includes('budget.txt')); assert.deepEqual(names('ahmed احمد'), ['عقد احمد.txt']); assert.deepEqual(names('nothing-like-this'), []);
+  assert.equal(pc.siteOf('YouTube'), 'https://www.youtube.com/'); assert.equal(pc.siteOf('Blender'), null); for (const s of ['youtube', 'gmail', 'whatsapp', 'google drive', 'instagram']) assert.ok(pc.isKnownSite(pc.siteOf(s)!), s);
+});

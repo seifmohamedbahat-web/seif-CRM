@@ -3,6 +3,7 @@
 // and after that the free models of OpenRouter. Nothing here costs money.
 import { env, has } from './env';
 import { packed } from './pack';
+import { firstAnswer } from './race';
 import { plainError } from './util';
 
 export type Role = 'system' | 'user' | 'assistant' | 'tool';
@@ -67,39 +68,45 @@ export function aiNote(): string | null {
   return why ? `${why}${now && now.model !== MODEL ? ` Until then the agents work on ${now.model}.` : ''}` : null;
 }
 
-/** Somebody is waiting in front of the screen: after this long the spare is asked as well. Google's free line answers in one second or in seven. */
-const HURRY = 2500;
-const firstOf = <T>(one: () => Promise<T>, two: () => Promise<T>, after: number) => new Promise<T>((ok, no) => {
-  let left = 1, first: unknown;
-  const failed = (e: unknown) => { first ??= e; if (!--left) no(first); };
-  const t = setTimeout(() => { left++; two().then(ok, failed); }, after);
-  one().then((r) => { clearTimeout(t); ok(r); }, (e) => { clearTimeout(t); failed(e); });
-});
+/** After this long without an answer the next in line is asked as well, and the first answer counts. Google's free line answers in one second or in ten. */
+const HURRY: Record<Tier, number> = { chat: 2500, fast: 6000, smart: 15_000 }, NEVER = 2 ** 31 - 1;
+/** Google's free models are busy for some seconds at a time. So they are asked again after these pauses before anybody gives up. */
+const PAUSES: Record<Tier, number[]> = { chat: [1000], fast: [2000, 5000], smart: [3000, 8000] };
+const comesBack = (e: unknown) => { const { status = 0, detail = '' } = (e ?? {}) as { status?: number; detail?: string }; return status >= 500 || (status === 429 && !/PerDay/i.test(detail)); };
 
-/** Asks one after the other until somebody answers. */
-async function askInLine<T>(all: Use[], fn: (u: Use, last: boolean) => Promise<T>, hurry = 0): Promise<T> {
-  const who = line(all);
+/** Asks down the line until somebody answers. `patient`: the free models of OpenRouter write worse Arabic, so they come only after the last pause. */
+async function askInLine<T>(all: Use[], fn: (u: Use) => Promise<T>, o: { hurry: number; pauses: number[]; patient?: boolean }): Promise<T> {
+  const who = line(all), failed = new Map<Use, unknown>();
   if (!who.length) throw new LlmUnavailable('Connect Gemini in Settings → Connectors. Its key is free.');
+  const ask = (u: Use) => async () => {
+    const same = restingWhy(u.provider) && [...failed].find(([x]) => x !== u && x.provider === u.provider);
+    if (same) throw same[1]; // the key was refused, so its other models would be too
+    try { const r = await fn(u); resting().delete(`${u.provider}:${u.model}`); return r; } catch (e) { failed.set(u, e); rest(u, e); console.error(`${u.model} could not answer: ${plainError(e)}`); throw e; }
+  };
+  const own = who.filter((u) => u.provider === 'gemini'), turns = o.patient && own.length ? own : who;
   let first: unknown;
-  for (const [i, u] of who.entries()) {
-    if (first && restingWhy(u.provider) && who.slice(0, i).some((x) => x.provider === u.provider)) continue; // the key was refused, so its other models would be too
-    const go = () => fn(u, i === who.length - 1);
-    try { return await (hurry && u.model === MODEL && !restingWhy('gemini', SPARE) ? firstOf(go, () => fn(G(SPARE), false), hurry) : go()); } catch (e) { first ??= e; rest(u, e); console.error(`${u.model} could not answer: ${plainError(e)}`); }
+  for (const pause of [0, ...o.pauses]) {
+    const now = pause ? turns.filter((u) => comesBack(failed.get(u))) : turns;
+    if (!now.length) break;
+    if (pause) await new Promise((ok) => setTimeout(ok, pause));
+    try { return await firstAnswer(now.map(ask), o.hurry); } catch (e) { first ??= e; }
   }
-  throw first;
+  const others = who.filter((u) => !turns.includes(u));
+  return others.length ? firstAnswer(others.map(ask), o.hurry).catch(() => { throw first; }) : Promise.reject(first);
 }
 
-async function post(u: Use, url: string, o: unknown, limitMs: number, tries: number) {
+async function post(u: Use, url: string, o: unknown, limitMs: number) {
   const { body, headers } = u.provider === 'gemini' ? packed(o) : { body: JSON.stringify(o), headers: { 'content-type': 'application/json' } };
-  for (let i = 1; ; i++) {
-    const r = await fetch(url, { method: 'POST', headers: { ...headers, ...(/openai|openrouter/.test(url) ? { authorization: `Bearer ${env(KEY[u.provider])}` } : { 'x-goog-api-key': env(KEY.gemini) }) }, body, signal: AbortSignal.timeout(limitMs) })
-      .then(async (x) => ({ ok: x.ok, status: x.status, text: await x.text() }))
-      .catch((e) => { throw (e as Error)?.name === 'TimeoutError' ? new Error(`${u.model} did not answer within ${limitMs / 1000} seconds`) : e; });
-    if (r.ok) return JSON.parse(r.text);
-    if (i >= tries || ![429, 500, 502, 503, 504, 529].includes(r.status)) throw Object.assign(new Error(`${u.model}: ${r.status} ${r.text.slice(0, 400)}`), { status: r.status, detail: r.text });
-    await new Promise((ok) => setTimeout(ok, 1200 * i));
-  }
+  const r = await fetch(url, { method: 'POST', headers: { ...headers, ...(/openai|openrouter/.test(url) ? { authorization: `Bearer ${env(KEY[u.provider])}` } : { 'x-goog-api-key': env(KEY.gemini) }) }, body, signal: AbortSignal.timeout(limitMs) })
+    .then(async (x) => ({ ok: x.ok, status: x.status, text: await x.text() }))
+    .catch((e) => { throw (e as Error)?.name === 'TimeoutError' ? new Error(`${u.model} did not answer within ${limitMs / 1000} seconds`) : e; });
+  if (r.ok) return JSON.parse(r.text);
+  throw Object.assign(new Error(`${u.model}: ${r.status} ${r.text.slice(0, 400)}`), { status: r.status, detail: r.text });
 }
+
+/** Gemini refuses a step without its own mark, which a step that OpenRouter took does not have. This stand-in is the one Google's documents give for that. It wants it on the first call only. */
+type RawCall = { extra_content?: { google?: { thought_signature?: string } } };
+const marked = (calls: RawCall[]) => (calls[0]?.extra_content?.google?.thought_signature ? calls : calls.map((c, i) => (i ? c : { ...c, extra_content: { google: { thought_signature: 'skip_thought_signature_validator' } } })));
 
 export type ChatOpts = { messages: Msg[]; tools?: ToolDef[]; tier?: Tier; json?: boolean; maxTokens?: number; temperature?: number };
 export type ChatResult = { text: string; toolCalls: ToolCall[]; provider: Provider; model: string; raw?: unknown };
@@ -110,26 +117,26 @@ export async function chat(o: ChatOpts): Promise<ChatResult> {
     m.role === 'tool' ? { role: 'tool', tool_call_id: m.toolCallId, content: m.content }
     : m.role === 'assistant' && m.toolCalls?.length ? { role: 'assistant', content: m.content || null, tool_calls: m.raw ?? m.toolCalls.map((t) => ({ id: t.id, type: 'function', function: { name: t.name, arguments: JSON.stringify(t.args) } })) }
     : { role: m.role, content: m.content });
-  return askInLine(LINE, async (u, last) => {
-    const body: Record<string, unknown> = { model: u.model, messages, max_tokens: Math.max(o.maxTokens ?? 0, 8192), temperature: o.temperature ?? 0.7, ...(u.provider === 'gemini' ? { reasoning_effort: EFFORT[tier] } : {}) };
+  return askInLine(LINE, async (u) => {
+    const body: Record<string, unknown> = { model: u.model, messages: u.provider === 'gemini' ? messages.map((m) => ('tool_calls' in m ? { ...m, tool_calls: marked(m.tool_calls as RawCall[]) } : m)) : messages, max_tokens: Math.max(o.maxTokens ?? 0, 8192), temperature: o.temperature ?? 0.7, ...(u.provider === 'gemini' ? { reasoning_effort: EFFORT[tier] } : {}) };
     if (o.tools?.length) body.tools = o.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
     if (o.json && !o.tools?.length) body.response_format = { type: 'json_object' };
-    const j = await post(u, CHAT_URL[u.provider], body, u.provider === 'openrouter' ? 90_000 : tier === 'smart' ? 60_000 : 25_000, last ? 3 : 1);
+    const j = await post(u, CHAT_URL[u.provider], body, u.provider === 'openrouter' ? 90_000 : tier === 'smart' ? 60_000 : 25_000);
     const msg = j.choices?.[0]?.message ?? {};
     type Call = { id?: string; function: { name: string; arguments: string } };
     const raw = ((msg.tool_calls ?? []) as Call[]).map((t, i) => ({ ...t, id: t.id || `call_${i}` }));
     return { text: msg.content ?? '', toolCalls: raw.map((t) => ({ id: t.id, name: t.function.name, args: safeJson(t.function.arguments) ?? {} })), provider: u.provider, model: u.model, raw: raw.length ? raw : undefined };
-  }, tier === 'chat' ? HURRY : 0);
+  }, { hurry: HURRY[tier], pauses: PAUSES[tier], patient: tier === 'smart' });
 }
 
 export type Part = { text?: string; inlineData?: { mimeType: string; data: string }; fileData?: { fileUri: string; mimeType: string } };
 /** Gemini's own address, for what the chat above cannot carry: sound, pictures and video. */
 export function gemini(parts: Part[], o: { models?: string[]; config?: object; limitMs?: number; /** Somebody waits: after this many milliseconds the spare is asked too. */ hurryMs?: number } = {}): Promise<{ parts: Part[]; text: string; model: string }> {
-  return askInLine((o.models ?? [MODEL, SPARE]).map(G), async (u, last) => {
-    const j = await post(u, `https://generativelanguage.googleapis.com/v1beta/models/${u.model}:generateContent`, { contents: [{ role: 'user', parts }], ...(o.config ? { generationConfig: o.config } : {}) }, o.limitMs ?? 60_000, last ? 3 : 1);
+  return askInLine((o.models ?? [MODEL, SPARE]).map(G), async (u) => {
+    const j = await post(u, `https://generativelanguage.googleapis.com/v1beta/models/${u.model}:generateContent`, { contents: [{ role: 'user', parts }], ...(o.config ? { generationConfig: o.config } : {}) }, o.limitMs ?? 60_000);
     const out = (j.candidates?.[0]?.content?.parts ?? []) as Part[];
     return { parts: out, text: out.map((p) => p.text ?? '').join('').trim(), model: u.model };
-  }, o.hurryMs);
+  }, { hurry: o.hurryMs ?? NEVER, pauses: [1500, 4000] });
 }
 
 /** What was said, in the language it was said in. */

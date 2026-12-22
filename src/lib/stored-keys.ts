@@ -9,16 +9,14 @@ import { isService } from './integrations/services';
 
 /** Only these may be stored from the UI. Core secrets (DATABASE_URL, AUTH_SECRET, CRON_SECRET, SETUP_TOKEN) stay env-only. */
 export const STORABLE = [
-  'ANTHROPIC_API_KEY', 'PUBLIC_URL',
-  'APIFY_TOKEN', 'HUNTER_API_KEY', 'APOLLO_API_KEY', 'ETHERSCAN_API_KEY',
+  'PUBLIC_URL', 'APIFY_TOKEN', 'APOLLO_API_KEY', 'FIREFLIES_API_KEY',
   'RESEND_API_KEY', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'REPLY_WEBHOOK_SECRET',
-  'CAL_WEBHOOK_SECRET', 'CAL_BOOKING_URL',
+  'CAL_WEBHOOK_SECRET', 'CAL_BOOKING_URL', 'CAL_API_KEY',
   'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET', 'TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET',
-  'GITHUB_TOKEN_HQ', 'GITHUB_TOKEN_CLIENTS', 'VERCEL_TOKEN', 'VERCEL_TEAM_ID',
+  'GITHUB_TOKEN_HQ', 'VERCEL_TOKEN', 'VERCEL_TEAM_ID',
   'SUPABASE_ACCESS_TOKEN', 'NAMECHEAP_DOMAINS', 'NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP',
-  'GEMINI_API_KEY', 'OPENAI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY', 'ELEVENLABS_API_KEY',
+  'GEMINI_API_KEY', 'OPENROUTER_API_KEY', 'ELEVENLABS_API_KEY',
   'SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN', 'IMPACT_ACCOUNT_SID', 'IMPACT_AUTH_TOKEN',
-  'WINDSOR_API_KEY', 'POSTIZ_URL', 'POSTIZ_API_KEY', 'BLAND_API_KEY',
 ] as const;
 export const isStorable = (k: string) => (STORABLE as readonly string[]).includes(k);
 
@@ -37,14 +35,13 @@ export async function loadStoredKeys(force = false) {
     try { next[name] = decrypt(r.secret); } catch { console.warn(`Stored key ${name} cannot be decrypted (AUTH_SECRET changed?). Paste it again.`); }
   }
   saved = new Set(Object.keys(next));
-  const set = Object.fromEntries((await sql`select key, value from settings where key in ('ai', 'signins')`).map((r) => [r.key, r.value]));
-  const allowed = isLocal() ? set.signins : null; // the sign-ins belong to this computer, never to the online copy
+  const [set] = await sql`select value from settings where key = 'signins'`;
+  const allowed = isLocal() ? set?.value : null; // the sign-ins belong to this computer, never to the online copy
   Object.assign(signins(), { github: !!allowed?.github, vercel: !!allowed?.vercel });
   if (allowed?.github && !next.GITHUB_TOKEN_HQ) { const t = await githubLogin(); if (t) next.GITHUB_TOKEN_HQ = t; }
   signedIn().clear();
   for (const k of on) signedIn().add(k);
   globalThis.__storedKeys = next;
-  globalThis.__aiChoices = set.ai ?? {};
   loadedAt = Date.now();
 }
 

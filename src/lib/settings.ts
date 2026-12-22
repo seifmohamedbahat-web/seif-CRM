@@ -2,7 +2,6 @@ import { sql } from './db';
 import type { PayMethod } from './payments';
 
 export type LeadMode = 'email' | 'instagram' | 'linkedin';
-export type AiChoices = { chat: string; writing: string; fast: string; codeOnKey: boolean };
 
 export type Settings = {
   brand: {
@@ -15,11 +14,7 @@ export type Settings = {
     followupDays: [number, number]; igDailyDraftCap: number;
   };
   research: { dailyEnabled: boolean; presets: { mode: LeadMode; query: string; location: string; max: number }[] };
-  site: { repo: string; branch: string; configPath: string };
-  clients: { org: string; templateRepo: string };
-  voice: { lang: 'ar-EG' | 'en-US'; /** Rings inside the CRM, free */ dailyCall: boolean; callAt: string; /** A real phone call through Bland, paid */ phoneCall: boolean; phone: string; elevenVoice: string };
-  /** 'provider:model' per job. Empty = the default. */
-  ai: AiChoices;
+  voice: { /** Rings inside the CRM, free */ dailyCall: boolean; callAt: string; elevenVoice: string };
   computer: { enabled: boolean };
   /** GitHub and Vercel sign-ins of this computer that the CRM may use. */
   signins: { github: boolean; vercel: boolean };
@@ -68,10 +63,7 @@ export const DEFAULTS: Settings = {
       { mode: 'instagram', query: 'interior design', location: 'Alexandria', max: 20 },
     ],
   },
-  site: { repo: '', branch: 'main', configPath: 'site.config.json' },
-  clients: { org: '', templateRepo: '' },
-  voice: { lang: 'ar-EG', dailyCall: true, callAt: '09:00', phoneCall: false, phone: '+201012648914', elevenVoice: '' },
-  ai: { chat: '', writing: '', fast: '', codeOnKey: false },
+  voice: { dailyCall: true, callAt: '09:00', elevenVoice: '' },
   computer: { enabled: true },
   signins: { github: false, vercel: false },
   notify: { to: '', push: true, email: { access: true, lead: true, client: true, agent: true, reply: true, payment: true } },

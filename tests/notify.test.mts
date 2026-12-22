@@ -125,7 +125,7 @@ test('without an AI key a video still gets the technical check, and the owner is
   assert.equal(r.status, 'done');
   assert.equal(r.facts.width, 360); assert.equal(r.facts.firstCut, 1); assert.equal(r.facts.audio, false);
   assert.ok(r.analysis.checks.some((c: { text: string }) => c.text === 'No sound at all'));
-  assert.match(r.analysis.note, /Gemini key/);
+  assert.match(r.analysis.note, /Connect Gemini in Connections/);
   assert.equal((await sql`select title from notifications where title like 'Your video%'`).length, 1);
 });
 

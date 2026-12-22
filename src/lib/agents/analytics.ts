@@ -1,15 +1,13 @@
 import { sql } from '../db';
 import { askJson } from '../llm';
-import { env, has, signedIn } from '../env';
 import { logActivity, type Actor } from '../activity';
 import * as meta from '../integrations/meta';
-import { connectors as windsorConnectors, fetchConnector } from '../integrations/windsor';
 import { errMsg } from '../util';
 import { tiktokStats, tiktokStatus } from '../integrations/tiktok';
 import { youtubeStats } from '../integrations/youtube';
 import { googleStatus } from '../integrations/google';
 
-/** Daily social snapshot into social_stats. Meta direct (free) + Windsor.ai for TikTok / others. */
+/** Daily social snapshot into social_stats. Every number comes straight from the network itself, for free. */
 export async function syncSocial(actor: Actor): Promise<Record<string, string>> {
   const today = new Date().toISOString().slice(0, 10);
   const out: Record<string, string> = {};
@@ -21,29 +19,7 @@ export async function syncSocial(actor: Actor): Promise<Record<string, string>> 
     try { const fb = await meta.facebookStats(); if (fb) { await save('facebook', fb); out.facebook = 'ok'; } } catch (e) { out.facebook = errMsg(e); }
   }
   if ((await googleStatus()).connected) try { const y = await youtubeStats(); if (y) { await save('youtube', y); out.youtube = 'ok'; } } catch (e) { out.youtube = errMsg(e); }
-  const tiktok = (await tiktokStatus()).connected;
-  if (tiktok) try { await save('tiktok', await tiktokStats()); out.tiktok = 'ok'; } catch (e) { out.tiktok = errMsg(e); }
-  if (signedIn().has('WINDSOR_API_KEY')) {
-    // The connected accounts themselves say which networks there are to read.
-    const on = await windsorConnectors().catch(() => []);
-    const from = async (platform: 'instagram' | 'facebook', connector: string, followers: string, reach: string, posts?: string) => {
-      if (out[platform] === 'ok' || !on.some((c) => c.id === connector && c.accounts.length)) return;
-      try {
-        const rows = await fetchConnector(connector, ['date', followers, reach, posts].filter(Boolean).join(','), 'last_7dT');
-        const last = (k?: string) => { const v = k && rows.findLast((r) => r[k] !== null && r[k] !== undefined)?.[k]; return v === undefined || v === '' ? null : Number(v); };
-        await save(platform, { followers: last(followers), reach: last(reach), posts: last(posts) }, rows); out[platform] = 'ok';
-      } catch (e) { out[platform] = errMsg(e); }
-    };
-    await from('instagram', 'instagram', 'followers_count', 'reach', 'media_count');
-    await from('facebook', 'facebook_organic', 'page_follows', 'page_total_media_view_unique');
-  }
-  if (has('WINDSOR_API_KEY') && !tiktok) {
-    try {
-      const rows = await fetchConnector(env('WINDSOR_TIKTOK_CONNECTOR') || 'tiktok_organic', env('WINDSOR_TIKTOK_FIELDS') || 'date,followers_count,video_views,likes');
-      const last = rows.at(-1) as Record<string, number> | undefined;
-      if (last) { await save('tiktok', { followers: Number(last.followers_count ?? 0) || null, reach: Number(last.video_views ?? 0) || null }, rows.slice(-7)); out.tiktok = 'ok'; }
-    } catch (e) { out.tiktok = errMsg(e); }
-  }
+  if ((await tiktokStatus()).connected) try { await save('tiktok', await tiktokStats()); out.tiktok = 'ok'; } catch (e) { out.tiktok = errMsg(e); }
   await logActivity(actor, 'synced social stats', 'analytics', undefined, out);
   return out;
 }

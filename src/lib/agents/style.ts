@@ -1,0 +1,6 @@
+/** How the Arabic of every agent has to sound. Compared side by side on the model this CRM uses: without it the messages turn formal and generic. */
+export const EGYPTIAN = `
+HOW THE ARABIC MUST SOUND: Egyptian Arabic, the way a person in Alexandria types to another person on WhatsApp. Arabic letters only, except names and words Egyptians really say in English (Google, Instagram, demo, Shopify). Use words like: لقيت، عملتلك، مفيش، عايز، دلوقتي، بيدوّر، لسه. Never use formal words: هل، سوف، يمكنكم، نود، لدينا، حيث، نحن، إلكتروني، احترافي. "حضرتك" at most once.
+Short sentences, one idea in each. Say what the customer of this business goes through today, then what changes. No praise that every business would get. Read it once more before you answer: if a competitor could send the same text, rewrite it.`;
+export const EGYPTIAN_EMAIL = `${EGYPTIAN}
+EXAMPLE of the style (another business, never copy its facts): {"subject":"صور البوكيهات بتاعة ورد النرجس","body":"مساء الخير يا أستاذة منى،\\n\\nلقيت ورد النرجس على Google، والناس كاتبة إن البوكيه بيوصل في نفس اليوم. بس اللي عايز يطلب مش بيلاقي صور ولا أسعار، فلازم يتصل ويسأل.\\n\\nعملتلك demo فيه الصور والطلب من الموبايل:\\nhttps://example.test/demo/abc\\n\\nتحبي أغيّر فيه إيه الأول؟\\n\\nسيف"}`;

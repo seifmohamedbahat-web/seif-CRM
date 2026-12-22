@@ -6,7 +6,7 @@ import { isLocal } from '../local';
 import { sql } from '../db';
 import { decrypt, encrypt } from '../crypto';
 import { jfetch } from './http';
-import { errMsg, TZ } from '../util';
+import { errMsg, plainError, TZ } from '../util';
 
 export const googleConfigured = () => has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET');
 /** The file Google gives with "Download JSON" when you create the client, so nothing has to be copied. The newest one in Downloads, on your own computer only. */
@@ -25,7 +25,8 @@ export function readGoogleFile(): { GOOGLE_CLIENT_ID: string; GOOGLE_CLIENT_SECR
   return { GOOGLE_CLIENT_ID: c.client_id, GOOGLE_CLIENT_SECRET: c.client_secret };
 }
 export const SCOPES = [
-  'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/drive.file', // makes and changes only the files the CRM itself made
+  'https://www.googleapis.com/auth/drive.readonly', // finds and reads your documents, sheets and files, and cannot change them
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/gmail.send',
   'https://www.googleapis.com/auth/calendar.events',
@@ -77,6 +78,21 @@ export async function accessToken(): Promise<string> {
 }
 const g = async <T>(url: string, init: RequestInit = {}) =>
   jfetch<T>(url, { ...init, headers: { authorization: `Bearer ${await accessToken()}`, 'content-type': 'application/json', ...(init.headers ?? {}) } });
+
+/** Asks every part of Google for a real answer, so one that is switched off in the Google project is named instead of hiding behind the others. */
+export async function googleCheck(): Promise<{ name: string; ok: boolean; why?: string }[]> {
+  const authorization = `Bearer ${await accessToken()}`;
+  // A file that does not exist is a real answer from Docs and Sheets: the part works and the sign-in is accepted.
+  const parts: [name: string, url: string, missing?: true][] = [
+    ['Gmail', 'https://gmail.googleapis.com/gmail/v1/users/me/profile'], ['Calendar and Meet', `${CAL}?maxResults=1`],
+    ['Drive', 'https://www.googleapis.com/drive/v3/files?pageSize=1&fields=files(id)'], ['Docs', 'https://docs.googleapis.com/v1/documents/none', true],
+    ['Sheets', 'https://sheets.googleapis.com/v4/spreadsheets/none', true], ['YouTube', 'https://www.googleapis.com/youtube/v3/channels?part=id&mine=true'],
+  ];
+  return Promise.all(parts.map(async ([name, url, missing]) => {
+    try { await jfetch(url, { headers: { authorization } }); return { name, ok: true }; }
+    catch (e) { return missing && /^404 /.test(errMsg(e)) ? { name, ok: true } : { name, ok: false, why: plainError(e) }; }
+  }));
+}
 
 export async function createDriveFolder(name: string, parent?: string) {
   const j = await g<{ id: string; webViewLink: string }>('https://www.googleapis.com/drive/v3/files?fields=id,webViewLink', {

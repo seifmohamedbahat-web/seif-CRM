@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic';
 
 type Row = { name: string; url?: string; info: string };
 const ACCOUNTS: { title: string; connected: () => boolean | Promise<boolean>; load: () => Promise<Row[]> }[] = [
-  { title: 'GitHub repositories', connected: () => has('GITHUB_TOKEN_HQ'), load: async () => (await github.listRepos('hq')).map((r) => ({ name: r.full_name, url: r.html_url, info: `${r.private ? 'Private' : 'Public'}, pushed ${timeAgo(r.pushed_at)}` })) },
+  { title: 'GitHub repositories', connected: () => has('GITHUB_TOKEN_HQ'), load: async () => (await github.listRepos()).map((r) => ({ name: r.full_name, url: r.html_url, info: `${r.private ? 'Private' : 'Public'}, pushed ${timeAgo(r.pushed_at)}` })) },
   { title: 'Vercel projects', connected: () => vercelReady(), load: async () => (await vercel.listProjects()).map((p) => ({ name: p.name, url: `https://${p.targets?.production?.alias?.[0] ?? `${p.name}.vercel.app`}`, info: p.targets?.production ? `Live, ${p.targets.production.readyState?.toLowerCase()}` : 'No live version' })) },
   { title: 'Supabase projects', connected: () => has('SUPABASE_ACCESS_TOKEN'), load: async () => (await supabase.listProjects()).map((p) => ({ name: p.name, url: `https://supabase.com/dashboard/project/${p.id}`, info: p.status.toLowerCase().replace(/_/g, ' ') })) },
   { title: 'Domains (Namecheap)', connected: () => namecheap.namecheapConfigured(), load: async () => (await namecheap.listDomains()).map((d) => ({ name: d.name, url: `https://${d.name}`, info: d.note ?? `${d.onHold ? 'Switched off by the registrar, open Namecheap. ' : ''}${d.expired ? 'Expired' : 'Renews'} ${d.expires}${d.autoRenew === false ? ', auto-renew is off' : ''}` })) },

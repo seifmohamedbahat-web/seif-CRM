@@ -1,25 +1,18 @@
-// Models, lead search, study, Claude Code and computer control. Private database, fake services, nothing leaves this computer.
+// Lead search, study, computer control, the wake words and LinkedIn. Private database, fake services, nothing leaves this computer.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 
 const PORT = 54392;
-const tmp = mkdtempSync(join(tmpdir(), 'seifo-test-'));
 for (const k of Object.keys(process.env)) if (/^(ANTHROPIC|GEMINI|OPENAI|GROQ|OPENROUTER|LLM)_/.test(k)) delete process.env[k];
-Object.assign(process.env, { DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${PORT}/postgres`, DATABASE_POOL_MAX: '1', APP_URL: 'http://localhost:3000', APIFY_TOKEN: 'tok', SITES_DIR: join(tmp, 'sites'), CLAUDE_CODE_PATH: join(import.meta.dirname, 'fake-claude.mjs') });
+Object.assign(process.env, { DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${PORT}/postgres`, DATABASE_POOL_MAX: '1', APP_URL: 'http://localhost:3000', APIFY_TOKEN: 'tok' });
 const { sql } = await import('../src/lib/db');
 const { applySchema } = await import('../src/lib/apply-schema');
 const { startResearch, syncRun, syncAllRunning } = await import('../src/lib/agents/leads');
 const { studyLead, studyAndDraft } = await import('../src/lib/agents/study');
-const { buildLeadDemo, buildSite, editSite } = await import('../src/lib/agents/sites');
-const { buildFile, childEnv } = await import('../src/lib/claude-code');
 const { confirmLabel, runTool, toolsFor } = await import('../src/lib/agents/tools');
 const pc = await import('../src/lib/computer');
-const llm = await import('../src/lib/llm');
 const { heardWake, heardWakeUp, asksNews } = await import('../src/lib/wake');
 
 const me = { type: 'user' as const, name: 'Test' };
@@ -38,7 +31,6 @@ before(async () => {
   globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
     const u = String(url), body = init.body ? JSON.parse(String(init.body)) : null;
     calls.push({ url: u, body });
-    if (u.includes('/chat/completions')) return Response.json({ choices: [{ message: { content: 'hello' } }] });
     const start = u.match(/\/acts\/(.+?)\/runs/);
     if (start) { const id = `run${++runNo}`; return Response.json({ data: { id, defaultDatasetId: start[1] } }); }
     if (u.includes('/actor-runs/')) return Response.json({ data: { status: 'SUCCEEDED', defaultDatasetId: 'x' } });
@@ -48,28 +40,6 @@ before(async () => {
 });
 after(async () => { await sql.end(); await server.stop(); await db.close(); });
 const until = async (fn: () => Promise<boolean>) => { for (let i = 0; i < 100; i++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 100)); } throw new Error('timed out'); };
-
-test('any model can be picked per call or per job, and only when its key exists', async () => {
-  assert.equal(llm.pick('chat').provider, 'claude_code'); // found on this computer, so no key is needed
-  process.env.CLAUDE_CODE_PATH += '.gone';
-  assert.equal(llm.pick('chat').provider, 'template');
-  process.env.CLAUDE_CODE_PATH = process.env.CLAUDE_CODE_PATH!.replace('.gone', '');
-  process.env.GEMINI_API_KEY = 'g'; process.env.OPENAI_API_KEY = 'o';
-  assert.equal(llm.activeProvider(), 'gemini');
-  assert.deepEqual(llm.pick('chat', 'openai:some-model'), { provider: 'openai', model: 'some-model' });
-  assert.equal(llm.parseChoice('groq:x'), null);
-  globalThis.__aiChoices = { chat: 'openai:picked' };
-  assert.equal(llm.pick('chat').model, 'picked');
-  assert.equal(llm.pick('smart').provider, 'gemini');
-  await llm.chat({ messages: [{ role: 'user', content: 'hi' }], tier: 'chat' });
-  const o = calls.at(-1)!;
-  assert.match(o.url, /^https:\/\/api\.openai\.com\/v1\/chat\/completions$/);
-  assert.equal('temperature' in o.body || 'max_tokens' in o.body, false);
-  await llm.chat({ messages: [{ role: 'user', content: 'hi' }], tier: 'chat', choice: 'gemini:gemini-x' });
-  assert.equal(calls.at(-1)!.body.model, 'gemini-x');
-  delete process.env.GEMINI_API_KEY; delete process.env.OPENAI_API_KEY; globalThis.__aiChoices = {};
-  process.env.LLM_PROVIDER = 'template'; // the fake Claude Code below only builds sites, it does not write
-});
 
 test('email leads: several businesses in one search, emails read from Facebook, then studied and drafted', async () => {
   items['compass~crawler-google-places'] = [
@@ -109,79 +79,6 @@ test('LinkedIn leads keep only companies without a site and get a hand-sent draf
   assert.deepEqual((await sql`select distinct channel from messages where company_id = ${c.id}`).map((m) => m.channel), ['linkedin']);
 });
 
-test('Claude Code builds a demo with a clean environment and the page goes to the same public link', async () => {
-  process.env.SECRET_THING = 'x';
-  const [c] = await sql`select id from companies where source_ref = 'p1'`;
-  const [before] = await sql`select slug from demos where company_id = ${c.id}`;
-  const id = await buildLeadDemo(c.id, '', { model: 'sonnet', effort: 'medium' }, me);
-  await until(async () => (await sql`select status from builds where id = ${id}`)[0].status !== 'running');
-  const [b] = await sql`select * from builds where id = ${id}`;
-  assert.deepEqual([b.status, b.session_id, b.result], ['done', 'sess-1', 'Done']);
-  const [d] = await sql`select slug, html from demos where company_id = ${c.id}`;
-  assert.equal(d.slug, before.slug);
-  const seen = JSON.parse(d.html.match(/<!-- (.*) -->/s)[1]);
-  assert.ok(seen.prompt.includes('Joe Plumbing'));
-  assert.equal(seen.env.some((k: string) => /SECRET|DATABASE|AUTH|APIFY|ANTHROPIC/.test(k)), false);
-  assert.ok(seen.args.includes('acceptEdits') && seen.args.includes('Read,Edit,Write,Glob,Grep'));
-  assert.equal(childEnv(false).DATABASE_URL, undefined);
-  const again = await buildLeadDemo(c.id, 'Make it green', { model: 'sonnet', effort: 'low' }, me);
-  await until(async () => (await sql`select status from builds where id = ${again}`)[0].status !== 'running');
-  const [x] = await sql`select folder from builds where id = ${again}`;
-  assert.equal(x.folder, b.folder);
-  assert.match((await sql`select html from demos where company_id = ${c.id}`)[0].html, /--resume","sess-1/);
-});
-
-test('a Claude Code account with no credit gives a clear message', async () => {
-  const id = await buildSite('Test site', 'NO CREDIT', { model: 'haiku', effort: 'low' }, me);
-  await until(async () => (await sql`select status from builds where id = ${id}`)[0].status === 'failed');
-  assert.match((await sql`select result from builds where id = ${id}`)[0].result, /no credit/);
-  await assert.rejects(() => buildSite('x', 'y', { model: 'sonnet; rm', effort: 'low' }, me), /Pick a model/);
-});
-
-test('Claude Code changes a live site: private copy, pull request, main branch untouched', async () => {
-  const { execFileSync } = await import('node:child_process');
-  const { existsSync, readFileSync } = await import('node:fs');
-  const origin = join(tmp, 'gh', 'acme', 'shop.git'), work = join(tmp, 'work');
-  const g = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
-  mkdirSync(origin, { recursive: true }); mkdirSync(work);
-  g(origin, 'init', '--bare', '-b', 'trunk'); g(work, 'init', '-b', 'trunk');
-  writeFileSync(join(work, 'page.html'), 'old'); g(work, 'add', '-A'); g(work, 'commit', '-m', 'first'); g(work, 'push', origin.replaceAll('\\', '/'), 'trunk');
-  const main = g(origin, 'rev-parse', 'trunk');
-  Object.assign(process.env, { GITHUB_GIT_BASE: 'file:///' + join(tmp, 'gh').replaceAll('\\', '/').replace(/^\//, ''), GITHUB_API_BASE: 'http://github.test', GITHUB_TOKEN_HQ: 'secret-token' });
-  const real = globalThis.fetch;
-  globalThis.fetch = (async (u: string, i: RequestInit = {}) => { if (!String(u).startsWith('http://github.test')) return real(u, i); calls.push({ url: String(u), body: JSON.parse(String(i.body)) }); return Response.json({ number: 7, html_url: 'https://github.test/pr/7', head: { sha: 'x' } }); }) as typeof fetch;
-  const wait = async (id: string) => { await until(async () => (await sql`select status from builds where id = ${id}`)[0].status !== 'running'); return (await sql`select * from builds where id = ${id}`)[0]; };
-  const o = { model: 'opus', effort: 'high' };
-
-  const b = await wait(await editSite('acme/shop', 'hq', 'Make a new home page', o, me));
-  assert.deepEqual([b.status, b.kind, b.repo, b.scope], ['done', 'repo', 'acme/shop', 'hq'], b.result);
-  const [cr] = await sql`select * from change_requests where repo = 'acme/shop'`;
-  assert.deepEqual([cr.pr_number, cr.status, calls.at(-1)!.body.base], [7, 'open', 'trunk']);
-  assert.equal(g(origin, 'rev-parse', 'trunk'), main, 'the live branch did not move');
-  assert.equal(g(origin, 'rev-parse', cr.branch), cr.head_sha);
-  assert.equal(existsSync(join(b.folder, '.git')), false, 'Git data is outside the folder Claude Code writes in');
-  const seen = readFileSync(join(b.folder, 'index.html'), 'utf8');
-  assert.equal(/secret-token|GIT_CONFIG|GITHUB/.test(seen), false, 'Claude Code never gets the token');
-  assert.equal(readFileSync(`${b.folder}.git/config`, 'utf8').includes('extraheader'), false);
-
-  const again = await wait(await buildSite('', 'Make it shorter', o, me, b.id));
-  assert.equal(again.status, 'done', again.result);
-  const [cr2] = await sql`select * from change_requests where repo = 'acme/shop'`;
-  assert.notEqual(cr2.head_sha, cr.head_sha, 'the same pull request got the second change');
-  await sql`update change_requests set status = 'merged' where id = ${cr.id}`;
-  await assert.rejects(() => buildSite('', 'More', o, me, b.id), /already published/);
-  const env = await wait(await editSite('acme/shop', 'hq', 'WRITE ENV', o, me));
-  assert.match(env.result, /may hold secrets/);
-  await assert.rejects(() => editSite('../x', 'hq', 'y', o, me), /Pick a site/);
-  globalThis.fetch = real; delete process.env.GITHUB_TOKEN_HQ; delete process.env.GITHUB_API_BASE; delete process.env.GITHUB_GIT_BASE;
-});
-
-test('previews never leave the site folder', () => {
-  const dir = join(tmp, 'p'); mkdirSync(dir); writeFileSync(join(dir, 'index.html'), 'x'); writeFileSync(join(dir, '.env'), 'x'); writeFileSync(join(tmp, 'outside.html'), 'x');
-  assert.equal(buildFile(dir, ['index.html']), join(dir, 'index.html'));
-  for (const bad of [['..', 'outside.html'], ['.env'], ['..\\outside.html'], ['C:\\Windows\\win.ini'], ['nope.html']]) assert.equal(buildFile(dir, bad), null, bad.join('/'));
-});
-
 test('computer control: only the owner, only locally, and risky steps wait for Confirm', async () => {
   const has = (r: 'owner' | 'sales') => toolsFor(r).some((t) => t.def.name.startsWith('computer_'));
   assert.deepEqual([has('owner'), has('sales')], [true, false]);
@@ -192,7 +89,7 @@ test('computer control: only the owner, only locally, and risky steps wait for C
   delete process.env.VERCEL;
   assert.equal(confirmLabel('computer_open_website', { url: 'https://www.youtube.com' }), null);
   for (const url of ['https://evil.test', 'https://www.google.com/search?q=secret', 'https://google.com.evil.test']) assert.ok(confirmLabel('computer_open_website', { url }), url);
-  assert.ok(confirmLabel('computer_open_file', {}) && confirmLabel('computer_task', {}));
+  assert.ok(confirmLabel('computer_open_file', {}));
   assert.throws(() => pc.parseSite('file:///C:/Windows'));
   assert.throws(() => pc.ownPath(process.env.SystemRoot ?? '/etc'));
   const apps = [{ name: 'Google Chrome', path: 'a' }, { name: 'Visual Studio Code', path: 'b' }, { name: 'Chrome Remote', path: 'c' }];

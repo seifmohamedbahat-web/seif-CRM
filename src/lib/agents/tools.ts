@@ -1,4 +1,4 @@
-// Tools the Seifo agent can call (text chat, voice, Builder). Every tool declares the permission it needs;
+// Tools the Seifo agent can call (text chat and voice). Every tool declares the permission it needs;
 // the chat engine only *offers* tools the user's role allows, and run() re-checks server-side before executing.
 import { CATEGORIES, cleanCategory } from '../profit';
 import { profit } from '../money';
@@ -6,14 +6,9 @@ import * as impact from '../integrations/impact';
 import { sql } from '../db';
 import { can, type Level, type Resource, type Role } from '../rbac';
 import { agentActor, logActivity } from '../activity';
-import { getSettings } from '../settings';
-import { vercelReady } from '../env';
 import type { ToolDef } from '../llm';
-import * as gh from '../integrations/github';
-import * as vercel from '../integrations/vercel';
 import * as google from '../integrations/google';
 import { publishLinkedIn } from '../integrations/linkedin';
-import { callOwner } from '../integrations/bland';
 import { findEmails, startResearch, syncAllRunning, upsertLead } from './leads';
 import { syncWallets, waiting } from '../money-in';
 import { ensureDemo } from './demo';
@@ -33,7 +28,6 @@ import { socialReport } from './social';
 import { publishPost } from './content';
 import * as pc from '../computer';
 import { isLocal, publicUrl } from '../local';
-import { buildLeadDemo, buildSite, CODE_DEFAULT, folderTask } from './sites';
 import { studyLead } from './study';
 
 export type ToolUser = { id: string; name: string; email: string; role: Role };
@@ -48,12 +42,6 @@ const num = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? v
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required });
 const S = (description: string) => ({ type: 'string', description });
 
-/** Which GitHub token a role may use. Client builders can NEVER get the HQ token (so they can never touch Seif's site). */
-const scopeFor = (u: ToolUser, wanted: 'hq' | 'clients'): 'hq' | 'clients' => {
-  if (wanted === 'hq' && !can(u.role, 'site', 'edit')) throw new Error('Forbidden: only the owner can change the main site.');
-  return wanted;
-};
-
 async function findLead(u: ToolUser, ref: unknown) {
   const r = str(ref);
   if (!r) throw new Error('Specify a lead (id or business name).');
@@ -66,138 +54,6 @@ async function findLead(u: ToolUser, ref: unknown) {
 }
 
 const brief = (c: Record<string, unknown>) => ({ id: c.id, name: c.name, status: c.status, industry: c.industry, city: c.city, channel: c.channel_pref, instagram: c.instagram, phone: c.phone, score: c.score });
-
-async function repoFor(scope: 'hq' | 'clients', repoArg: unknown) {
-  const s = await getSettings();
-  const repo = str(repoArg) ?? (scope === 'hq' ? s.site.repo : '');
-  if (!repo) throw new Error(scope === 'hq' ? 'Set the site repo in Settings → Site (owner/repo).' : 'Specify the client repo as owner/repo.');
-  if (scope === 'clients' && s.clients.org && !repo.toLowerCase().startsWith(s.clients.org.toLowerCase() + '/')) throw new Error(`Client builders may only touch repos in ${s.clients.org}.`);
-  if (scope === 'hq' && repoArg && repo !== s.site.repo) throw new Error(`The HQ token is restricted to ${s.site.repo}.`);
-  return { repo, branch: s.site.branch || 'main' };
-}
-
-export type FileEdit = { path: string; edits?: { find: string; replace: string }[]; content?: string; delete?: boolean };
-const READ_CHUNK = 60_000;
-
-/** Turns the agent's edits into final file contents. Refuses anything that could silently wipe or garble a file. */
-export async function resolveEdits(files: FileEdit[], read: (path: string) => Promise<string | null>): Promise<gh.FileChange[]> {
-  const out: gh.FileChange[] = [];
-  for (const f of files) {
-    const current = await read(f.path);
-    if (f.delete === true) {
-      if (current === null) throw new Error(`${f.path} does not exist`);
-      out.push({ path: f.path, content: null });
-    } else if (f.edits?.length) {
-      if (current === null) throw new Error(`${f.path} does not exist. Send content to create it.`);
-      let next = current;
-      for (const e of f.edits) {
-        const hits = e.find ? next.split(e.find).length - 1 : 0;
-        if (hits !== 1) throw new Error(`${f.path}: the text to replace was found ${hits} times, it must be found exactly once: "${String(e.find).slice(0, 80)}"`);
-        next = next.replace(e.find, () => e.replace);
-      }
-      out.push({ path: f.path, content: next });
-    } else if (typeof f.content === 'string' && f.content.length) {
-      if (current !== null) throw new Error(`${f.path} already exists. Use edits so the rest of the file is kept.`);
-      out.push({ path: f.path, content: f.content });
-    } else throw new Error(`${f.path}: give edits, content or delete`);
-  }
-  return out;
-}
-
-async function savePr(scope: 'hq' | 'clients', repo: string, pr: { number: number; url: string; branch: string; sha: string }, title: string, summary: string, u: ToolUser, revertOf?: string) {
-  const [r] = await sql`insert into change_requests (scope, repo, pr_number, pr_url, branch, head_sha, title, summary, created_by, revert_of)
-    values (${scope}, ${repo}, ${pr.number}, ${pr.url}, ${pr.branch}, ${pr.sha}, ${title}, ${summary}, ${u.name}, ${revertOf ?? null}) returning id`;
-  await logActivity(agentActor('builder'), `opened PR #${pr.number}: ${title}`, 'change_request', r.id, { repo, by: u.name });
-  return r.id as string;
-}
-
-const codeTools = (scope: 'hq' | 'clients'): Tool[] => {
-  const prefix = scope === 'hq' ? 'site' : 'client';
-  const needs: [Resource, Level] = scope === 'hq' ? ['site', 'edit'] : ['demos', 'edit'];
-  const repoProp = scope === 'clients' ? { repo: S('Client repo as owner/name') } : {};
-  return [
-    {
-      def: { name: `${prefix}_list_files`, description: `List files in ${scope === 'hq' ? "Seif's own website repo" : 'a client project repo'} directory.`, parameters: obj({ ...repoProp, dir: S('Directory path, empty for root') }) },
-      needs,
-      run: async (a, u) => { const { repo, branch } = await repoFor(scopeFor(u, scope), a.repo); return gh.listFiles(scope, repo, branch, str(a.dir) ?? ''); },
-    },
-    {
-      def: { name: `${prefix}_read_file`, description: 'Read a text file from the repo. Long files come in parts: if next_offset is set, call again with it to read the rest.', parameters: obj({ ...repoProp, path: S('File path'), offset: { type: 'number', description: 'Character offset to start from (default 0)' } }, ['path']) },
-      needs,
-      run: async (a, u) => { const { repo, branch } = await repoFor(scopeFor(u, scope), a.repo); const f = await gh.readFile(scope, repo, branch, String(a.path)); const from = Math.max(0, num(a.offset, 0)); const end = from + READ_CHUNK; return { path: a.path, content: f.content.slice(from, end), total_chars: f.content.length, next_offset: end < f.content.length ? end : null }; },
-    },
-    {
-      def: {
-        name: `${prefix}_propose_changes`,
-        description: 'Open a pull request with file changes. Never edits main directly; Vercel builds a preview. For a file that already exists send edits (exact find/replace); send content only for a new file. Tell the user to review the preview before publishing.',
-        parameters: obj({
-          ...repoProp, title: S('Short PR title'), summary: S('What changed and why'),
-          files: {
-            type: 'array', description: 'Files to change',
-            items: obj({
-              path: S('File path'),
-              edits: { type: 'array', description: 'For an existing file: replacements applied in order', items: obj({ find: S('Exact text to replace, copied from the file. Must occur exactly once.'), replace: S('New text') }, ['find', 'replace']) },
-              content: S('For a NEW file only: its complete content'),
-              delete: { type: 'boolean', description: 'true to delete the file. Only when the user asked for it.' },
-            }, ['path']),
-          },
-        }, ['title', 'files']),
-      },
-      needs,
-      run: async (a, u) => {
-        const sc = scopeFor(u, scope);
-        const { repo, branch } = await repoFor(sc, a.repo);
-        const files = (Array.isArray(a.files) ? a.files : []) as FileEdit[];
-        if (!files.length) throw new Error('No files given');
-        if (files.some((f) => /(^|\/)\.env|secrets?|\.pem$/i.test(f.path))) throw new Error('Refusing to write secret/env files.');
-        const title = String(a.title);
-        const changes = await resolveEdits(files, async (path) => { try { return (await gh.readFile(sc, repo, branch, path)).content; } catch (e) { if (/^404 /.test(errMsg(e))) return null; throw e; } });
-        const pr = await gh.proposeChanges(sc, repo, branch, title, str(a.summary) ?? '', changes);
-        const id = await savePr(sc, repo, pr, title, str(a.summary) ?? '', u);
-        return { change_request: id, pr_url: pr.url, note: 'PR opened. Preview builds on Vercel in ~1 minute — use *_check_preview, then ask the owner to Publish.' };
-      },
-    },
-    {
-      def: { name: `${prefix}_check_preview`, description: 'Get the Vercel preview URL/state for an open change request.', parameters: obj({ change_request: S('Change request id') }, ['change_request']) },
-      needs,
-      run: async (a, u) => {
-        const [cr] = await sql`select * from change_requests where id = ${String(a.change_request)} and scope = ${scope}`;
-        if (!cr) throw new Error('Change request not found');
-        scopeFor(u, scope);
-        const p = await gh.previewUrl(scope, cr.repo, cr.head_sha);
-        if (p.url) await sql`update change_requests set preview_url = ${p.url} where id = ${cr.id}`;
-        return p;
-      },
-    },
-    {
-      def: { name: `${prefix}_publish`, description: 'Merge an open change request into main (goes live via Vercel). ONLY after the user explicitly says to publish.', parameters: obj({ change_request: S('Change request id'), user_confirmed: { type: 'boolean', description: 'true only if the user explicitly confirmed publishing in this conversation' } }, ['change_request', 'user_confirmed']) },
-      needs,
-      run: async (a, u) => {
-        if (a.user_confirmed !== true) throw new Error('Publishing needs explicit user confirmation. Ask the user first.');
-        scopeFor(u, scope);
-        const [cr] = await sql`select * from change_requests where id = ${String(a.change_request)} and scope = ${scope} and status = 'open'`;
-        if (!cr) throw new Error('No open change request with that id');
-        const r = await gh.mergePr(scope, cr.repo, cr.pr_number);
-        await sql`update change_requests set status = 'merged' where id = ${cr.id}`;
-        await logActivity(agentActor('builder'), `published PR #${cr.pr_number}`, 'change_request', cr.id, { by: u.name });
-        return { merged: r.merged };
-      },
-    },
-    {
-      def: { name: `${prefix}_revert`, description: 'Open a revert PR for a merged change request (undo the last change).', parameters: obj({ change_request: S('Merged change request id') }, ['change_request']) },
-      needs,
-      run: async (a, u) => {
-        const sc = scopeFor(u, scope);
-        const [cr] = await sql`select * from change_requests where id = ${String(a.change_request)} and scope = ${scope} and status = 'merged'`;
-        if (!cr) throw new Error('No merged change request with that id');
-        const pr = await gh.revertPr(sc, cr.repo, cr.pr_number);
-        const id = await savePr(sc, cr.repo, pr, `Revert: ${cr.title}`, `Reverts PR #${cr.pr_number}`, u, cr.id);
-        await sql`update change_requests set status = 'reverted' where id = ${cr.id}`;
-        return { change_request: id, pr_url: pr.url };
-      },
-    },
-  ];
-};
 
 export const TOOLS: Tool[] = [
   {
@@ -276,16 +132,6 @@ export const TOOLS: Tool[] = [
     },
   },
   {
-    def: { name: 'build_demo_with_claude_code', description: 'Have Claude Code on this computer hand-build (or change) the demo website of a lead. Takes a few minutes; progress is on the Builder page.', parameters: obj({ lead: S('Lead id or name'), wishes: S('Style or changes the owner asked for (optional)') }, ['lead']) },
-    needs: ['demos', 'full'],
-    run: async (a, u) => ({ build: await buildLeadDemo((await findLead(u, a.lead)).id as string, str(a.wishes) ?? '', CODE_DEFAULT, { type: 'agent', name: u.name + ' via Seifo' }), note: 'Started. It runs in the background.' }),
-  },
-  {
-    def: { name: 'build_site_with_claude_code', description: 'Have Claude Code on this computer build a new website in the Seifo Sites folder. Takes a few minutes; progress is on the Builder page.', parameters: obj({ name: S('Site name'), brief: S('Everything the owner said about it') }, ['name', 'brief']) },
-    needs: ['demos', 'full'],
-    run: async (a, u) => ({ build: await buildSite(String(a.name), String(a.brief), CODE_DEFAULT, { type: 'agent', name: u.name + ' via Seifo' }), note: 'Started. It runs in the background.' }),
-  },
-  {
     def: { name: 'save_google_doc', description: 'Save a note, plan or text as a new Google Doc in the owner\'s Drive.', parameters: obj({ title: S('Title'), text: S('Full text') }, ['title', 'text']) },
     needs: ['team', 'full'],
     run: async (a) => ({ url: await google.createDoc(String(a.title), String(a.text)) }),
@@ -296,14 +142,17 @@ export const TOOLS: Tool[] = [
     run: async (a, u) => { if (a.user_confirmed !== true) throw new Error('Needs explicit user confirmation. Ask first.'); const r = await publishLinkedIn(String(a.text)); await logActivity({ type: 'agent', name: u.name + ' via Seifo' }, 'posted on LinkedIn', 'post'); return r; },
   },
   {
-    def: { name: 'draft_outreach', description: 'Draft the outreach sequence (cold email day 0/3/7, or Instagram/WhatsApp DM) for a lead. Creates drafts only — nothing is sent.', parameters: obj({ lead: S('Lead id or name') }, ['lead']) },
+    def: { name: 'draft_outreach', description: 'Draft the outreach sequence (cold email day 0/3/7, or Instagram/WhatsApp DM) for a lead. Creates drafts only, nothing is sent. Returns the exact texts: show those, never your own version.', parameters: obj({ lead: S('Lead id or name') }, ['lead']) },
     needs: ['messages', 'edit'],
-    run: async (a, u) => { const c = await findLead(u, a.lead); return createDrafts(c.id, { type: 'agent', name: u.name + ' via Seifo' }); },
+    run: async (a, u) => {
+      const c = await findLead(u, a.lead), r = await createDrafts(c.id, { type: 'agent', name: u.name + ' via Seifo' });
+      return { ...r, drafts: await sql`select step, channel, status, subject, body from messages where company_id = ${c.id} and direction = 'out' and status in ('draft', 'approved') order by step` };
+    },
   },
   {
     def: { name: 'list_pending_approvals', description: 'Drafts waiting for approval.', parameters: obj({ limit: { type: 'number' } }) },
     needs: ['messages', 'view'],
-    run: async (a) => sql`select m.id, c.name business, m.channel, m.step, left(m.body, 140) preview from messages m join companies c on c.id = m.company_id where m.status = 'draft' and m.direction = 'out' order by m.created_at desc limit ${Math.min(num(a.limit, 10), 25)}`,
+    run: async (a) => sql`select m.id, c.name business, m.channel, m.step, m.subject, left(m.body, 400) text from messages m join companies c on c.id = m.company_id where m.status = 'draft' and m.direction = 'out' order by m.created_at desc limit ${Math.min(num(a.limit, 10), 25)}`,
   },
   {
     def: { name: 'approve_outreach', description: 'Approve drafts so they can go out. Approve one message (message_id) or a whole lead sequence (lead). Only after the user said to approve.', parameters: obj({ message_id: S('Message id'), lead: S('Lead id or name'), user_confirmed: { type: 'boolean' } }, ['user_confirmed']) },
@@ -355,7 +204,7 @@ export const TOOLS: Tool[] = [
     run: async () => { const { problems } = await syncWallets(true); return { problems, arrived: (await waiting()).map((m) => ({ amount: Number(m.amount), currency: m.currency, via: m.source, from: m.sender, at: m.arrived_at, fits_payment_link: m.request_title })) }; },
   },
   {
-    def: { name: 'find_emails', description: 'Find the work email of the owner or manager of a lead that has a website, with Apollo or Hunter. Uses the credits of that account.', parameters: obj({ lead: S('Lead name or id') }, ['lead']) },
+    def: { name: 'find_emails', description: 'Find the email of a lead that has a website: first the addresses on the website itself (free), then the owner or manager in Apollo (one Apollo credit for each email found).', parameters: obj({ lead: S('Lead name or id') }, ['lead']) },
     needs: ['leads', 'edit'],
     run: async (a, u) => { const c = await findLead(u, a.lead), added = await findEmails(c.id); return { lead: c.name, added }; },
   },
@@ -426,44 +275,7 @@ export const TOOLS: Tool[] = [
     },
   },
   { def: { name: 'sync_social', description: 'Pull the latest Instagram/Facebook/TikTok numbers into analytics.', parameters: obj({}) }, needs: ['analytics', 'view'], run: async (_a, u) => syncSocial({ type: 'agent', name: u.name + ' via Seifo' }) },
-  {
-    def: { name: 'list_change_requests', description: 'Recent site/client code changes (pull requests) with their ids, status and preview links. Use it to find the id for check_preview, publish or revert.', parameters: obj({}) },
-    needs: ['demos', 'edit'],
-    run: async (_a, u) => sql`select id, scope, repo, pr_number, pr_url, title, status, preview_url, created_at from change_requests where ${can(u.role, 'site', 'edit')} or scope = 'clients' order by created_at desc limit 10`,
-  },
   { def: { name: 'weekly_report', description: 'Weekly business report in Egyptian Arabic.', parameters: obj({}) }, needs: ['analytics', 'view'], run: async () => ({ report: await weeklyReport() }) },
-  ...codeTools('hq'),
-  ...codeTools('clients'),
-  {
-    def: {
-      name: 'create_client_project',
-      description: 'On "deposit paid": create the client repo from the template (in the CLIENTS GitHub org), a Vercel project and a Drive folder, and save the links on the lead. Uses the clients-org token only.',
-      parameters: obj({ lead: S('Lead id or name'), project_name: S('Repo/project name (kebab-case)') }, ['lead']),
-    },
-    needs: ['demos', 'edit'],
-    run: async (a, u) => {
-      const c = await findLead(u, a.lead);
-      const s = await getSettings();
-      if (!s.clients.org || !s.clients.templateRepo) throw new Error('Set the clients org and template repo in Settings → Site first.');
-      const name = (str(a.project_name) ?? c.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'client-site';
-      const created: Record<string, unknown> = {};
-      const repo = await gh.createFromTemplate('clients', s.clients.templateRepo, s.clients.org, name, true);
-      created.repo = repo.full_name; created.repo_url = repo.html_url;
-      const [demo] = await sql`select slug, config from demos where company_id = ${c.id} order by created_at desc limit 1`;
-      if (demo) await gh.putFile('clients', repo.full_name, repo.default_branch, 'site.config.json', JSON.stringify(demo.config, null, 2), 'Add demo config from CRM').catch((e) => { created.config_error = errMsg(e); });
-      let vercelUrl: string | null = null, vercelName: string | null = null;
-      if (vercelReady()) {
-        try { const v = await vercel.createProject(name, repo.full_name); vercelUrl = v.url; vercelName = v.name; } catch (e) { created.vercel_error = errMsg(e); }
-      } else created.vercel_error = 'Vercel is not connected';
-      let folder: string | null = null;
-      try { if ((await google.googleStatus()).connected) folder = (await google.createDriveFolder(`${c.name} — client files`)).webViewLink; } catch (e) { created.drive_error = errMsg(e); }
-      const [p] = await sql`insert into client_projects (company_id, name, repo, repo_url, vercel_project, vercel_url, drive_folder_url, created_by)
-        values (${c.id}, ${c.name}, ${repo.full_name}, ${repo.html_url}, ${vercelName}, ${vercelUrl}, ${folder}, ${u.name}) returning id`;
-      await sql`update companies set status = 'in_progress', updated_at = now() where id = ${c.id} and status in ('deposit_paid','meeting_confirmed','meeting_booked')`;
-      await logActivity(agentActor('builder'), `created client project ${repo.full_name}`, 'client_project', p.id, { by: u.name });
-      return { project: p.id, ...created, vercel_url: vercelUrl, drive_folder: folder };
-    },
-  },
   // ── Content agent: videos on this computer and the owner's accounts ──
   {
     def: { name: 'find_video', description: 'Find the owner\'s videos on this computer (Downloads, Desktop, Videos…), newest first. Empty name = the latest ones.', parameters: obj({ name: S('Words from the file name') }) },
@@ -513,16 +325,6 @@ export const TOOLS: Tool[] = [
     needs: ['team', 'full'],
     run: async (_a, u) => news(u.name, 'ar-EG'),
   },
-  {
-    def: { name: 'call_me', description: "Place a phone call to the owner's phone with a spoken message (e.g. a daily brief). Costs money per minute; only when the owner asks.", parameters: obj({ message: S('What to tell the owner') }, ['message']) },
-    needs: ['site', 'full'],
-    run: async (a, u) => {
-      const s = await getSettings();
-      const r = await callOwner(s.voice.phone, `You are Seifo, Seif's assistant. Deliver this briefing in Egyptian Arabic, then answer short questions: ${String(a.message)}`, 'أهلاً سيف، معاك سيفو.');
-      await logActivity(agentActor('voice'), 'placed phone call to owner', 'voice', undefined, { by: u.name });
-      return r;
-    },
-  },
   // ── The owner's computer (only when the CRM runs on it) ──
   ...([
     ['computer_open_app', 'Open an app on the owner\'s computer by its name (Chrome, VS Code, Spotify, Notepad…).', { app: S('App name') }, async (a) => pc.openApp(String(a.app))],
@@ -530,7 +332,6 @@ export const TOOLS: Tool[] = [
     ['computer_find_files', 'Find files and folders by name in Desktop, Documents, Downloads, Pictures, Videos and Seifo Sites. Returns paths only.', { query: S('Words in the name') }, async (a) => pc.findFiles(String(a.query))],
     ['computer_open_file', 'Open a file or folder. Use a path from computer_find_files.', { path: S('Full path') }, async (a) => pc.openPath(String(a.path))],
     ['computer_control', 'Volume, music and screen lock.', { action: S('volume_up | volume_down | mute | play_pause | next | previous | lock') }, async (a) => pc.control(String(a.action))],
-    ['computer_task', 'Give Claude Code a task inside one folder: write, read or edit files there. It cannot run programs or delete.', { folder: S('Full path of the folder'), task: S('What to do') }, async (a, u) => ({ build: await folderTask(String(a.folder), String(a.task), CODE_DEFAULT, { type: 'agent', name: u.name + ' via Seifo' }), note: 'Started. Progress is on the Builder page.' })],
   ] as [string, string, Record<string, unknown>, Tool['run']][]).map(([name, description, props, run]): Tool => ({
     def: { name, description, parameters: obj(props, Object.keys(props)) }, needs: ['team', 'full'],
     run: async (a, u) => { await pc.assertComputer(); const r = await run(a, u); await logActivity(agentActor('computer'), `${name.replace('computer_', '').replace(/_/g, ' ')}: ${String(Object.values(a)[0] ?? '').slice(0, 120)}`, 'computer', undefined, { by: u.name }); return r; },
@@ -540,10 +341,8 @@ export const TOOLS: Tool[] = [
 /** Tools that send, publish, spend or merge. The chat agent can only *ask* for them; a person presses Confirm. */
 const CONFIRM: Record<string, string> = {
   approve_outreach: 'Approve these messages for sending', send_due_emails: 'Send the approved emails now',
-  site_publish: 'Publish this change to your live site', client_publish: 'Publish this change to the client site',
   post_to_linkedin: 'Publish this on your LinkedIn profile', publish_video: 'Publish this video on your accounts',
-  create_client_project: 'Create the client repo and Vercel project', call_me: 'Place a paid phone call to your number',
-  computer_open_file: 'Open this on your computer', computer_task: 'Let Claude Code work in this folder', computer_open_website: 'Open this page',
+  computer_open_file: 'Open this on your computer', computer_open_website: 'Open this page',
   create_meeting: 'Book this meeting (the guest gets an email if Google is connected)',
 };
 export const confirmLabel = (name: string, args: Record<string, unknown> = {}): string | null =>
@@ -562,7 +361,7 @@ export function badArgs(def: ToolDef, args: Record<string, unknown>): string | n
   return null;
 }
 
-export const toolsFor = (role: Role) => TOOLS.filter((t) => can(role, t.needs[0], t.needs[1]) && (isLocal() || !/^computer_|_with_claude_code$|^(find|analyze|publish)_video$/.test(t.def.name)));
+export const toolsFor = (role: Role) => TOOLS.filter((t) => can(role, t.needs[0], t.needs[1]) && (isLocal() || !/^computer_|^(find|analyze|publish)_video$/.test(t.def.name)));
 
 export async function runTool(name: string, args: Record<string, unknown>, u: ToolUser): Promise<{ ok: boolean; result: unknown }> {
   const t = TOOLS.find((x) => x.def.name === name);

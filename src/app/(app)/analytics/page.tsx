@@ -28,7 +28,7 @@ export default async function Analytics() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card><CardHead title="Sales funnel" /><div className="p-5"><Funnel stages={[{ label: 'Leads', value: f.leads }, { label: 'Demos', value: f.demos }, { label: 'Contacted', value: f.sent }, { label: 'Replies', value: f.replies }, { label: 'Meetings', value: f.meetings }, { label: 'Deposits', value: f.deposits }]} /></div></Card>
         <Card><CardHead title="Followers" sub="One snapshot per day per platform" />
-          <div className="p-5">{series.length ? <Lines series={series} /> : <Empty title="No social data yet" sub={metaOn || has('WINDSOR_API_KEY') ? 'Press “Sync now”. History builds daily.' : 'Add META_ACCESS_TOKEN (Instagram/Facebook) or WINDSOR_API_KEY (TikTok) in Connections.'} />}</div></Card>
+          <div className="p-5">{series.length ? <Lines series={series} /> : <Empty title="No social data yet" sub={metaOn ? 'Press “Sync now”. History builds daily.' : 'Add META_ACCESS_TOKEN (Instagram/Facebook) or WINDSOR_API_KEY (TikTok) in Connections.'} />}</div></Card>
       </div>
       {latest.length > 0 && <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">{latest.map((l) => <Stat key={l!.platform} label={`${l!.platform} followers`} value={Number(l!.followers ?? 0).toLocaleString()} hint={l!.reach ? `${Number(l!.reach).toLocaleString()} reach` : undefined} />)}</div>}
       <div className="mt-4 grid gap-4 lg:grid-cols-2">

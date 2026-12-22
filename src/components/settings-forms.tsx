@@ -22,8 +22,6 @@ export function SettingsForms({ s }: { s: Settings }) {
   const [brand, setBrand] = useState(s.brand);
   const [offer, setOffer] = useState(s.offer);
   const [out, setOut] = useState(s.outreach);
-  const [site, setSite] = useState(s.site);
-  const [clients, setClients] = useState(s.clients);
   const [voice, setVoice] = useState(s.voice);
   const b = (k: keyof Settings['brand'], label: string, full = false) => <div className={full ? 'sm:col-span-2' : ''}><Field label={label}><input className="field" dir="auto" value={brand[k]} onChange={(e) => setBrand({ ...brand, [k]: e.target.value })} /></Field></div>;
   return (
@@ -47,21 +45,10 @@ export function SettingsForms({ s }: { s: Settings }) {
         <Field label="Follow-up 2 after (days)"><input className="field" type="number" min={2} value={out.followupDays[1]} onChange={(e) => setOut({ ...out, followupDays: [out.followupDays[0], Number(e.target.value)] })} /></Field>
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3.5 text-sm sm:col-span-2"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-blue-600" checked={out.autoApprove} onChange={(e) => setOut({ ...out, autoApprove: e.target.checked })} /><span><b>Auto-approve drafts</b><br /><span className="text-xs text-muted">Emails then send daily with no review. Keep OFF until your replies and spam-rate look healthy.</span></span></label>
       </Section>
-      <Section title="My site" sub="Repo the Builder agent edits (owner only). Uses GITHUB_TOKEN_HQ." onSave={() => saveSettingsAction('site', site)}>
-        <Field label="Repo (owner/name)"><input className="field" dir="ltr" placeholder="seif/portfolio" value={site.repo} onChange={(e) => setSite({ ...site, repo: e.target.value.trim() })} /></Field>
-        <Field label="Base branch"><input className="field" dir="ltr" value={site.branch} onChange={(e) => setSite({ ...site, branch: e.target.value })} /></Field>
-      </Section>
-      <Section title="Clients" sub="Where client projects are created. Uses GITHUB_TOKEN_CLIENTS." onSave={() => saveSettingsAction('clients', clients)}>
-        <Field label="Clients GitHub org"><input className="field" dir="ltr" placeholder="seif-clients" value={clients.org} onChange={(e) => setClients({ ...clients, org: e.target.value.trim() })} /></Field>
-        <Field label="Template repo (owner/name)"><input className="field" dir="ltr" placeholder="seif-clients/site-template" value={clients.templateRepo} onChange={(e) => setClients({ ...clients, templateRepo: e.target.value.trim() })} /></Field>
-      </Section>
       <Section title="Voice" sub="Seifo can ring you inside the CRM and read your news out loud, for free." onSave={() => saveSettingsAction('voice', voice)}>
-        <Field label="Voice language"><select className="field" value={voice.lang} onChange={(e) => setVoice({ ...voice, lang: e.target.value as 'ar-EG' | 'en-US' })}><option value="ar-EG">Egyptian Arabic</option><option value="en-US">English</option></select></Field>
-        <Field label="Your phone (for calls)"><input className="field" dir="ltr" value={voice.phone} onChange={(e) => setVoice({ ...voice, phone: e.target.value })} /></Field>
         <label className="flex cursor-pointer items-center gap-3 text-sm sm:col-span-2"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={voice.dailyCall} onChange={(e) => setVoice({ ...voice, dailyCall: e.target.checked })} />Ring me in the CRM every day with my news <span className="text-xs text-muted">(free)</span></label>
         <Field label="Ring at (Cairo time)" hint="While the CRM is open. When it is online, a phone with notifications on gets the call at about 9 in the morning."><input type="time" className="field" value={voice.callAt} onChange={(e) => setVoice({ ...voice, callAt: e.target.value || '09:00' })} /></Field>
         <div className="flex items-end"><button type="button" className="btn-ghost btn-sm" onClick={() => window.dispatchEvent(new Event('seifo:call'))}>Call me now</button></div>
-        <label className="flex cursor-pointer items-start gap-3 text-sm sm:col-span-2"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-blue-600" checked={voice.phoneCall} onChange={(e) => setVoice({ ...voice, phoneCall: e.target.checked })} /><span>Call my phone number through Bland<br /><span className="text-xs text-muted">Not free: Bland calls outside the US and Canada need at least $5 of credit, then it is paid per minute.</span></span></label>
       </Section>
     </div>
   );

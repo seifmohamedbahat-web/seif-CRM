@@ -22,7 +22,7 @@ fiverr_version: under 90 words. screening_answers: answer each screening questio
     extracted: { requirements: [], budget: inp.budget ?? '', problem: first },
     proposal: `You need: ${first}.\n\nI've built similar work: ${PORTFOLIO[1].name} (${PORTFOLIO[1].url}) and ${PORTFOLIO[0].name} (${PORTFOLIO[0].url}).\n\nHow I'd approach it:\n1. Confirm scope and must-haves\n2. Build a first version you can click through\n3. Revise with you, then launch\n\nTimeline depends on scope. A first version usually takes a few days.\n\nWhat's the one thing this project must get right?\n\n${s.brand.name}`,
     fiverr_version: `Hi! I can help with: ${first}. Similar work: ${PORTFOLIO[1].url}. Want to share the must-haves so I can confirm scope and timeline?`,
-    screening_answers: inp.questions ? '(Connect Claude to auto-answer screening questions.)' : '',
+    screening_answers: inp.questions ? '(Connect Gemini to answer the screening questions.)' : '',
     picks: [PORTFOLIO[1].name, PORTFOLIO[0].name],
   };
   const [row] = await sql`insert into proposals (platform, job_title, job_text, screening_questions, budget, extracted, proposal, fiverr_version, screening_answers, portfolio_picks, created_by)

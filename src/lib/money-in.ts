@@ -6,14 +6,13 @@
 import { createHash } from 'node:crypto';
 import { sql } from './db';
 import { safeEqual, sign } from './crypto';
-import { env } from './env';
 import { getSettings } from './settings';
 import { jfetch } from './integrations/http';
 import { markClient } from './clients';
 import { notify } from './notify';
 import { errMsg, money } from './util';
 
-export const SOURCES: Record<string, string> = { vodafone_cash: 'Vodafone Cash', instapay: 'InstaPay', telda: 'Telda', bank: 'Bank message', tron: 'Crypto (TRON)', bitcoin: 'Bitcoin', ethereum: 'Crypto (Ethereum)' };
+export const SOURCES: Record<string, string> = { vodafone_cash: 'Vodafone Cash', instapay: 'InstaPay', telda: 'Telda', bank: 'Bank message', tron: 'Crypto (TRON)', bitcoin: 'Bitcoin', ethereum: 'Crypto (Ethereum)', bnb: 'Crypto (BNB Smart Chain)' };
 export type Arrival = { externalId: string; source: string; amount: number; currency: string; sender?: string | null; ref?: string | null; at?: Date };
 
 // ───── Messages from your phone ─────
@@ -53,28 +52,32 @@ export function readMoneyMessage(text: string, from = ''): Arrival | null {
 // ───── Public blockchains ─────
 // Only the real coins. Scammers send worthless tokens that are also called "USDT", so the contract is checked, not the name.
 const TRON: Record<string, string> = { TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t: 'USDT' };
-const ETH: Record<string, string> = { '0xdac17f958d2ee523a2206206994597c13d831ec7': 'USDT', '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48': 'USDC' };
+/** One 0x address works on all of these. Both readers are free and need no key. */
+const EVM = [
+  { source: 'ethereum', name: 'Ethereum', api: 'https://api.ethplorer.io', coins: { '0xdac17f958d2ee523a2206206994597c13d831ec7': 'USDT', '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48': 'USDC' } as Record<string, string> },
+  { source: 'bnb', name: 'BNB Smart Chain', api: 'https://api.binplorer.com', coins: { '0x55d398326f99059ff775485246999027b3197955': 'USDT', '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d': 'USDC' } as Record<string, string> },
+];
 const MIN = 0.01; // smaller transfers are spam that tries to put a lookalike address in your history
 
 export const chainOf = (a: string) => (/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a) ? 'tron' : /^(bc1[02-9ac-hj-np-z]{11,71}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$/.test(a) ? 'bitcoin' : /^0x[0-9a-f]{40}$/i.test(a) ? 'ethereum' : null);
 
-export async function transfersTo(address: string): Promise<Arrival[]> {
+/** Where to look for money sent to this address: one reader for each network it works on. */
+function readersOf(address: string): { name: string; read: () => Promise<Arrival[]> }[] {
   const chain = chainOf(address), a = encodeURIComponent(address);
-  if (chain === 'tron') {
+  if (chain === 'tron') return [{ name: 'TRON', read: async () => {
     const j = await jfetch<{ data: { transaction_id: string; token_info?: { address?: string; decimals?: number }; block_timestamp: number; from: string; to: string; type: string; value: string }[] }>(`https://api.trongrid.io/v1/accounts/${a}/transactions/trc20?only_to=true&only_confirmed=true&limit=50`);
     return j.data.filter((t) => t.type === 'Transfer' && t.to === address && TRON[t.token_info?.address ?? '']).map((t) => ({ externalId: `tron:${t.transaction_id}`, source: chain, amount: Number(t.value) / 10 ** (t.token_info?.decimals ?? 6), currency: TRON[t.token_info!.address!], sender: t.from, ref: t.transaction_id, at: new Date(t.block_timestamp) })).filter((t) => t.amount >= MIN);
-  }
-  if (chain === 'bitcoin') {
+  } }];
+  if (chain === 'bitcoin') return [{ name: 'Bitcoin', read: async () => {
     const j = await jfetch<{ txid: string; vin: { prevout?: { scriptpubkey_address?: string } | null }[]; vout: { scriptpubkey_address?: string; value: number }[]; status: { confirmed: boolean; block_time?: number } }[]>(`https://mempool.space/api/address/${a}/txs`);
     return j.filter((t) => t.status.confirmed && !t.vin.some((v) => v.prevout?.scriptpubkey_address === address)).map((t) => ({ externalId: `bitcoin:${t.txid}`, source: chain, amount: t.vout.filter((v) => v.scriptpubkey_address === address).reduce((n, v) => n + v.value, 0) / 1e8, currency: 'BTC', ref: t.txid, at: new Date((t.status.block_time ?? 0) * 1000) })).filter((t) => t.amount >= 0.00001);
-  }
-  if (chain === 'ethereum') {
-    if (!env('ETHERSCAN_API_KEY')) throw new Error('Ethereum addresses need a free Etherscan key in Connections. TRON and Bitcoin addresses need nothing.');
-    const j = await jfetch<{ status: string; message: string; result: { hash: string; from: string; to: string; value: string; tokenDecimal: string; contractAddress: string; timeStamp: string }[] | string }>(`https://api.etherscan.io/v2/api?chainid=1&module=account&action=tokentx&address=${a}&page=1&offset=100&sort=desc&apikey=${encodeURIComponent(env('ETHERSCAN_API_KEY'))}`);
-    if (!Array.isArray(j.result)) throw new Error(`Etherscan: ${j.result || j.message}`);
-    return j.result.filter((t) => t.to.toLowerCase() === address.toLowerCase() && ETH[t.contractAddress.toLowerCase()]).map((t) => ({ externalId: `ethereum:${t.hash}`, source: chain, amount: Number(t.value) / 10 ** Number(t.tokenDecimal), currency: ETH[t.contractAddress.toLowerCase()], sender: t.from, ref: t.hash, at: new Date(Number(t.timeStamp) * 1000) })).filter((t) => t.amount >= MIN);
-  }
-  throw new Error('This address is not on TRON, Bitcoin or Ethereum, so arrivals cannot be read. Clients can still pay to it.');
+  } }];
+  if (chain === 'ethereum') return EVM.map(({ source, name, api, coins }) => ({ name, read: async () => {
+    const j = await jfetch<{ operations?: { timestamp: number; transactionHash: string; tokenInfo: { address: string; decimals: string | number }; type: string; value: string; from: string; to: string }[] }>(`${api}/getAddressHistory/${a}?apiKey=freekey&type=transfer&limit=100`);
+    const coin = (t: { tokenInfo: { address: string } }) => coins[t.tokenInfo.address.toLowerCase()];
+    return (j.operations ?? []).filter((t) => t.to?.toLowerCase() === address.toLowerCase() && coin(t)).map((t) => ({ externalId: `${source}:${t.transactionHash}`, source, amount: Number(t.value) / 10 ** Number(t.tokenInfo.decimals), currency: coin(t), sender: t.from, ref: t.transactionHash, at: new Date(t.timestamp * 1000) })).filter((t) => t.amount >= MIN);
+  } }));
+  return [{ name: 'this network', read: async () => { throw new Error('it is not a TRON, Bitcoin, Ethereum or BNB Smart Chain address, so arrivals cannot be read. Clients can still pay to it'); } }];
 }
 
 let checkedAt = 0;
@@ -84,9 +87,9 @@ export async function syncWallets(force = false): Promise<{ added: number; probl
   checkedAt = Date.now();
   const out = { added: 0, problems: [] as string[] };
   const addresses = new Set((await getSettings()).payments.methods.filter((m) => m.type === 'crypto').map((m) => m.value));
-  for (const a of addresses) {
-    try { for (const t of await transfersTo(a)) if (await arrived(t)) out.added++; }
-    catch (e) { out.problems.push(`${a.slice(0, 6)}…${a.slice(-4)}: ${errMsg(e)}`); }
+  for (const a of addresses) for (const { name, read } of readersOf(a)) {
+    try { for (const t of await read()) if (await arrived(t)) out.added++; }
+    catch (e) { out.problems.push(`${a.slice(0, 6)}…${a.slice(-4)} on ${name}: ${errMsg(e)}`); }
   }
   return out;
 }

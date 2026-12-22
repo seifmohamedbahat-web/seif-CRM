@@ -1,5 +1,5 @@
 // A small MCP client: runs one tool of a service's own server (streamable HTTP) and gives its answer back as data.
-// Apollo, Windsor.ai and Metricool accept their sign-in only there, not on their normal API.
+// Apollo and Metricool accept their sign-in only there, not on their normal API.
 const VERSION = '2025-06-18';
 type Reply = { id?: number; error?: { message: string }; result?: { protocolVersion?: string; content?: { type: string; text?: string }[]; structuredContent?: unknown; isError?: boolean; tools?: { name: string }[] } };
 

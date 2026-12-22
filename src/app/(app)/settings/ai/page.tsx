@@ -1,7 +1,7 @@
 import { pageAccess } from '@/lib/auth';
 import { has } from '@/lib/env';
 import { getSettings } from '@/lib/settings';
-import { findClaude } from '@/lib/claude-code';
+import { aiNote, aiNow } from '@/lib/llm';
 import { isLocal } from '@/lib/local';
 import { listVoices } from '@/lib/integrations/elevenlabs';
 import { Card, PageHeader } from '@/components/ui';
@@ -17,8 +17,8 @@ export default async function AiSettings() {
   const v = has('ELEVENLABS_API_KEY') ? await listVoices().then((voices) => ({ voices, error: null }), (e) => ({ voices: [], error: errMsg(e).slice(0, 200) })) : { voices: [], error: null };
   return (
     <>
-      <PageHeader title="AI and voice" sub="Which AI does each job, how Seifo sounds, and what it may do on this computer." />
-      <Card className="max-w-3xl"><AiForm ai={s.ai} voice={s.voice} computer={s.computer} voices={v.voices} eleven={v.error} code={{ path: findClaude(), local: isLocal() }} /></Card>
+      <PageHeader title="AI and voice" sub="The AI behind everything, how Seifo sounds, and what it may do on this computer." />
+      <Card className="max-w-3xl"><AiForm ai={{ model: aiNow()?.model ?? null, note: aiNote() }} voice={s.voice} computer={s.computer} voices={v.voices} eleven={v.error} local={isLocal()} /></Card>
     </>
   );
 }

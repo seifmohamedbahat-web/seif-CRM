@@ -28,7 +28,7 @@ const ask = (url: string, client: Client, body: Record<string, string>) => jfetc
   method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
   body: new URLSearchParams({ ...body, client_id: client.id, ...(client.secret ? { client_secret: client.secret } : {}) }),
 });
-const resource = (s: Service): Record<string, string> => (s.mcp ? { resource: s.resource ?? s.mcp } : {});
+const resource = (s: Service): Record<string, string> => (s.mcp ? { resource: s.mcp } : {});
 
 /** The address of the service's sign-in page, and what to remember meanwhile. */
 export async function begin(id: ServiceId, user: string, then: ServiceId[] = [], bad: ServiceId[] = []): Promise<{ url: string; memo: Memo }> {

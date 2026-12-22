@@ -1,7 +1,7 @@
 import { sql } from '../db';
 import { logActivity, agentActor, type Actor } from '../activity';
 import * as apify from '../integrations/apify';
-import { domainEmails } from '../integrations/hunter';
+import { siteEmails } from '../site-emails';
 import { decisionMakers } from '../integrations/apollo';
 import { has } from '../env';
 import { errMsg, extractEmails, extractPhone, isRealWebsite } from '../util';
@@ -246,15 +246,14 @@ export async function syncAllRunning() {
   return out;
 }
 
-/** Work emails for a lead that has a website: the people who decide (Apollo), then the addresses of the domain (Hunter). */
+/** Emails for a lead that has a website: what the website itself shows, for free. When it shows none, the people who decide, from Apollo. */
 export async function findEmails(companyId: string): Promise<number> {
-  if (!has('APOLLO_API_KEY') && !has('HUNTER_API_KEY')) throw new Error('Connect Apollo or Hunter in Connections first');
   const [c] = await sql`select website from companies where id = ${companyId}`;
-  if (!c?.website || !isRealWebsite(c.website)) throw new Error('This lead has no website of its own, so there is no domain to search');
-  const domain = new URL(c.website.startsWith('http') ? c.website : `https://${c.website}`).hostname.replace(/^www\./, '');
+  if (!c?.website || !isRealWebsite(c.website)) throw new Error('This lead has no website of its own, so there is nowhere to look');
+  const site = /^https?:\/\//i.test(c.website) ? c.website : `https://${c.website}`;
   let found: { name?: string | null; email: string; position?: string | null; verified?: boolean }[] = [], problem: unknown;
-  if (has('APOLLO_API_KEY')) found = await decisionMakers(domain).catch((e) => { problem = e; return []; });
-  if (!found.length && has('HUNTER_API_KEY')) found = await domainEmails(domain).catch((e) => { problem = e; return []; });
+  try { found = (await siteEmails(site)).map((email) => ({ email })); } catch (e) { problem = e; }
+  if (!found.length && has('APOLLO_API_KEY')) { problem = null; found = await decisionMakers(new URL(site).hostname.replace(/^www\./, '')); }
   if (!found.length && problem) throw problem;
   let added = 0;
   for (const f of found) added += (await sql`insert into contacts (company_id, name, email, role, email_status, is_primary)

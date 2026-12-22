@@ -42,7 +42,7 @@ function useWake(on: boolean, onWake: (rest: string, news?: boolean) => void, on
   }, [on, busy]);
 }
 
-export function SeifoDock({ provider, callAt }: { provider: string; /** Owner only: when Seifo rings inside the CRM. undefined = never. */ callAt?: string | null }) {
+export function SeifoDock({ ready, callAt }: { ready: boolean; /** Owner only: when Seifo rings inside the CRM. undefined = never. */ callAt?: string | null }) {
   const [open, setOpen] = useState(false);
   const [wake, setWake] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -66,7 +66,7 @@ export function SeifoDock({ provider, callAt }: { provider: string; /** Owner on
             {path !== '/seifo' && <Link href="/seifo" className="rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Open full screen"><Maximize2 className="h-4 w-4" /></Link>}
             <button onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Close"><X className="h-4 w-4" /></button>
           </div>
-          <div className="min-h-0 flex-1"><SeifoConsole provider={provider} ask={ask} /></div>
+          <div className="min-h-0 flex-1"><SeifoConsole ready={ready} ask={ask} /></div>
         </div>
       )}
       <div className="fixed bottom-[calc(var(--tabs)+0.75rem)] right-4 z-40 flex items-stretch sm:bottom-[calc(var(--tabs)+1.25rem)] overflow-hidden rounded-lg border border-white/15 bg-[#0d0d0e] text-sm font-medium sm:right-6">

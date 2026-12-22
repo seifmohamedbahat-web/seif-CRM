@@ -8,7 +8,6 @@ import { logActivity, SYSTEM, agentActor } from '../activity';
 import { startResearch, syncAllRunning } from './leads';
 import { createDrafts, sendDueEmails, sentToday } from './outreach';
 import { syncSocial } from './analytics';
-import { callOwner } from '../integrations/bland';
 import { has } from '../env';
 import { errMsg } from '../util';
 import { notify } from '../notify';
@@ -81,7 +80,6 @@ export async function runStage(stage: Stage) {
     await step('brief', async () => {
       const b = await dailyBrief();
       if (s.voice.dailyCall) await notify({ kind: 'agent', title: 'Seifo is calling with your news', body: 'Open it to listen.', href: '/dashboard?call=1' });
-      if (s.voice.phoneCall && has('BLAND_API_KEY')) { await callOwner(s.voice.phone, `Deliver this daily brief in Egyptian Arabic: ${b.text}`, 'صباح الخير يا سيف، معاك سيفو.'); return { ...b, called: true }; }
       return b;
     });
   }

@@ -2,12 +2,11 @@ import { sql } from '@/lib/db';
 import { pageAccess } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { getSettings } from '@/lib/settings';
-import { aiNote, pick } from '@/lib/llm';
+import { aiNote, aiNow, aiReady } from '@/lib/llm';
 import { has } from '@/lib/env';
 import { Card, CardHead, Empty, PageHeader, Tag } from '@/components/ui';
 import { AutomationForm, RunPoller, StageButtons } from '@/components/agent-hub';
 import { ScrapeForm } from '@/components/scrape';
-import { claudeCodeReady } from '@/lib/claude-code';
 import { ActionButton } from '@/components/action';
 import { syncRunAction } from '@/actions/crm';
 import { fmtDate, timeAgo } from '@/lib/util';
@@ -24,21 +23,18 @@ export default async function Agents() {
   const s = await getSettings();
   const runs = await sql`select id, agent, status, input, output, error, started_at, finished_at, created_by from agent_runs order by started_at desc limit 14`;
   const running = runs.some((r) => r.status === 'running' && (r.agent.startsWith('lead') || r.agent === 'study-and-write'));
-  const ai = { smart: pick('smart'), fast: pick('fast') };
-  const none = ai.smart.provider === 'template';
-  const cc = claudeCodeReady();
+  const none = !aiReady(), on = `Working on ${aiNow()?.model}`;
   const [block, from] = await Promise.all([cannotSend(), leadSender()]);
   const roster: { name: string; desc: string; ok: boolean; need?: string; note?: string; limited?: boolean }[] = [
     { name: 'Lead agent (Google Business)', desc: 'Google Maps profiles with no website, plus emails from their Facebook pages', ok: has('APIFY_TOKEN'), need: 'APIFY_TOKEN' },
     { name: 'Lead agent (Instagram)', desc: 'Instagram business accounts without a real website', ok: has('APIFY_TOKEN'), need: 'APIFY_TOKEN' },
     { name: 'Lead agent (LinkedIn)', desc: 'LinkedIn company pages with no website', ok: has('APIFY_TOKEN'), need: 'APIFY_TOKEN' },
-    { name: 'Study agent', desc: 'Reads what is public about each lead and finds the line to open with', ok: true, limited: none, note: none ? 'Basic facts only until an AI is connected' : `Working on ${ai.smart.model}` },
-    { name: 'Demo builder', desc: 'A demo website per lead at its own link, tracks opens', ok: true, limited: !cc, note: cc ? 'Templates at once, Claude Code on request' : 'Templates only: Claude Code was not found' },
-    { name: 'Copywriter', desc: 'Email + DM + follow-ups in Egyptian / Gulf Arabic or English', ok: true, limited: none, note: none ? 'Fixed templates until an AI is connected' : `Working on ${ai.smart.model}` },
+    { name: 'Study agent', desc: 'Reads what is public about each lead and finds the line to open with', ok: true, limited: none, note: none ? 'Basic facts only until an AI is connected' : on },
+    { name: 'Demo pages', desc: 'A demo page for each lead at its own link, or the demo you built yourself. Tracks opens', ok: true, note: 'Ready' },
+    { name: 'Copywriter', desc: 'Email + DM + follow-ups in Egyptian / Gulf Arabic or English', ok: true, limited: none, note: none ? 'Fixed templates until an AI is connected' : on },
     { name: 'Cold email outreach', desc: 'Sends approved emails daily, capped, with unsubscribe', ok: !block, need: block?.needs, note: from ? `Writes from ${from.address}` : undefined },
     { name: 'Instagram and LinkedIn messages', desc: 'Drafts messages you send by hand (no bulk automation)', ok: true },
-    { name: 'Reply classifier', desc: 'Interested / not now / unsubscribe → stops sequence, drafts reply', ok: true, limited: none, note: none ? 'Keyword rules until an AI is connected' : `Working on ${ai.fast.model}` },
-    { name: 'Builder', desc: 'Runs only on Claude Code: builds sites on this computer and changes live sites through GitHub', ok: cc, need: 'Claude Code on this computer', note: cc ? 'Claude Code found on this computer' : undefined },
+    { name: 'Reply classifier', desc: 'Interested / not now / unsubscribe → stops sequence, drafts reply', ok: true, limited: none, note: none ? 'Keyword rules until an AI is connected' : on },
   ];
   return (
     <>
@@ -56,7 +52,7 @@ export default async function Agents() {
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {edit && <Card><CardHead title="Scrape leads" sub="Results come in by themselves when the search ends" /><div className="p-5"><ScrapeForm ready={has('APIFY_TOKEN')} /></div></Card>}
-        {full && <Card><CardHead title="Daily pipeline" sub="Research → ingest → demos → drafts → send → brief" /><StageButtons /><div className="border-t border-white/[0.07] px-5 py-3 font-mono text-xs text-white/60">{none ? 'No AI key yet' : `Writing: ${ai.smart.model}, classifying: ${ai.fast.model}`}{aiNote() && <p className="mt-1.5 font-sans text-amber-200">{aiNote()}</p>}</div></Card>}
+        {full && <Card><CardHead title="Daily pipeline" sub="Research → ingest → demos → drafts → send → brief" /><StageButtons /><div className="border-t border-white/[0.07] px-5 py-3 font-mono text-xs text-white/60">{none ? 'No AI key yet' : `Every agent: ${aiNow()?.model}`}{aiNote() && <p className="mt-1.5 font-sans text-amber-200">{aiNote()}</p>}</div></Card>}
         {full && <Card className="lg:col-span-2"><CardHead title="Daily automation" sub="Searches the agents run every day without you" /><AutomationForm initial={s.research} /></Card>}
         <Card className="lg:col-span-2">
           <CardHead title="Recent runs" right={edit && <ActionButton run={syncRunAction.bind(null, undefined)}>Check now</ActionButton>} />

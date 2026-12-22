@@ -37,7 +37,7 @@ export default async function DemoPage({ params, searchParams }: { params: Promi
       <span>Free sample website built for {c.brand.name} by <a href={s.brand.website} className="font-semibold text-white underline underline-offset-2">{s.brand.name}</a></span>
     </div>
   );
-  // Built by Claude Code. The sandbox keeps its scripts away from this site's cookies.
+  // A page of its own. The sandbox keeps its scripts away from this site's cookies.
   if (c.html) return (
     <div className="flex h-dvh flex-col bg-white">
       <DemoBeacon slug={slug} skip={staff} />

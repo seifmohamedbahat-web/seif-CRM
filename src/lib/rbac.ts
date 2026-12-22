@@ -14,7 +14,7 @@ const M: Record<Role, Partial<Record<Resource, Level>>> = {
   leads: { leads: 'edit', messages: 'view', agents: 'edit' },
   // Content: create, approve, publish content
   content: { content: 'full' },
-  // Client builder: only assigned leads, create/edit demos + client projects through the Builder agent; site is BLOCKED
+  // Client builder: only assigned leads, create and edit demos and client projects
   client_builder: { leads: 'view', demos: 'edit', agents: 'view' },
 };
 

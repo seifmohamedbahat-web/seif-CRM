@@ -1,29 +1,12 @@
 'use client';
 import { useState } from 'react';
-import { Check, ExternalLink, Loader2, PlugZap, Undo2, Eye } from 'lucide-react';
+import Link from 'next/link';
+import { Check, Loader2, PlugZap } from 'lucide-react';
 import { ActionButton, ActionForm } from './action';
 import { Tag } from './ui';
 import { useToast } from './toast';
-import { changeRequestAction, checkAllAction, connectMetaAction, disconnectMetaAction, forgetKeysAction, pasteKeyAction, saveKeysAction, signOutAction, testConnectionAction, useGoogleFileAction, useSigninAction, type Conn } from '@/actions/admin';
+import { checkAllAction, connectMetaAction, disconnectMetaAction, forgetKeysAction, pasteKeyAction, saveKeysAction, signOutAction, testConnectionAction, useGoogleFileAction, useSigninAction, type Conn } from '@/actions/admin';
 import { syncSocialAction, updateProjectAction, weeklyReportAction } from '@/actions/crm';
-
-export type CR = { id: string; scope: string; repo: string; pr_number: number; pr_url: string; title: string; status: string; preview_url: string | null; created_by: string | null; created_at: string };
-
-export function ChangeRequestRow({ c, canAct }: { c: CR; canAct: boolean }) {
-  return (
-    <li className="space-y-2.5 px-5 py-4">
-      <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold">{c.title}</span><Tag tone={c.status === 'open' ? 'amber' : c.status === 'merged' ? 'green' : 'gray'}>{c.status}</Tag><Tag tone="gray">{c.scope === 'hq' ? 'my site' : 'client'}</Tag></div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-white/60"><span>{c.repo}#{c.pr_number}</span><span>by {c.created_by}</span></div>
-      <div className="flex flex-wrap gap-2">
-        <a href={c.pr_url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm"><ExternalLink className="h-3.5 w-3.5" />PR</a>
-        {c.preview_url && <a href={c.preview_url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm"><Eye className="h-3.5 w-3.5" />Preview</a>}
-        {canAct && c.status === 'open' && <ActionButton run={() => changeRequestAction(c.id, 'preview')}><Eye className="h-3.5 w-3.5" />Refresh preview</ActionButton>}
-        {canAct && c.status === 'open' && <ActionButton className="btn-primary btn-sm" confirm="Merge to main? It goes live on Vercel in about a minute." run={() => changeRequestAction(c.id, 'publish')}>Publish</ActionButton>}
-        {canAct && c.status === 'merged' && <ActionButton className="btn-danger btn-sm" confirm="Open a revert PR for this change?" run={() => changeRequestAction(c.id, 'revert')}><Undo2 className="h-3.5 w-3.5" />Revert</ActionButton>}
-      </div>
-    </li>
-  );
-}
 
 /** A hidden box for keys. Not a password box, because the browser fills those with your saved CRM login and then offers to save the key in its place. */
 const KeyInput = ({ className = '', secret = true, ...p }: React.ComponentProps<'input'> & { secret?: boolean }) => <input type="text" className={`field ${secret ? 'masked ' : ''}${className}`} dir="ltr" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} {...p} />;
@@ -36,7 +19,7 @@ export function PasteKey({ services }: { services: [name: string, label: string]
       <h2 className="text-sm font-semibold">Paste your keys</h2>
       <p className="mt-0.5 text-xs text-muted">One key, or a whole message with many keys in it. The CRM sees which service each one is from, saves it encrypted, and tries it.</p>
       <ActionForm action={pasteKeyAction} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start" onDone={(r) => setRes(r.ok ? (r.data as typeof res) : [{ name: 'Nothing was saved', ok: false, text: r.error }])}>
-        <textarea name="key" rows={2} className="field masked min-w-0 flex-1 resize-y" dir="ltr" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Claude, Gemini, Google, Shopify, Resend, ElevenLabs, Bland…" aria-label="Keys"
+        <textarea name="key" rows={2} className="field masked min-w-0 flex-1 resize-y" dir="ltr" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Gemini, Google, Shopify, impact.com, Resend, ElevenLabs, Fireflies…" aria-label="Keys"
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
         <select name="service" className="field sm:w-56" aria-label="Service"><option value="">Find out by itself</option>{services.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         <button className="btn-primary">Connect</button>
@@ -75,6 +58,11 @@ export const SignInAll = ({ names }: { names: string[] }) => (
     <div className="min-w-0"><h2 className="text-sm font-semibold">Connect {names.length} services by signing in</h2><p className="mt-0.5 text-xs text-muted">{names.join(', ')}. No keys: each one opens its own page, you press Allow, and the next one opens.</p></div>
     <a className="btn-primary btn-sm" href="/api/signin/all">Start</a>
   </section>
+);
+
+/** A service with its own sign-in page. A connected one needs nothing from you, so it shows a quiet link and no button. */
+export const OauthLink = ({ to, name, on, ended }: { to: string; name: string; on: boolean; ended?: boolean }) => (
+  <Link href={`/api/${to}/connect`} prefetch={false} className={on ? 'self-center px-1 text-xs text-white/60 underline decoration-white/25 hover:text-white' : 'btn-primary btn-sm'}>{on ? 'Use another account' : ended ? 'Sign in again' : `Connect ${name}`}</Link>
 );
 
 export const GoogleFileButton = () => <ActionButton className="btn-primary btn-sm" run={useGoogleFileAction}>Use the file in Downloads</ActionButton>;
@@ -158,7 +146,7 @@ export function MetaWizard({ connected, label }: { connected: boolean; label?: s
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs leading-relaxed text-muted">{connected ? <>Connected: <b className="text-white">{label}</b>. The Page token saved here does not expire.</> : 'Connect Facebook + Instagram in one paste. Free. Meta developer apps cost nothing, and your own accounts never need app review.'}</p>
         <div className="flex gap-2">
-          <button className="btn-ghost btn-sm" onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : connected ? 'Reconnect' : 'Show steps'}</button>
+          <button className="btn-ghost btn-sm" onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : connected ? 'Use another account' : 'Show steps'}</button>
           {connected && <ActionButton className="btn-danger btn-sm" confirm="Disconnect Meta?" run={disconnectMetaAction}>Disconnect</ActionButton>}
         </div>
       </div>

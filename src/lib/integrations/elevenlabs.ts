@@ -1,4 +1,3 @@
-import { env } from '../env';
 import { jfetch } from './http';
 import { access } from './signin';
 
@@ -10,17 +9,6 @@ export async function listVoices(): Promise<{ id: string; name: string }[]> {
   const a = await access('elevenlabs');
   const j = await jfetch<{ voices: { voice_id: string; name: string }[] }>(a.key ? `${BASE}/v2/voices?page_size=100` : `${BASE}/v1/voices`, a.key ? { headers: { 'xi-api-key': a.key } } : {});
   return j.voices.map((v) => ({ id: v.voice_id, name: v.name }));
-}
-
-/** ChatGPT's voice, used when only an OpenAI key is connected. */
-export async function speakOpenAI(text: string): Promise<ArrayBuffer> {
-  const r = await fetch('https://api.openai.com/v1/audio/speech', {
-    method: 'POST', headers: { authorization: `Bearer ${env('OPENAI_API_KEY')}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ model: 'gpt-4o-mini-tts', voice: 'ash', input: text.slice(0, 2000), response_format: 'mp3', instructions: 'Warm and quick. Arabic text is Egyptian Arabic: use a natural Cairo accent.' }),
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!r.ok) throw new Error(`OpenAI voice ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  return r.arrayBuffer();
 }
 
 /** MP3 of the text. Flash is the low-latency model and speaks Arabic and English. */

@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { pageAccess } from '@/lib/auth';
 import { connectionList } from '@/actions/admin';
 import { googleConfigured, googleFile } from '@/lib/integrations/google';
@@ -8,7 +7,7 @@ import { appUrl, env, fromEnv, signins } from '@/lib/env';
 import { isLocal } from '@/lib/local';
 import { isStored } from '@/lib/stored-keys';
 import { Card, CardHead, PageHeader } from '@/components/ui';
-import { CheckAll, ConnRow, GoogleFileButton, MetaWizard, PasteKey, SignInAll, SigninButton } from '@/components/misc-ui';
+import { CheckAll, ConnRow, GoogleFileButton, MetaWizard, OauthLink, PasteKey, SignInAll, SigninButton } from '@/components/misc-ui';
 import { NO_SHAPE } from '@/lib/key-kinds';
 
 export const metadata = { title: 'Connections' };
@@ -20,7 +19,7 @@ export default async function Connections({ searchParams }: { searchParams: Prom
   const list = await connectionList();
   const groups = Object.entries(Object.groupBy(list, (c) => c.group));
   const done = list.filter((c) => c.configured).length;
-  const waiting = list.filter((c) => c.signin && !c.configured && c.id !== 'hunter').map((c) => c.name.replace(/ \(.*/, ''));
+  const waiting = list.filter((c) => c.signin && !c.configured).map((c) => c.name.replace(/ \(.*/, ''));
   return (
     <>
       <PageHeader title="Connections" sub={`${done} of ${list.length} connected. Keys are encrypted before they are saved. An environment variable with the same name wins.`} />
@@ -34,7 +33,7 @@ export default async function Connections({ searchParams }: { searchParams: Prom
           <Card key={g}>
             <CardHead title={g} />
             <ul className="divide-y divide-white/[0.06]">
-              {items!.map((c) => <ConnRow key={c.id} c={c} extra={isLocal() && (c.id === 'github_hq' || c.id === 'vercel') && !['GITHUB_TOKEN_HQ', 'VERCEL_TOKEN'].some((k) => c.env.includes(k) && (fromEnv(k) || isStored(k))) ? <SigninButton which={c.id === 'vercel' ? 'vercel' : 'github'} on={signins()[c.id === 'vercel' ? 'vercel' : 'github']} /> : c.id === 'google' && !googleConfigured() && googleFile() ? <GoogleFileButton /> : c.id === 'google' && googleConfigured() ? <Link href="/api/google/connect" prefetch={false} className="btn-primary btn-sm">{c.configured ? 'Reconnect' : 'Connect Google'}</Link> : c.id === 'tiktok' && tiktokConfigured() ? <Link href="/api/tiktok/connect" prefetch={false} className="btn-primary btn-sm">{c.configured ? 'Reconnect' : 'Connect TikTok'}</Link> : c.id === 'linkedin' && linkedinConfigured() ? <Link href="/api/linkedin/connect" prefetch={false} className="btn-primary btn-sm">{c.configured ? 'Reconnect' : 'Connect LinkedIn'}</Link> : undefined} />)}
+              {items!.map((c) => <ConnRow key={c.id} c={c} extra={isLocal() && (c.id === 'github_hq' || c.id === 'vercel') && !['GITHUB_TOKEN_HQ', 'VERCEL_TOKEN'].some((k) => c.env.includes(k) && (fromEnv(k) || isStored(k))) ? <SigninButton which={c.id === 'vercel' ? 'vercel' : 'github'} on={signins()[c.id === 'vercel' ? 'vercel' : 'github']} /> : c.id === 'google' && !googleConfigured() && googleFile() ? <GoogleFileButton /> : c.id === 'google' && googleConfigured() ? <OauthLink to="google" name="Google" on={c.configured} ended={c.ended} /> : c.id === 'tiktok' && tiktokConfigured() ? <OauthLink to="tiktok" name="TikTok" on={c.configured} /> : c.id === 'linkedin' && linkedinConfigured() ? <OauthLink to="linkedin" name="LinkedIn" on={c.configured} ended={c.ended} /> : undefined} />)}
             </ul>
           </Card>
         ))}

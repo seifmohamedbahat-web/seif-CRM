@@ -1,8 +1,6 @@
 declare global {
   // eslint-disable-next-line no-var
   var __storedKeys: Record<string, string> | undefined;
-  // eslint-disable-next-line no-var
-  var __aiChoices: { chat?: string; writing?: string; fast?: string; code?: string; codeOnKey?: boolean } | undefined;
 }
 /** Keys pasted in Connections, decrypted into memory by loadStoredKeys(). Real env vars always win. */
 export const storedKeys = () => (globalThis.__storedKeys ??= {});

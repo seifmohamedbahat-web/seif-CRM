@@ -4,10 +4,9 @@ import { getSettings } from '../settings';
 import { logActivity, type Actor } from '../activity';
 import * as meta from '../integrations/meta';
 import { linkedinStatus, publishLinkedIn } from '../integrations/linkedin';
-import * as postiz from '../integrations/postiz';
 import * as metricool from '../integrations/metricool';
-import * as windsor from '../integrations/windsor';
 import { errMsg } from '../util';
+import { EGYPTIAN } from './style';
 import { extname } from 'node:path';
 import { ownPath } from '../computer';
 import { MIME } from '../media';
@@ -25,7 +24,7 @@ export async function generateCaptions(idea: string, type: string, platforms: st
   const ai = await askJson<{ captions: Record<string, string>; script?: string }>(
     `You are the social copywriter for ${s.brand.name} (${s.brand.services}). Brand voice: confident, clear, builder-minded, no hype. Language: ${lang === 'ar-eg' ? 'Egyptian Arabic' : 'English'} (keep tech terms in English).
 Return {"captions": { "<platform>": string }, "script": string}. One caption per requested platform, tuned to it (Instagram: hook line + short body + 5-8 hashtags; LinkedIn: professional, no hashtag spam; X: <270 chars; TikTok/YouTube: short + hook). If type is reel, "script" = a 20-30s reel script with beats; otherwise "".
-Use only what the idea says. Never invent results, numbers, client quotes, features or offers.`,
+Use only what the idea says. Never invent results, numbers, client quotes, features or offers.${lang === 'ar-eg' ? EGYPTIAN : ''}`,
     JSON.stringify({ idea, type, platforms }), 'smart');
   if (ai?.captions) return { captions: ai.captions, script: ai.script ?? '' };
   const base = `${idea}\n\n${s.brand.name}`;
@@ -46,7 +45,7 @@ async function publishFile(pl: Platform, f: { path: string; mime: string }, capt
   return 'manual: this account is not connected for video, so copy the caption and post it yourself';
 }
 
-/** Publishes an approved post to each platform: your own Meta or LinkedIn app when there is one, then Windsor.ai and Metricool (a sign-in is enough), then Postiz. Otherwise it is marked manual. */
+/** Publishes an approved post to each platform: your own Meta or LinkedIn app when there is one, then Metricool (a sign-in is enough). Otherwise it is marked manual. */
 export async function publishPost(id: string, actor: Actor) {
   const [p] = await sql`select * from posts where id = ${id}`;
   if (!p) throw new Error('Post not found');
@@ -78,18 +77,9 @@ export async function publishPost(id: string, actor: Actor) {
       } else if (pl === 'linkedin' && !media.length && (await linkedinStatus()).connected) {
         const r = await publishLinkedIn(caption);
         result[pl] = `published:${r.id}`;
-      } else if ((pl === 'instagram' || pl === 'facebook') && signedIn().has('WINDSOR_API_KEY') && (pl === 'facebook' || media[0])) {
-        const r = await windsor.publish(pl, caption, media[0], kind);
-        result[pl] = r ? `published:${r.id}` : 'manual: this account is not connected in Windsor.ai';
       } else if (mc?.networks.includes(pl) && (media[0] || !['instagram', 'youtube', 'tiktok'].includes(pl))) {
         await metricool.schedule(mc, pl, { caption, title: p.idea, media, type: p.type, at });
         result[pl] = 'scheduled via Metricool';
-      } else if (postiz.postizConfigured()) {
-        const ints = await postiz.integrations();
-        const i = ints.find((x) => x.identifier.startsWith(pl === 'x' ? 'x' : pl));
-        if (!i) { result[pl] = 'manual: no Postiz channel connected for this platform'; continue; }
-        await postiz.schedule(i.id, i.identifier, caption, media, at);
-        result[pl] = 'scheduled via Postiz';
       } else result[pl] = 'manual: copy the caption and post it yourself';
     } catch (e) { result[pl] = `failed: ${errMsg(e)}`; }
   }

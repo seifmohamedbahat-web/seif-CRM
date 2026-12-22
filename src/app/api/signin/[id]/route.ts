@@ -13,7 +13,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const u = await getUser(), q = req.nextUrl.searchParams;
   if (!u || !can(u.role, 'team', 'full')) return NextResponse.redirect(`${appUrl()}/login`);
   let { id } = await params, then = list(q.get('then'));
-  if (id === 'all') [id = '', ...then] = (Object.keys(SERVICES) as ServiceId[]).filter((x) => x !== 'hunter' && !has(SERVICES[x].key));
+  if (id === 'all') [id = '', ...then] = (Object.keys(SERVICES) as ServiceId[]).filter((x) => !has(SERVICES[x].key));
   if (!isService(id)) return NextResponse.redirect(`${appUrl()}/settings/connections`);
   try {
     const { url, memo } = await begin(id, u.id, then, list(q.get('bad')));

@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { ArrowUp, ExternalLink, Loader2, Volume2, VolumeX, Check, AlertTriangle, Repeat } from 'lucide-react';
 import { cn } from '@/lib/util';
 import { confirmToolAction } from '@/actions/admin';
-import { ModelSelect } from './ai-ui';
 import { asksNews } from '@/lib/wake';
 import type { Ask } from './seifo-dock';
 
@@ -24,11 +23,7 @@ function links(step: Step): { href: string; label: string }[] {
   const r = step.result as Record<string, unknown> | null;
   if (!r || typeof r !== 'object') return [];
   const out: { href: string; label: string }[] = [];
-  if (typeof r.pr_url === 'string') out.push({ href: r.pr_url, label: 'Open pull request' });
   if (typeof r.url === 'string' && /^https?:/.test(r.url)) out.push({ href: r.url, label: 'Open demo' });
-  if (typeof r.vercel_url === 'string') out.push({ href: r.vercel_url, label: 'Vercel project' });
-  if (typeof r.repo_url === 'string') out.push({ href: r.repo_url, label: 'GitHub repo' });
-  if (typeof r.url === 'string' && step.tool.endsWith('check_preview')) out.push({ href: r.url as string, label: 'Open preview' });
   return out;
 }
 
@@ -53,7 +48,7 @@ async function browserVoice(lang: string) {
   return same.sort((a, b) => score(b) - score(a))[0];
 }
 
-export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, ask }: { mode?: 'dock' | 'page'; name?: string; provider?: string; /** Set by the "Hey Seifo" listener. Empty text = greet, then listen. */ ask?: Ask | null }) {
+export function SeifoConsole({ mode = 'dock', name = 'Seifo', ready = true, ask }: { mode?: 'dock' | 'page'; name?: string; ready?: boolean; /** Set by the "Hey Seifo" listener. Empty text = greet, then listen. */ ask?: Ask | null }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -65,8 +60,6 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, ask }: {
   const [voiceOk, setVoiceOk] = useState(true);
   const [speaking, setSpeaking] = useState(false);
   const [voiceNote, setVoiceNote] = useState('');
-  const [aiModel, setAiModel] = useState('');
-  const modelKey = 'seifo.model';
   const audio = useRef<HTMLAudioElement | null>(null);
   const sessionId = useRef<string | null>(null);
   const rec = useRef<SR | null>(null);
@@ -78,10 +71,10 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, ask }: {
   handsFreeRef.current = handsFree;
 
   useEffect(() => {
-    try { const l = localStorage.getItem('seifo.lang'); if (l === 'en-US' || l === 'ar-EG') setLang(l); const s = localStorage.getItem('seifo.speak'); if (s) setSpeak(s === '1'); setAiModel(localStorage.getItem(modelKey) ?? ''); } catch { /* storage may be blocked */ }
+    try { const l = localStorage.getItem('seifo.lang'); if (l === 'en-US' || l === 'ar-EG') setLang(l); const s = localStorage.getItem('seifo.speak'); if (s) setSpeak(s === '1'); } catch { /* storage may be blocked */ }
     const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
     setVoiceOk(!!(w.SpeechRecognition || w.webkitSpeechRecognition));
-  }, [modelKey]);
+  }, []);
   // Tell the "Hey Seifo" listener to let go of the microphone while this chat uses it or speaks.
   const micBusy = busy || listening || speaking;
   useEffect(() => { window.dispatchEvent(new CustomEvent('seifo:mic', { detail: micBusy })); return () => { if (micBusy) window.dispatchEvent(new CustomEvent('seifo:mic', { detail: false })); }; }, [micBusy]);
@@ -139,7 +132,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, ask }: {
         say(told, () => { if (handsFreeRef.current || talking.current) now.current.listen(); });
         return;
       }
-      const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: next.map(({ role, content }) => ({ role, content })), sessionId: sessionId.current, voice, model: aiModel || undefined }) });
+      const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: next.map(({ role, content }) => ({ role, content })), sessionId: sessionId.current, voice }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? 'Request failed');
       sessionId.current = j.sessionId ?? sessionId.current;
@@ -148,7 +141,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, ask }: {
     } catch (e) {
       setMsgs((m) => [...m, { role: 'assistant', content: `${e instanceof Error ? e.message : 'Something went wrong'}` }]);
     } finally { setBusy(false); }
-  }, [msgs, busy, say, aiModel]);
+  }, [msgs, busy, say]);
 
   /** Runs a step the agent asked for, then records the outcome in the conversation so the next turn knows about it. */
   const confirmStep = useCallback(async (i: number, j: number, s: Step) => {
@@ -213,7 +206,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, ask }: {
           <span className={cn('h-2 w-2 rounded-full', active ? 'bg-amber-400' : 'bg-emerald-400')} />
           <div>
             <div className="text-sm font-semibold leading-none">{name}</div>
-            <div className="mt-1 text-xs text-white/60">{state}{provider === 'template' && !aiModel ? ', no AI key' : ''}</div>
+            <div className="mt-1 text-xs text-white/60">{state}{ready ? '' : ', no AI key'}</div>
           </div>
         </div>
         <div className="flex items-center gap-1">
@@ -222,8 +215,6 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, ask }: {
           <button className="btn-ghost btn-sm !px-2.5" onClick={() => { setSpeak((v) => { try { localStorage.setItem('seifo.speak', v ? '0' : '1'); } catch { /* ignore */ } return !v; }); talking.current = false; hush(); }} title="Speak answers">{speak ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}</button>
         </div>
       </div>
-
-      <div className="flex items-center gap-3 border-b border-white/[0.07] px-4 py-2 text-xs text-white/60">Model<ModelSelect value={aiModel} onChange={(v) => { setAiModel(v); try { localStorage.setItem(modelKey, v); } catch { /* ignore */ } }} className="field min-w-0 flex-1 !py-1.5 text-xs" /></div>
 
       {voiceNote && <p role="status" className="border-b border-white/[0.07] px-4 py-2 text-xs text-amber-200">{voiceNote}</p>}
 
@@ -277,7 +268,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', provider, ask }: {
       </form>
       {full && (
         <div className="px-4 pb-3 text-center text-xs text-white/60">
-          Say “Hey Seif, wake up” for the news, or “Hey Seifo” and a command. Turn listening on or off at the bottom of the screen. Voice, models and computer control are in <Link href="/settings/ai" className="underline decoration-white/20 hover:text-white">AI and voice</Link>.
+          Say “Hey Seif, wake up” for the news, or “Hey Seifo” and a command. Turn listening on or off at the bottom of the screen. Voice and computer control are in <Link href="/settings/ai" className="underline decoration-white/20 hover:text-white">AI and voice</Link>.
         </div>
       )}
     </div>

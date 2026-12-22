@@ -27,10 +27,10 @@ export default async function Content() {
   return (
     <>
       <PageHeader title="Content" sub="Idea → written → designed → approved → published. Captions come from the Copywriter agent; nothing posts without approval."
-        actions={<span className="font-mono text-xs text-white/60">Meta direct: {m ? 'on' : 'off'} · Postiz: {has('POSTIZ_API_KEY') ? 'on' : 'off'}</span>} />
+        actions={<span className="font-mono text-xs text-white/60">Instagram and Facebook: {m ? 'your own Meta app' : has('METRICOOL') ? 'Metricool' : 'off'}</span>} />
       {canPublish && (
         <div className="mb-4 grid items-start gap-4">
-          {videos && <Card><CardHead title="Your videos" sub="The Content agent finds them on this computer. Analyzing sends the video to Gemini, or pictures from it to Claude, whichever you connected." /><VideoPanel rows={videos} /></Card>}
+          {videos && <Card><CardHead title="Your videos" sub="The Content agent finds them on this computer. Analyzing sends the video to Gemini, which watches it and listens to it." /><VideoPanel rows={videos} /></Card>}
           <Card><CardHead title="Your accounts" sub="Reads your latest posts and works out what does well" /><AccountsPanel connected={[{ name: 'Instagram', on: !!m?.igUserId }, { name: 'Facebook', on: !!m?.pageId }, { name: 'TikTok', on: tt.connected }, { name: 'YouTube', on: g.connected }, { name: 'LinkedIn (posting only)', on: li.connected }]} /></Card>
         </div>
       )}

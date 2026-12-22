@@ -23,7 +23,7 @@ export async function facts(since: Date): Promise<Facts> {
       where not cancelled and starts_at > now() - interval '15 minutes' and (starts_at at time zone ${TZ})::date = (now() at time zone ${TZ})::date) meetings,
     (select count(*)::int from followups where done_at is null and due_at < now() + interval '12 hours') due,
     (select count(*)::int from messages where status = 'draft' and direction = 'out') drafts,
-    (select (select count(*) from agent_runs where status = 'running' and started_at > now() - interval '1 day')::int + (select count(*) from builds where status = 'running')::int) running`;
+    (select count(*)::int from agent_runs where status = 'running' and started_at > now() - interval '1 day') running`;
   return { ...r, leadNames: r.lead_names } as unknown as Facts;
 }
 

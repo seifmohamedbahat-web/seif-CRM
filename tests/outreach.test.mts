@@ -12,7 +12,7 @@ const { applySchema } = await import('../src/lib/apply-schema');
 const { encrypt } = await import('../src/lib/crypto');
 const { approveMessage, cannotSend, sendDueEmails, sendReplyNow } = await import('../src/lib/agents/outreach');
 const { runStage } = await import('../src/lib/agents/pipeline');
-const { exchangeCode, SCOPES } = await import('../src/lib/integrations/google');
+const { exchangeCode, googleCheck, SCOPES } = await import('../src/lib/integrations/google');
 const { checkCrmAddress, publicUrl } = await import('../src/lib/local');
 
 const me = { type: 'user' as const, name: 'Test' };
@@ -227,4 +227,43 @@ test('the online copy uses its own address in links, whatever was typed in Conne
   assert.equal(publicUrl(), 'https://crm.example.test');
   delete process.env.VERCEL; delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
   Object.assign(process.env, was);
+});
+
+test('Google: every part is asked, and one that is switched off is named instead of hiding the others', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (u: string) => {
+    const url = String(u);
+    if (url.includes('oauth2.googleapis.com/token')) return Response.json({ access_token: 't' });
+    if (url.includes('sheets.googleapis.com')) return Response.json({ error: { code: 403, message: 'Google Sheets API has not been used in this project before or it is disabled.' } }, { status: 403 });
+    if (url.includes('docs.googleapis.com')) return Response.json({ error: { code: 404, message: 'Requested entity was not found.' } }, { status: 404 }); // the part answered: there is just no such file
+    return Response.json({});
+  }) as typeof fetch;
+  try {
+    const r = await googleCheck();
+    assert.deepEqual(r.filter((p) => p.ok).map((p) => p.name), ['Gmail', 'Calendar and Meet', 'Drive', 'Docs', 'YouTube']);
+    assert.match(r.find((p) => p.name === 'Sheets')!.why!, /disabled/);
+  } finally { globalThis.fetch = real; }
+});
+
+test('Egyptian messages are written with the style guide of the CRM, English ones without it', async () => {
+  const { draftMessage, draftReply } = await import('../src/lib/agents/copy');
+  const { generateCaptions } = await import('../src/lib/agents/content');
+  const old = globalThis.fetch, prompts: string[] = [];
+  process.env.GEMINI_API_KEY = 'g';
+  globalThis.fetch = (async (_: string, init: RequestInit) => { prompts.push(JSON.parse(String(init.body)).messages[0].content); return Response.json({ choices: [{ message: { content: JSON.stringify({ subject: 's', body: 'see https://crm.example.test/demo/a', captions: { x: 'c' } }) } }] }); }) as typeof fetch;
+  const lead = { name: 'Nile', source: 'google_maps', channel: 'email', step: 0, demoUrl: 'https://crm.example.test/demo/a' } as const;
+  await draftMessage({ ...lead, language: 'ar-eg' }); await draftMessage({ ...lead, language: 'en' }); await draftReply({ lang: 'ar-eg', name: 'Nile', theirMessage: 'بكام؟', bookingUrl: '' }); await generateCaptions('idea', 'post', ['x'], 'ar-eg');
+  globalThis.fetch = old; delete process.env.GEMINI_API_KEY;
+  assert.deepEqual(prompts.map((p) => /HOW THE ARABIC MUST SOUND/.test(p)), [true, false, true, true]);
+  assert.match(prompts[0], /never copy its facts/); assert.match(prompts[0], /Sign as "سيف"/); assert.match(prompts[1], /Sign as "Seif"/);
+});
+
+test('the assistant gets the real text of a draft, so it never has to make one up', async () => {
+  const { runTool } = await import('../src/lib/agents/tools');
+  const l = await lead('Nour', []);
+  const r = await runTool('draft_outreach', { lead: l.id }, { id: l.id, name: 'Test', email: 'o@example.test', role: 'owner' });
+  const { drafts } = r.result as { drafts: { channel: string; subject: string; body: string }[] };
+  const saved = await sql`select subject, body from messages where company_id = ${l.id} order by step`;
+  assert.equal(drafts.length, 3);
+  assert.deepEqual(drafts.map((d) => [d.subject, d.body]), saved.map((d) => [d.subject, d.body]));
 });

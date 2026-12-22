@@ -1,7 +1,7 @@
 import { requireUser } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { sql } from '@/lib/db';
-import { pick } from '@/lib/llm';
+import { aiReady } from '@/lib/llm';
 import { getSettings } from '@/lib/settings';
 import { logoutAction } from '@/actions/auth';
 import { Sidebar, type NavGroup } from '@/components/nav';
@@ -38,7 +38,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { title: 'Assistant', items: [
       { href: '/seifo', label: 'Ask Seifo' },
       ...(can(r, 'agents') ? [{ href: '/agents', label: 'Agent hub' }] : []),
-      ...(can(r, 'demos', 'edit') ? [{ href: '/builder', label: 'Builder' }] : []),
     ] },
     { title: 'Admin', items: owner ? [
       { href: '/accounts', label: 'My accounts' },
@@ -64,7 +63,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <main className="lg:pl-[240px]">
         <div className="mx-auto w-full max-w-[1200px] px-4 pb-[calc(var(--tabs)+7rem)] pt-6 sm:px-8">{owner && <NotifyStrip />}{children}</div>
       </main>
-      <SeifoDock provider={pick('chat').provider} callAt={owner ? (call.dailyCall ? call.callAt : null) : undefined} />
+      <SeifoDock ready={aiReady()} callAt={owner ? (call.dailyCall ? call.callAt : null) : undefined} />
     </div>
   );
 }

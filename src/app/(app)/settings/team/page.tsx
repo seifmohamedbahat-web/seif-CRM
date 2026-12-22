@@ -31,7 +31,7 @@ export default async function Team() {
         </Card>
         <Card className="h-fit"><CardHead title="Invite someone" /><InviteForm /></Card>
         <Card className="lg:col-span-3">
-          <CardHead title="Permission matrix" sub="Client builder has no access to your website and only touches the clients GitHub org." />
+          <CardHead title="Permission matrix" sub="A client builder sees only the leads assigned to them, and never your money, settings or computer." />
           <div className="overflow-x-auto"><table className="w-full min-w-[680px]"><thead><tr className="border-b border-white/[0.07]"><th className="th">Role</th>{RES.map(([, l]) => <th key={l} className="th">{l}</th>)}</tr></thead>
             <tbody className="divide-y divide-white/[0.05]">{ROLES.map((r) => <tr key={r}><td className="td font-semibold">{ROLE_LABEL[r]}</td>{RES.map(([k]) => { const l = levelOf(r, k); return <td key={k} className="td"><Tag tone={l === 'full' ? 'green' : l === 'edit' ? 'blue' : l === 'view' ? 'gray' : 'red'} className={l === 'none' ? 'opacity-40' : ''}>{LVL[l]}</Tag></td>; })}</tr>)}</tbody></table></div>
         </Card>

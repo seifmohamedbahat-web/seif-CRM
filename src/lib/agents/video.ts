@@ -3,10 +3,10 @@ import { openAsBlob } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { sql } from '../db';
 import { env, has } from '../env';
-import { claude, claudeError, model, parseChoice, safeJson } from '../llm';
+import { gemini, safeJson } from '../llm';
 import { getSettings } from '../settings';
 import { agentActor, logActivity, type Actor } from '../activity';
-import { checks, frames, measure, MIME, pickVideo, type Check, type Facts } from '../media';
+import { checks, measure, MIME, pickVideo, type Check, type Facts } from '../media';
 import { jfetch } from '../integrations/http';
 import { later } from '../later';
 import { notify } from '../notify';
@@ -16,7 +16,7 @@ import { topPosts } from './social';
 
 export type Analysis = {
   checks: Check[];
-  /** What the AI saw. Null without a Gemini or Claude key. */
+  /** What the AI saw. Null without a Gemini key. */
   ai: null | { by: string; heard: boolean; summary: string; score: number; hook: { score: number; what: string; better: string }; good: string[]; fixes: { at: string; problem: string; fix: string }[]; title: string; captions: Record<string, string>; best_on: string[]; cover_at: number | null };
   note?: string;
 };
@@ -40,29 +40,9 @@ async function withGemini(path: string, prompt: string): Promise<{ text: string;
   try {
     for (let i = 0; f.state === 'PROCESSING' && i < 100; i++) { await new Promise((r) => setTimeout(r, 3000)); f = await jfetch<F>(`${base}/v1beta/${f.name}`, { headers: key }); }
     if (f.state !== 'ACTIVE') throw new Error('Gemini could not read this video');
-    const picked = parseChoice((await getSettings()).ai.writing), id = picked?.provider === 'gemini' ? picked.model : model('gemini', 'smart');
-    const r = await jfetch<{ candidates?: { content?: { parts?: { text?: string }[] } }[] }>(`${base}/v1beta/models/${id}:generateContent`, {
-      method: 'POST', headers: { ...key, 'content-type': 'application/json' }, timeoutMs: 5 * 60_000,
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ fileData: { fileUri: f.uri, mimeType: mime } }, { text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }),
-    });
-    return { text: r.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '', by: id };
+    const r = await gemini([{ fileData: { fileUri: f.uri, mimeType: mime } }, { text: prompt }], { config: { responseMimeType: 'application/json' }, limitMs: 5 * 60_000 });
+    return { text: r.text, by: r.model };
   } finally { await fetch(`${base}/v1beta/${f.name}`, { method: 'DELETE', headers: key }).catch(() => {}); } // Google would keep it for two days otherwise
-}
-
-/** Claude sees still pictures taken from the video. It does not hear the sound. */
-async function withClaude(path: string, facts: Facts, prompt: string): Promise<{ text: string; by: string }> {
-  const pics = await frames(path, facts.seconds), id = model('anthropic', 'smart');
-  try {
-    const r = await claude().messages.create({
-      model: id, max_tokens: 16000, thinking: { type: 'adaptive' }, output_config: { effort: 'medium' },
-      messages: [{ role: 'user', content: [
-        ...pics.flatMap((p) => [{ type: 'text' as const, text: `Second ${p.at}:` }, { type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: p.jpeg } }]),
-        { type: 'text', text: `${prompt}\nYou see ${pics.length} still pictures from a ${facts.seconds} second video and cannot hear it. Say nothing about the sound or the spoken words.\nReply with the JSON object only.` },
-      ] }],
-    });
-    if (r.stop_reason === 'refusal') throw new Error('Claude declined to look at this video');
-    return { text: r.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''), by: r.model };
-  } catch (e) { throw claudeError(e); }
 }
 
 const text = (v: unknown, n = 600) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
@@ -98,8 +78,7 @@ export async function watch(id: string, path: string, name: string) {
     await sql`update videos set facts = ${sql.json(f as never)}, size = ${f.size}, analysis = ${sql.json(out as never)} where id = ${id}`;
     const s = await getSettings(), prompt = ASK(s.brand.name, s.brand.services, await topPosts(5));
     if (has('GEMINI_API_KEY')) { const r = await withGemini(path, prompt); out.ai = readAnalysis(r.text, r.by, true); }
-    else if (has('ANTHROPIC_API_KEY')) { const r = await withClaude(path, f, prompt); out.ai = readAnalysis(r.text, r.by, false); }
-    else out.note = 'Only the technical check ran. Add a Gemini key (it watches and listens) or a Claude key (it looks at pictures from the video) in Connections for the full analysis.';
+    else out.note = 'Only the technical check ran. Connect Gemini in Connections: it watches the video, listens to it, and writes the full analysis.';
     await sql`update videos set status = 'done', analysis = ${sql.json(out as never)}, updated_at = now() where id = ${id}`;
     await logActivity(agentActor('content'), `analyzed ${name}`, 'video', id);
     await notify({ kind: 'agent', title: `Your video is analyzed: ${name}`, body: out.ai ? `${out.ai.score}/10. ${out.ai.summary}` : out.note, href: '/content' });

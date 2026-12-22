@@ -3,6 +3,7 @@ import { sql } from '../db';
 import { askJson } from '../llm';
 import { agentActor, logActivity } from '../activity';
 import * as meta from '../integrations/meta';
+import * as metricool from '../integrations/metricool';
 import { tiktokStatus, tiktokVideos } from '../integrations/tiktok';
 import { googleStatus } from '../integrations/google';
 import { isoSeconds, youtubeVideos } from '../integrations/youtube';
@@ -19,7 +20,7 @@ async function save(rows: Row[]) {
   return rows.length;
 }
 
-/** Latest posts from every connected account. One account failing does not stop the others. */
+/** Latest posts from every connected account: from your own app at the network when there is one, otherwise through Metricool. One account failing does not stop the others. */
 export async function syncPosts(): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const pull = async (name: string, on: Promise<boolean>, read: () => Promise<Row[]>) => { try { if (await on) out[name] = `${await save(await read())} posts`; } catch (e) { out[name] = `failed: ${errMsg(e)}`; } };
@@ -28,6 +29,8 @@ export async function syncPosts(): Promise<Record<string, string>> {
   await pull('facebook', meta.creds().then((c) => !!c?.pageId), async () => (await meta.facebookPosts()).map((p) => ({ ...none, platform: 'facebook', external_id: p.id, title: cut(p.message), url: p.permalink_url ?? null, kind: 'post', posted_at: new Date(p.created_time), likes: n(p.likes?.summary.total_count), comments: n(p.comments?.summary.total_count), shares: n(p.shares?.count ?? 0) })));
   await pull('tiktok', tiktokStatus().then((t) => t.connected), async () => (await tiktokVideos()).map((p) => ({ ...none, platform: 'tiktok', external_id: p.id, title: cut(p.title || p.video_description), url: p.share_url ?? null, kind: 'video', posted_at: new Date(p.create_time * 1000), duration_s: n(p.duration), views: n(p.view_count), likes: n(p.like_count), comments: n(p.comment_count), shares: n(p.share_count) })));
   await pull('youtube', googleStatus().then((g) => g.connected), async () => (await youtubeVideos()).map((p) => ({ ...none, platform: 'youtube', external_id: p.id, title: cut(p.snippet.title), url: `https://youtu.be/${p.id}`, kind: 'video', posted_at: new Date(p.snippet.publishedAt), duration_s: isoSeconds(p.contentDetails.duration), views: n(p.statistics.viewCount), likes: n(p.statistics.likeCount), comments: n(p.statistics.commentCount) })));
+  const mc = await metricool.linked();
+  for (const p of ['instagram', 'facebook', 'tiktok']) if (!out[p] && mc[p]) await pull(p, Promise.resolve(true), async () => (await metricool.posts(p)).map(({ id, at, seconds, title, ...x }) => ({ ...x, platform: p, external_id: id, title: cut(title), posted_at: at, duration_s: seconds })));
   await logActivity(agentActor('content'), 'read the posts on your accounts', 'analytics', undefined, out);
   return out;
 }

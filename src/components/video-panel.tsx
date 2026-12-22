@@ -93,12 +93,12 @@ function VideoCard({ r, first }: { r: VideoRow; first: boolean }) {
   );
 }
 
-export function AccountsPanel({ connected }: { connected: { name: string; on: boolean }[] }) {
+export function AccountsPanel({ connected }: { connected: { name: string; on: boolean; via?: string | false }[] }) {
   const [rep, setRep] = useState<SocialReport | null>(null);
   const any = connected.some((c) => c.on);
   return (
     <div className="space-y-4 p-5">
-      <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm">{connected.map((c) => <li key={c.name} className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${c.on ? 'bg-emerald-400' : 'bg-white/25'}`} />{c.name} <span className="text-white/50">{c.on ? 'connected' : 'not connected'}</span></li>)}</ul>
+      <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm">{connected.map((c) => <li key={c.name} className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${c.on ? 'bg-emerald-400' : 'bg-white/25'}`} />{c.name} <span className="text-white/50">{c.on ? (c.via ? `connected through ${c.via}` : 'connected') : 'not connected'}</span></li>)}</ul>
       <div className="flex flex-wrap gap-2">
         {any && <ActionButton className="btn-primary" run={socialReportAction} onDone={(r) => { if (r.ok) setRep(r.data as SocialReport); }}>Analyze my accounts</ActionButton>}
         {connected.some((c) => !c.on) && <a href="/settings/connectors" className="btn-ghost">Connect accounts</a>}

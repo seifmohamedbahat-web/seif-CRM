@@ -4,7 +4,8 @@ import { googleConfigured, googleFile } from '@/lib/integrations/google';
 import { linkedinConfigured, linkedinRedirect } from '@/lib/integrations/linkedin';
 import { tiktokConfigured, tiktokRedirect } from '@/lib/integrations/tiktok';
 import { appUrl, env, fromEnv, signins } from '@/lib/env';
-import { isLocal } from '@/lib/local';
+import { isLocal, publicUrl } from '@/lib/local';
+import { creds } from '@/lib/integrations/meta';
 import { isStored } from '@/lib/stored-keys';
 import { Card, CardHead, PageHeader } from '@/components/ui';
 import { CheckAll, ConnRow, GoogleFileButton, MetaWizard, OauthLink, PasteKey, SignInAll, SigninButton } from '@/components/misc-ui';
@@ -19,6 +20,7 @@ export default async function Connectors({ searchParams }: { searchParams: Promi
   await pageAccess('team', 'full');
   const sp = await searchParams;
   const list = await connectorRows(), wallets = (await getSettings()).payments.methods.filter((m) => m.type === 'crypto').map(({ id, label, value }) => ({ id, label, value }));
+  const meta = list.find((c) => c.id === 'meta'), own = !!(await creds().catch(() => null));
   const groups = Object.entries(Object.groupBy(list, (c) => c.group));
   const done = list.filter((c) => c.configured).length;
   const waiting = list.filter((c) => c.signin && !c.configured).map((c) => c.name.replace(/ \(.*/, ''));
@@ -40,13 +42,13 @@ export default async function Connectors({ searchParams }: { searchParams: Promi
           </Card>
         ))}
         <Card>
-          <CardHead title="Connect Facebook + Instagram" sub="Paste once" />
-          <MetaWizard connected={!!list.find((c) => c.id === 'meta')?.configured} label={list.find((c) => c.id === 'meta')?.detail} />
+          <CardHead title={own || !meta?.configured ? 'Connect Facebook + Instagram' : 'Your own Meta app (not needed)'} sub={own || !meta?.configured ? 'Paste once' : 'Facebook and Instagram already work through Metricool'} />
+          <MetaWizard connected={own} label={meta?.detail} through={!own && !!meta?.configured} />
         </Card>
         <Card>
           <CardHead title="Webhook URLs" sub="Paste these into the other services" />
           <dl className="divide-y divide-line text-sm">
-            {[['Replies from another mail tool', `${appUrl()}/api/webhooks/reply`, 'Header x-webhook-secret = REPLY_WEBHOOK_SECRET · body {from, subject, body}'], ['Cal.com bookings', `${appUrl()}/api/webhooks/cal`, 'Secret = CAL_WEBHOOK_SECRET'], ['Google OAuth redirect URI', `${appUrl()}/api/google/callback`, 'Add to your Google Cloud OAuth client'], ['TikTok redirect address', tiktokRedirect(), 'Add to your TikTok app under Login Kit'], ['LinkedIn redirect URL', linkedinRedirect(), 'Add to your LinkedIn app, Auth tab'], ['Daily cron', `${appUrl()}/api/cron/daily?stage=all`, env('CRON_SECRET') ? 'Authorization: Bearer CRON_SECRET (Vercel adds it automatically)' : 'Set CRON_SECRET first']].map(([t, u, n]) => (
+            {[['Replies from another mail tool', `${publicUrl()}/api/webhooks/reply`, 'Header x-webhook-secret = REPLY_WEBHOOK_SECRET · body {from, subject, body}'], ['Cal.com bookings', `${publicUrl()}/api/webhooks/cal`, 'Secret = CAL_WEBHOOK_SECRET'], ['Google OAuth redirect URI', `${appUrl()}/api/google/callback`, 'Add to your Google Cloud OAuth client'], ['TikTok redirect address', tiktokRedirect(), 'Add to your TikTok app under Login Kit'], ['LinkedIn redirect URL', linkedinRedirect(), 'Add to your LinkedIn app, Auth tab'], ['Daily cron', `${publicUrl()}/api/cron/daily?stage=all`, env('CRON_SECRET') ? 'Authorization: Bearer CRON_SECRET (Vercel adds it automatically)' : 'Set CRON_SECRET first']].map(([t, u, n]) => (
               <div key={t} className="px-5 py-3.5"><dt className="text-xs font-semibold text-white/70">{t}</dt><dd className="mt-1.5"><code className="break-all font-mono text-xs text-brand-400" dir="ltr">{u}</code><p className="mt-1 text-xs text-white/60">{n}</p></dd></div>
             ))}
           </dl>

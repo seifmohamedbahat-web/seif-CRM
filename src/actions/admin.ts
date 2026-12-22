@@ -34,7 +34,7 @@ import { googleCheck, googleStatus, readGoogleFile } from '@/lib/integrations/go
 import { checkCrmAddress, isLocal } from '@/lib/local';
 import { linkedinStatus } from '@/lib/integrations/linkedin';
 import * as impact from '@/lib/integrations/impact';
-import { tiktokStats } from '@/lib/integrations/tiktok';
+import { tiktokStats, tiktokStatus } from '@/lib/integrations/tiktok';
 import * as tomba from '@/lib/integrations/tomba';
 import { connectorRows } from '@/lib/connectors';
 import { confirmLabel, runTool } from '@/lib/agents/tools';
@@ -242,9 +242,9 @@ export async function testConnectionAction(id: string) {
       case 'namecheap': { const d = await listDomains(), bad = d.find((x) => x.note); if (bad) throw new Error(`${bad.name}: ${bad.note}`); return `${d.length} ${d.length === 1 ? 'domain' : 'domains'}, next renewal ${d.map((x) => x.expires).filter(Boolean).sort()[0] ?? 'not known'}`; }
       case 'github_hq': return `GitHub: ${(await gh.me()).login}`;
       case 'vercel': return `Vercel: ${(await vercel.user()).user.username}`;
-      case 'meta': return `Meta: ${(await meta.me()).name ?? (await meta.me()).id}`;
+      case 'meta': if (!(await meta.metaConfigured())) { const b = await metricool.brand(); return `Through Metricool: ${['instagram', 'facebook'].filter((n) => b.linked[n]).map((n) => metricool.NETWORK[n]).join(' and ') || 'not linked there yet'}`; } return `Meta: ${(await meta.me()).name ?? (await meta.me()).id}`;
       case 'linkedin': { const l = await linkedinStatus(); if (!l.connected) throw new Error(l.expired ? 'The sign-in expired. Press Connect again' : 'Not connected'); return `LinkedIn: ${l.name}`; }
-      case 'tiktok': return `TikTok: ${(await tiktokStats()).followers ?? 0} followers`;
+      case 'tiktok': if (!(await tiktokStatus()).connected) { const b = await metricool.brand(); if (!b.linked.tiktok) throw new Error('TikTok is not linked in Metricool any more'); return `Through Metricool: @${b.linked.tiktok}`; } return `TikTok: ${(await tiktokStats()).followers ?? 0} followers`;
       case 'google': { const g = await googleStatus(); if (!g.connected) throw new Error('Not connected'); const parts = await googleCheck(), bad = parts.filter((p) => !p.ok); if (bad.length) throw new Error(`${bad.map((p) => `${p.name}: ${p.why}`).join(' · ')}. The other parts work`); return `${g.email}: ${parts.map((p) => p.name).join(', ')} all answered`; }
       case 'email': { if (!selfProvider()) throw new Error('No sender configured'); if (signedIn().has('RESEND_API_KEY')) await signinToken('resend'); return `Configured: ${selfProvider()} (no test email sent)`; }
       default: if (!env('X')) return 'Configured (key present). No live ping available for this one.'; return '';

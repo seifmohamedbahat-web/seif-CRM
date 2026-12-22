@@ -56,7 +56,7 @@ export function CheckAll({ count }: { count: number }) {
 /** One press, then only Allow on each page. */
 export const SignInAll = ({ names }: { names: string[] }) => (
   <section className="card flex flex-wrap items-center justify-between gap-3 p-5">
-    <div className="min-w-0"><h2 className="text-sm font-semibold">Connect {names.length} services by signing in</h2><p className="mt-0.5 text-xs text-muted">{names.join(', ')}. No keys: each one opens its own page, you press Allow, and the next one opens.</p></div>
+    <div className="min-w-0"><h2 className="text-sm font-semibold">Connect {names.length === 1 ? names[0] : `${names.length} services`} by signing in</h2><p className="mt-0.5 text-xs text-muted">{names.length === 1 ? 'No key: its own page opens, and you press Allow.' : `${names.join(', ')}. No keys: each one opens its own page, you press Allow, and the next one opens.`}</p></div>
     <a className="btn-primary btn-sm" href="/api/signin/all">Start</a>
   </section>
 );
@@ -131,12 +131,12 @@ export function WeeklyReport() {
   );
 }
 
-export function MetaWizard({ connected, label }: { connected: boolean; label?: string }) {
-  const [open, setOpen] = useState(!connected);
+export function MetaWizard({ connected, label, through }: { connected: boolean; label?: string; /** Both already work through Metricool, so this is only for an app of your own. */ through?: boolean }) {
+  const [open, setOpen] = useState(!connected && !through);
   return (
     <div className="space-y-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs leading-relaxed text-muted">{connected ? <>Connected: <b className="text-white">{label}</b>. The Page token saved here does not expire.</> : 'Connect Facebook + Instagram in one paste. Free. Meta developer apps cost nothing, and your own accounts never need app review.'}</p>
+        <p className="text-xs leading-relaxed text-muted">{connected ? <>Connected: <b className="text-white">{label}</b>. The Page token saved here does not expire.</> : through ? 'Nothing to do here. Only when you want more than the 20 free posts a month, or to publish a video straight from this computer: make a free Meta app of your own and paste three values.' : 'Connect Facebook + Instagram in one paste. Free. Meta developer apps cost nothing, and your own accounts never need app review.'}</p>
         <div className="flex gap-2">
           <button className="btn-ghost btn-sm" onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : connected ? 'Use another account' : 'Show steps'}</button>
           {connected && <ActionButton className="btn-danger btn-sm" confirm="Disconnect Meta?" run={disconnectMetaAction}>Disconnect</ActionButton>}

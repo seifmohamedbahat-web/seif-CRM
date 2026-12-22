@@ -31,6 +31,13 @@ test('every connector has a logo, and every logo is there', async () => {
 test('Hunter has a free replacement that needs only a sign-in', async () => {
   const c = (await connectorRows()).find((x) => x.id === 'tomba')!; assert.match(c.free, /every month/); assert.equal(c.signin?.id, 'tomba'); assert.deepEqual(c.keys, []);
 });
+test('Instagram and Facebook that are linked in Metricool count as connected, and no developer app is asked for', async () => {
+  const { encrypt } = await import('../src/lib/crypto'), { loadStoredKeys } = await import('../src/lib/stored-keys');
+  await sql`insert into integrations (provider, secret, meta, status) values ('signin:metricool', ${encrypt('{}')}, ${sql.json({ key: 'METRICOOL', until: null, brand: '7', linked: { instagram: 'seif.shop', facebook: '870' } })}, 'connected')`; await loadStoredKeys(true);
+  const rows = await connectorRows(), row = (id: string) => rows.find((c) => c.id === id)!;
+  assert.equal(row('meta').configured, true); assert.match(row('meta').detail, /Metricool.*@seif\.shop.*Facebook/); assert.equal(row('tiktok').configured, false); assert.match(row('tiktok').detail, /inside Metricool/); assert.match(row('metricool').detail, /Instagram, Facebook/);
+  await sql`delete from integrations where provider = 'signin:metricool'`; await loadStoredKeys(true); assert.equal((await connectorRows()).find((c) => c.id === 'meta')!.configured, false);
+});
 test('the section is called Connectors everywhere, and links to the old address still work', async () => {
   const files = (readdirSync('src', { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)), bad = files.filter((f) => /\bConnections\b|settings\/connections/.test(readFileSync(`src/${f}`, 'utf8')));
   assert.deepEqual(bad, []); assert.ok(existsSync('src/app/(app)/settings/connectors/page.tsx'));

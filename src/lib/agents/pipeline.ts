@@ -8,6 +8,7 @@ import { logActivity, SYSTEM, agentActor } from '../activity';
 import { startResearch, syncAllRunning } from './leads';
 import { createDrafts, sendDueEmails, sentToday } from './outreach';
 import { syncSocial } from './analytics';
+import { syncPosts } from './social';
 import { has } from '../env';
 import { errMsg } from '../util';
 import { notify } from '../notify';
@@ -83,7 +84,7 @@ export async function runStage(stage: Stage) {
     });
     await step('sent_today', () => sentToday());
   }
-  if (stage === 'all') await step('social', () => syncSocial(agentActor('analytics')));
+  if (stage === 'all') await step('social', async () => ({ ...(await syncSocial(agentActor('analytics'))), posts: await syncPosts() }));
   if (stage === 'brief' || stage === 'all') {
     await step('brief', async () => {
       const b = await dailyBrief();

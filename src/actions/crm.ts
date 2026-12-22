@@ -15,6 +15,7 @@ import { approveForCompany, approveMessage, createDrafts, editMessage, handleInb
 import { writeProposal } from '@/lib/agents/proposals';
 import { generateCaptions, publishPost } from '@/lib/agents/content';
 import { syncSocial, weeklyReport } from '@/lib/agents/analytics';
+import { syncPosts } from '@/lib/agents/social';
 import { runStage, type Stage } from '@/lib/agents/pipeline';
 import { googleStatus } from '@/lib/integrations/google';
 
@@ -248,6 +249,6 @@ export async function publishPostAction(id: string) {
 }
 
 // ───── Analytics ─────
-export async function syncSocialAction() { return safe(async () => { const u = await requireAccess('analytics', 'view'); const r = await syncSocial(userActor(u)); rv('/analytics'); return r; }); }
+export async function syncSocialAction() { return safe(async () => { const u = await requireAccess('analytics', 'view'); const [r, posts] = [await syncSocial(userActor(u)), await syncPosts()]; for (const [k, v] of Object.entries(posts)) if (v.startsWith('failed')) r[k] = v; rv('/analytics'); rv('/content'); return r; }); }
 export async function weeklyReportAction() { return safe(async () => { const u = await requireAccess('analytics', 'view'); return { report: await weeklyReport(can(u.role, 'money', 'full')) }; }); }
 

@@ -2,6 +2,7 @@ import { sql } from '../db';
 import { askJson } from '../llm';
 import { logActivity, type Actor } from '../activity';
 import * as meta from '../integrations/meta';
+import * as metricool from '../integrations/metricool';
 import { errMsg } from '../util';
 import { tiktokStats, tiktokStatus } from '../integrations/tiktok';
 import { youtubeStats } from '../integrations/youtube';
@@ -11,7 +12,7 @@ import { cohort, conversion, dealStats, followupStats, leadStats, mailStats, mee
 import { consultationStats } from '../consultations';
 import { MONEY_FROM } from '../payments';
 
-/** Daily social snapshot into social_stats. Every number comes straight from the network itself, for free. */
+/** Daily social snapshot into social_stats, for free: from your own app at the network when there is one, otherwise from Metricool, which also knows the days before. */
 export async function syncSocial(actor: Actor): Promise<Record<string, string>> {
   const today = new Date().toISOString().slice(0, 10);
   const out: Record<string, string> = {};
@@ -24,6 +25,13 @@ export async function syncSocial(actor: Actor): Promise<Record<string, string>> 
   }
   if ((await googleStatus()).connected) try { const y = await youtubeStats(); if (y) { await save('youtube', y); out.youtube = 'ok'; } } catch (e) { out.youtube = errMsg(e); }
   if ((await tiktokStatus()).connected) try { await save('tiktok', await tiktokStats()); out.tiktok = 'ok'; } catch (e) { out.tiktok = errMsg(e); }
+  const mc = await metricool.linked();
+  for (const p of ['instagram', 'facebook', 'tiktok']) if (!out[p] && mc[p]) try {
+    const days = await metricool.daily(p);
+    if (days.length) await sql`insert into social_stats ${sql(days.map((d) => ({ platform: p, ...d })))}
+      on conflict (platform, date) do update set followers = coalesce(excluded.followers, social_stats.followers), reach = coalesce(excluded.reach, social_stats.reach)`;
+    out[p] = 'ok';
+  } catch (e) { out[p] = errMsg(e); }
   await logActivity(actor, 'synced social stats', 'analytics', undefined, out);
   return out;
 }

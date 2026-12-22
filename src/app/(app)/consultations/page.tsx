@@ -61,14 +61,12 @@ export default async function Consultations({ searchParams }: { searchParams: Pr
       <PageHeader title="Consultations" sub="Calls people book on your Cal.com page, who came, and what they paid."
         actions={<>{booking && <><CopyButton text={booking}>Copy booking link</CopyButton><a href={booking} target="_blank" rel="noreferrer" className="btn-ghost btn-sm">Open booking page</a></>}{edit && <AddConsultation google={g.connected} types={types} />}</>} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><RangePicker range={range} ahead />{edit && has('CAL_API_KEY') && <SyncCal />}</div>
-      <Stats className="mb-3">
+      <Stats className="mb-4">
         {full && <Stat label="Money from consultations" value={sums(s.money, '0 EGP')} delta={comparable && <Delta now={total(s.money)} before={total(before.money)} than={than} />} hint={s.paid ? `${s.paid} paid, ${sums(s.average)} on average` : 'Nothing paid in these dates'} />}
         <Stat label="Booked" value={s.booked} delta={before && <Delta now={s.booked} before={before.booked} than={than} />} hint={`${s.upcoming} still to come`} />
         <Stat label="Took place" value={s.held} hint={s.noShowRate === null ? 'Nobody was expected yet' : `${100 - s.noShowRate}% of the people showed up`} />
         {full && <Stat label="Still to be paid" value={sums(s.unpaid, '0 EGP')} tone={s.unpaid.length ? 'warn' : 'default'} hint="Calls that took place" />}
         {!full && <Stat label="Coming" value={s.upcoming} />}
-      </Stats>
-      <Stats className="mb-4">
         <Stat label="No-shows" value={s.noShow} hint={s.noShowRate === null ? undefined : `${s.noShowRate}% of the calls`} /><Stat label="Cancelled" value={s.cancelled} hint={s.booked ? `${Math.round((s.cancelled / s.booked) * 100)}% of the bookings` : undefined} />
         <Stat label="Became clients" value={s.clients} hint={s.held ? `${Math.round((s.clients / s.held) * 100)}% of the calls` : undefined} /><Stat label="Not marked yet" value={s.unmarked} hint="Say who came, so the rates are right" />
       </Stats>

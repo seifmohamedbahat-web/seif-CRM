@@ -219,7 +219,8 @@ export function SeifoDock({ ready, voice, callAt }: { ready: boolean; /** The vo
           {talk.note && <p className="mt-2.5 text-xs text-amber-200">{talk.note}</p>}
         </section>
       )}
-      <div className="fixed bottom-[calc(var(--tabs)+0.75rem)] right-4 z-40 flex items-stretch overflow-hidden rounded-lg border border-line2 bg-raised text-sm font-medium sm:bottom-[calc(var(--tabs)+1.25rem)] sm:right-6">
+      {/* The page of the chat has its own buttons in this place. */}
+      <div className={cn(path === '/seifo' ? 'hidden' : 'flex', 'fixed bottom-[calc(var(--tabs)+0.75rem)] right-4 z-40 items-stretch overflow-hidden rounded-lg border border-line2 bg-raised text-sm font-medium sm:bottom-[calc(var(--tabs)+1.25rem)] sm:right-6')}>
         <button onClick={() => (talk ? stop() : ear === 'blocked' ? allow() : void start())} title={`Say “Hey Seif” / «هي سيف» and Seifo answers. “Hey Seif, wake up” reads your news. You can also press here and talk. ${own ? 'The name is heard on this computer. After it, the talk goes to Google.' : 'Your browser listens for the name at Google.'}`} className="flex items-center gap-2 border-r border-line2 px-3 text-xs text-white/70 hover:bg-surface2 hover:text-white">
           <span className={cn('h-2 w-2 rounded-full', talk ? 'bg-blue-400' : ear === 'on' ? 'bg-emerald-400' : ear === 'blocked' ? 'bg-amber-400' : 'bg-white/30')} />
           {talk ? 'Stop' : ear === 'blocked' ? 'Allow the microphone' : ear === 'on' ? 'Say “Hey Seif”' : 'Talk'}

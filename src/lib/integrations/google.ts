@@ -103,7 +103,7 @@ export async function createDriveFolder(name: string, parent?: string) {
 
 export const listDrive = async (q = "trashed = false") =>
   (await g<{ files: { id: string; name: string; mimeType: string; webViewLink?: string; modifiedTime: string }[] }>(
-    `https://www.googleapis.com/drive/v3/files?pageSize=50&orderBy=modifiedTime desc&fields=files(id,name,mimeType,webViewLink,modifiedTime)&q=${encodeURIComponent(q)}`)).files;
+    `https://www.googleapis.com/drive/v3/files?pageSize=50&orderBy=modifiedTime desc&fields=files(id,name,mimeType,webViewLink,modifiedTime)&q=${encodeURIComponent(q)}`)).files ?? [];
 
 const word = (t: string) => `=?UTF-8?B?${Buffer.from(t).toString('base64')}?=`;
 /** Sends one plain text email from the connected Gmail account. */

@@ -17,6 +17,11 @@ async function ensureSchema() {
 }
 
 export default async function SetupPage() {
+  if (!env('DATABASE_URL')) return (
+    <AuthShell title="One step left" sub="This address is not connected to your data yet.">
+      <p className="text-sm leading-relaxed text-white/80">On your computer, open a terminal in the CRM folder and run <code className="font-mono text-blue-200">npm run online</code>. When it says Online, reload this page and log in.</p>
+    </AuthShell>
+  );
   let error = '';
   try {
     await ensureSchema();

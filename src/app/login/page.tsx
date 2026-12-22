@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { sql } from '@/lib/db';
 import { getUser } from '@/lib/auth';
+import { env } from '@/lib/env';
 import { loginAction } from '@/actions/auth';
 import { AuthShell } from '@/components/auth-shell';
 import { AuthForm } from '@/components/auth-form';
@@ -10,6 +11,7 @@ export const metadata = { title: 'Log in' };
 export const dynamic = 'force-dynamic';
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  if (!env('DATABASE_URL')) redirect('/setup');
   if (await getUser()) redirect('/dashboard');
   const [{ n }] = await sql`select count(*)::int n from users`;
   if (n === 0) redirect('/setup');

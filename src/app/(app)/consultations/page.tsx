@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { sql } from '@/lib/db';
 import { pageAccess } from '@/lib/auth';
@@ -8,6 +9,7 @@ import { linksArePublic, publicUrl } from '@/lib/local';
 import { getSettings } from '@/lib/settings';
 import { googleStatus } from '@/lib/integrations/google';
 import { callTypes, consultationPoints, consultationStats, isConsultation, syncCal } from '@/lib/consultations';
+import { NOTES_COLUMNS } from '@/lib/meeting-notes';
 import { SERIES } from '@/lib/palette';
 import { within } from '@/lib/period';
 import { nice, rangeOf, type RangeQuery } from '@/lib/range';
@@ -16,6 +18,8 @@ import { Columns } from '@/components/charts';
 import { AddConsultation, CallButtons, SyncCal } from '@/components/consultation-ui';
 import { RangePicker } from '@/components/range-picker';
 import { CopyButton } from '@/components/work-ui';
+import { NotesRow, type WithNotes } from '@/components/meeting-notes';
+import { RecordButton } from '@/components/recorder';
 import { fmtDate, money, sums } from '@/lib/util';
 
 export const metadata = { title: 'Consultations' };
@@ -25,7 +29,7 @@ export default async function Consultations({ searchParams }: { searchParams: Pr
   const u = await pageAccess('messages', 'view');
   const edit = can(u.role, 'messages', 'edit'), full = can(u.role, 'money', 'full'), pay = can(u.role, 'money', 'edit');
   const range = rangeOf(await searchParams, 30);
-  const list = (where: ReturnType<typeof sql>, order: ReturnType<typeof sql>, limit: number) => sql`select m.id, m.title, m.event_type, m.starts_at, m.link, m.guest_name, m.guest_phone, m.attendee_email, m.company_id, m.price::float price, m.currency, m.attended, m.cancelled, m.source, c.name, coalesce(c.is_client, false) client,
+  const list = (where: ReturnType<typeof sql>, order: ReturnType<typeof sql>, limit: number) => sql`select m.id, m.title, m.event_type, m.starts_at, m.link, m.guest_name, m.guest_phone, m.attendee_email, m.company_id, m.price::float price, m.currency, m.attended, m.cancelled, m.source, ${NOTES_COLUMNS()}, c.name, coalesce(c.is_client, false) client,
       coalesce(m.ends_at, m.starts_at) > now() coming, p.amount::float paid_amount, p.currency paid_currency, p.method from meetings m left join companies c on c.id = m.company_id left join lateral (select amount, currency, method from payments where meeting_id = m.id limit 1) p on true
     where ${isConsultation()} and ${where} order by m.starts_at ${order} limit ${limit}`;
   const [s, before, points, coming, past, types, settings, g, [any]] = await Promise.all([
@@ -40,16 +44,17 @@ export default async function Consultations({ searchParams }: { searchParams: Pr
   const table = (rows: typeof past) => (
     <div className="overflow-x-auto"><table className="w-full min-w-[820px]">
       <thead><tr className="border-b border-white/[0.07]"><th className="th">When</th><th className="th">Who</th><th className="th">What</th>{full && <th className="th text-right">Price</th>}<th className="th">Status</th>{edit && <th className="th" aria-label="Actions" />}</tr></thead>
-      <tbody className="divide-y divide-white/[0.05]">{rows.map((m) => (
-        <tr key={m.id}>
+      <tbody className="divide-y divide-white/[0.05]">{rows.map((m) => (<Fragment key={m.id}>
+        <tr>
           <td className="td whitespace-nowrap tabular-nums">{fmtDate(m.starts_at)}</td>
           <td className="td"><div dir="auto" className="font-medium">{m.company_id ? <Link href={`/leads/${m.company_id}`} className="hover:text-blue-300">{m.name}</Link> : m.guest_name ?? m.attendee_email ?? '—'}</div><div className="mt-0.5 text-xs text-white/60" dir="ltr">{[m.company_id && m.guest_name !== m.name ? m.guest_name : null, m.attendee_email, m.guest_phone].filter(Boolean).join(' · ')}</div></td>
           <td className="td"><div dir="auto">{m.event_type ?? m.title}</div>{m.coming && !m.cancelled && m.link && <a href={m.link} target="_blank" rel="noreferrer" className="text-xs text-blue-300 hover:underline">Join the call</a>}</td>
           {full && <td className="td whitespace-nowrap text-right tabular-nums">{m.paid_amount !== null ? <><div className="font-medium">{money(m.paid_amount, m.paid_currency)}</div><div className="text-xs text-white/60">{m.method ?? 'paid'}</div></> : m.price ? <span className="text-white/60">{money(m.price, m.currency)}</span> : '—'}</td>}
           <td className="td"><div className="flex flex-col gap-0.5">{m.cancelled ? <Tag tone="red">Cancelled</Tag> : m.attended === false ? <Tag tone="red">No-show</Tag> : m.coming ? <Tag tone="blue">Booked</Tag> : m.attended ? <Tag tone="green">They came</Tag> : <Tag>Took place</Tag>}{m.paid_amount !== null ? <Tag tone="green">Paid</Tag> : !m.cancelled && m.attended !== false && m.price ? <Tag tone="amber">Not paid yet</Tag> : null}{m.client && <Tag tone="green">Client</Tag>}</div></td>
-          {edit && <td className="td"><CallButtons money={pay} leads={can(u.role, 'leads', 'edit')} c={{ id: m.id, attended: m.attended, cancelled: m.cancelled, coming: m.coming, paid: m.paid_amount !== null, price: m.price, currency: m.currency, client: m.client }} /></td>}
+          {edit && <td className="td"><CallButtons money={pay} leads={can(u.role, 'leads', 'edit')} c={{ id: m.id, attended: m.attended, cancelled: m.cancelled, coming: m.coming, paid: m.paid_amount !== null, price: m.price, currency: m.currency, client: m.client }} />{m.coming && !m.cancelled && new Date(m.starts_at).getTime() - Date.now() < 15 * 60_000 && <div className="mt-2"><RecordButton meeting={{ id: m.id, title: m.guest_name ?? m.title }}>Record</RecordButton></div>}</td>}
         </tr>
-      ))}</tbody></table></div>
+        <NotesRow m={m as unknown as WithNotes} cols={4 + Number(full) + Number(edit)} edit={edit} />
+      </Fragment>))}</tbody></table></div>
   );
   return (
     <>

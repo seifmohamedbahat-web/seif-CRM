@@ -8,6 +8,7 @@ import { Sidebar, type NavGroup } from '@/components/nav';
 import type { AddKind } from '@/components/quick-add';
 import { SeifoDock } from '@/components/seifo-dock';
 import { NotifyStrip } from '@/components/notify-ui';
+import { Recorder } from '@/components/recorder';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,6 +64,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <main className="lg:pl-[240px]">
         <div className="mx-auto w-full max-w-[1200px] px-4 pb-[calc(var(--tabs)+7rem)] pt-6 sm:px-8">{owner && <NotifyStrip />}{children}</div>
       </main>
+      {can(r, 'messages', 'edit') && <Recorder />}
       <SeifoDock ready={aiReady()} callAt={owner ? (call.dailyCall ? call.callAt : null) : undefined} />
     </div>
   );

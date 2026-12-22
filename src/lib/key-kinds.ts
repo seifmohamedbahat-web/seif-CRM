@@ -17,7 +17,7 @@ const KINDS: [RegExp, string][] = [
   [/^IR\w{18,}$/, 'IMPACT_ACCOUNT_SID'],
 ];
 /** Keys that look like any other random text. */
-export const NO_SHAPE: Record<string, string> = { APOLLO_API_KEY: 'Apollo', FIREFLIES_API_KEY: 'Fireflies', IMPACT_AUTH_TOKEN: 'impact.com' };
+export const NO_SHAPE: Record<string, string> = { APOLLO_API_KEY: 'Apollo', FATHOM_API_KEY: 'Fathom', IMPACT_AUTH_TOKEN: 'impact.com' };
 /** Services this CRM does not use any more, because they cost money or were only a trial. */
 const GONE: [RegExp, string][] = [[/^sk-ant-/, 'Claude'], [/^sk-(proj-|svcacct-)?[\w-]{20,}$/, 'ChatGPT'], [/^gsk_/, 'Groq'], [/^org_[0-9a-f]{40,}$/, 'Bland']];
 

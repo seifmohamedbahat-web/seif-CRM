@@ -514,3 +514,19 @@ alter table client_projects add constraint client_projects_status_check check (s
 create index if not exists client_projects_company_idx on client_projects(company_id, created_at desc);
 -- A demo you built somewhere else. The CRM link still counts who opens it and then sends them there.
 alter table demos add column if not exists url text;
+
+-- ── Notes of a meeting: from the note taker that joins, or from the recorder of the CRM. ──
+alter table meetings add column if not exists recording_id text; -- fathom:<id> or crm:<id>
+alter table meetings add column if not exists recording_url text;
+alter table meetings add column if not exists transcript text;
+alter table meetings add column if not exists ai_notes jsonb;
+create unique index if not exists meetings_recording_idx on meetings(recording_id) where recording_id is not null;
+-- What the recorder has heard so far. Joined and emptied when the recording ends.
+create table if not exists meeting_parts (
+  meeting_id uuid not null references meetings(id) on delete cascade,
+  part int not null,
+  text text not null,
+  at timestamptz not null default now(),
+  primary key (meeting_id, part)
+);
+alter table meeting_parts enable row level security;

@@ -13,6 +13,8 @@ import { CLIENT_STATUSES } from '@/lib/clients';
 import { approveMessageAction, approveSequenceAction, rejectMessageAction } from '@/actions/crm';
 import { fmtDate, money } from '@/lib/util';
 import { dealsFor } from '@/lib/deals';
+import { NOTES_COLUMNS } from '@/lib/meeting-notes';
+import { MeetingNotes, type WithNotes } from '@/components/meeting-notes';
 import { DealView, OwnDemo } from '@/components/deal-ui';
 import { findEmailsAction, studyLeadAction } from '@/actions/ai';
 import type { Study } from '@/lib/agents/study';
@@ -35,7 +37,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     sql`select * from contacts where company_id = ${id} order by is_primary desc, created_at`,
     sql`select * from demos where company_id = ${id} order by created_at desc limit 1`,
     sql`select * from messages where company_id = ${id} order by coalesce(sent_at, scheduled_at, created_at) desc, step desc`,
-    sql`select * from meetings where company_id = ${id} order by starts_at desc`,
+    sql`select m.*, ${NOTES_COLUMNS()} from meetings m where company_id = ${id} order by starts_at desc`,
     sql`select * from payments where company_id = ${id} order by paid_at desc`,
     sql`select actor_type, actor, action, created_at from activity_log where entity_id = ${id} order by created_at desc limit 20`,
     can(u.role, 'team', 'full') ? sql`select id, name, email from users where status = 'active' order by name` : [],
@@ -54,7 +56,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const tl: T[] = [
     ...msgs.filter((m) => m.status !== 'draft').map((m): T => ({ at: m.sent_at ?? m.created_at, kind: m.direction === 'in' ? 'reply' : m.channel, tone: m.direction === 'in' ? 'blue' : m.status === 'failed' ? 'red' : m.status === 'skipped' ? 'gray' : 'blue',
       title: m.direction === 'in' ? `Reply${m.reply_class ? ` · ${m.reply_class.replace('_', ' ')}` : ''}` : `${m.channel} step ${m.step + 1} · ${m.status}`, body: m.body })),
-    ...meets.map((m): T => ({ at: m.starts_at ?? m.created_at, kind: 'meeting', tone: 'amber', title: `${m.title ?? 'Meeting'}${m.attended ? ' · attended' : m.confirmed ? ' · confirmed' : ''}`, body: m.link ?? undefined })),
+    ...meets.map((m): T => ({ at: m.starts_at ?? m.created_at, kind: 'meeting', tone: 'amber', title: `${m.title ?? 'Meeting'}${m.attended ? ' · attended' : m.confirmed ? ' · confirmed' : ''}`, body: m.ai_notes?.summary ?? m.link ?? undefined })),
     ...pays.map((p): T => ({ at: p.paid_at, kind: 'payment', tone: 'green', title: `${p.kind} · ${money(p.amount, p.currency)}`, body: p.note ?? undefined })),
     ...acts.map((a): T => ({ at: a.created_at, kind: a.actor_type, tone: 'gray', title: `${a.actor}: ${a.action}` })),
   ].sort((a, b) => +new Date(b.at) - +new Date(a.at));
@@ -105,6 +107,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               </div>
             ) : <p className="p-5 text-sm text-muted">Not studied yet. It happens by itself before the messages are written.</p>}
           </Card>
+          {meets.some((m) => m.ai_notes || m.heard) && <Card><CardHead title="Notes from meetings" /><div className="divide-y divide-white/[0.06]">{meets.filter((m) => m.ai_notes || m.heard).map((m) => <div key={m.id} className="px-5 py-3.5"><div className="mb-1 flex justify-between gap-3 text-sm"><bdi>{m.title ?? 'Meeting'}</bdi><span className="shrink-0 text-xs text-white/60">{fmtDate(m.starts_at)}</span></div><MeetingNotes m={m as unknown as WithNotes} edit={canMsg} /></div>)}</div></Card>}
           <Card><CardHead title="Notes & ownership" /><div className="p-5"><NotesForm id={id} notes={c.notes ?? ''} assignedTo={c.assigned_to} users={users as never} canAssign={can(u.role, 'team', 'full')} /></div></Card>
         </div>
 

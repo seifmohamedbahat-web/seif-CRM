@@ -15,6 +15,7 @@ import { syncWallets } from '../money-in';
 import { syncEarnings } from '../income';
 import { syncCal } from '../consultations';
 import { rates } from '../fx';
+import { syncNotes } from '../meeting-notes';
 
 export type Stage = 'research' | 'process' | 'send' | 'brief' | 'all';
 
@@ -60,6 +61,7 @@ export async function runStage(stage: Stage) {
     await step('earnings', () => syncEarnings(true));
     await step('rates', async () => (await rates()).date);
     await step('bookings', () => syncCal(true));
+    await step('meeting notes', () => syncNotes(true));
     await step('calendar', async () => ((await googleStatus()).connected ? syncCalendar() : 'Google not connected'));
     await step('drafts', async () => {
       // Every researched lead with a reachable channel gets a demo + a drafted sequence (cap per day to stay sane).

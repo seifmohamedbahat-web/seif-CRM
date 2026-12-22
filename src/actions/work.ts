@@ -10,6 +10,7 @@ import { randomToken } from '@/lib/crypto';
 import { getSettings, saveSetting } from '@/lib/settings';
 import { googleStatus } from '@/lib/integrations/google';
 import { cancelMeeting, createMeeting, syncCalendar } from '@/lib/meetings';
+import { finishRecording, syncNotes, writeNotes } from '@/lib/meeting-notes';
 import { checkPayValue, isMoneyFrom, PAY_TYPES, walletMethods, type MoneyFrom, type PayMethod, type PayType } from '@/lib/payments';
 import { addConsultation, guestToClient, payConsultation, setConsultation, syncCal } from '@/lib/consultations';
 import { CURRENCIES, ownDemo, saveDeal, type DealStatus } from '@/lib/deals';
@@ -156,6 +157,30 @@ export async function guestToClientAction(id: string) {
 }
 export async function syncCalAction() {
   return safe(async () => { await requireAccess('messages', 'edit'); const { bookings } = await syncCal(true); refresh(); return `${bookings} bookings read from Cal.com`; }, 'Cal.com read');
+}
+
+// ───── Notes of meetings ─────
+export async function startRecordingAction(id: string | null) {
+  return safe(async () => {
+    const u = await requireAccess('messages', 'edit');
+    const [m] = id ? await sql`select id, title from meetings where id = ${idOf(id)}` : await sql`insert into meetings (title, starts_at, source) values ('Meeting', now(), 'manual') returning id, title`;
+    if (!m) throw new Error('Meeting not found');
+    const [{ next }] = await sql`select coalesce(max(part) + 1, 0)::int as next from meeting_parts where meeting_id = ${m.id}`; // goes on after a recording that was cut off
+    await logActivity(userActor(u), `started recording: ${m.title ?? 'a meeting'}`);
+    return { id: m.id as string, title: (m.title as string) ?? 'Meeting', next: next as number };
+  });
+}
+export async function finishRecordingAction(id: string) {
+  return safe(async () => { const u = await requireAccess('messages', 'edit'); await finishRecording(idOf(id), userActor(u)); refresh(); }, 'Notes written');
+}
+export async function writeNotesAction(id: string) {
+  return safe(async () => { await requireAccess('messages', 'edit'); await writeNotes(idOf(id)); refresh(); }, 'Notes written');
+}
+export async function transcriptAction(id: string) {
+  return safe(async () => { await requireAccess('messages', 'view'); const [m] = await sql`select transcript from meetings where id = ${idOf(id)}`; return (m?.transcript as string) ?? ''; });
+}
+export async function syncNotesAction() {
+  return safe(async () => { await requireAccess('messages', 'edit'); const { read } = await syncNotes(true); refresh(); return read; }, 'Fathom read');
 }
 
 // ───── Deals ─────

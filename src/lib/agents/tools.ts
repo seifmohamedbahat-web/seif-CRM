@@ -291,6 +291,16 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    def: { name: 'get_meeting_notes', description: 'What was said and agreed in recorded meetings: summary, decisions, what the client wants, prices, next steps. Set words to true to also read everything that was said, for a question about a detail.', parameters: obj({ lead: S('Lead or client, id or name. Empty = the latest meetings'), words: { type: 'boolean', description: 'Also the full text' } }) },
+    needs: ['messages', 'view'],
+    run: async (a, u) => {
+      const c = str(a.lead) ? await findLead(u, a.lead) : null;
+      const rows = await sql`select m.title, to_char(m.starts_at at time zone ${TZ}, 'YYYY-MM-DD HH24:MI') cairo_time, coalesce(c.name, m.guest_name, m.attendee_email) with_whom, m.ai_notes notes, case when ${a.words === true} then left(m.transcript, 24000) end said
+        from meetings m left join companies c on c.id = m.company_id where (m.ai_notes is not null or m.transcript is not null) and (${c?.id ?? null}::uuid is null or m.company_id = ${c?.id ?? null}) order by m.starts_at desc limit ${a.words === true ? 2 : 6}`;
+      return rows.length ? rows : 'No meeting has been recorded yet. The Record button on the Meetings page or Fathom (Connections) takes notes.';
+    },
+  },
+  {
     def: { name: 'get_deal', description: 'The deals of a client: what was agreed, price, paid, left to pay, delivery date, status and the site links.', parameters: obj({ lead: S('Lead or client, id or name') }, ['lead']) },
     needs: ['money', 'full'],
     run: async (a, u) => { const c = await findLead(u, a.lead), deals = await dealsFor(c.id); return { client: c.name, website: c.website, deals: deals.length ? deals : 'No deal yet' }; },

@@ -88,6 +88,9 @@ function merge<T>(base: T, over: unknown): T {
   return (over === undefined ? base : over) as T;
 }
 
+/** What happens to new emails, said the same way everywhere. */
+export const sendNote = (s: Settings) => (s.outreach.autoApprove ? 'Auto-approve is on, so the emails go out by themselves, up to your daily cap.' : 'Nothing is sent until you approve it.');
+
 export async function getSettings(): Promise<Settings> {
   const rows = await sql`select key, value from settings`;
   let s: Settings = structuredClone(DEFAULTS);

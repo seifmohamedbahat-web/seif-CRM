@@ -1,7 +1,7 @@
 // Studies one lead before anyone writes to it: what it does, what its customers see, and the most useful thing to say.
 import { sql } from '../db';
 import { askJson } from '../llm';
-import { getSettings } from '../settings';
+import { getSettings, sendNote } from '../settings';
 import { agentActor, logActivity } from '../activity';
 import { errMsg } from '../util';
 import { createDrafts } from './outreach';
@@ -46,5 +46,5 @@ export async function studyAndDraft(ids: string[]) {
   }));
   await sql`update agent_runs set status = ${done || !failed ? 'succeeded' : 'failed'}, output = ${sql.json({ studied: done, failed } as never)}, error = ${done ? null : last || null}, finished_at = now() where id = ${run.id}`;
   await logActivity(actor, `studied ${done} leads and drafted their messages`, 'agent_run', run.id);
-  await notify({ kind: 'agent', title: done ? `${done} ${done === 1 ? 'lead' : 'leads'} studied, messages ready for you` : 'Studying the new leads failed', body: failed ? `${failed} did not work. ${last}` : 'Nothing is sent until you approve it.', href: '/outreach' });
+  await notify({ kind: 'agent', title: done ? `${done} ${done === 1 ? 'lead' : 'leads'} studied, messages ready for you` : 'Studying the new leads failed', body: failed ? `${failed} did not work. ${last}` : sendNote(await getSettings()), href: '/outreach' });
 }

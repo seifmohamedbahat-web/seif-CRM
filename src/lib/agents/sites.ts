@@ -4,6 +4,7 @@ import { sql } from '../db';
 import { getSettings } from '../settings';
 import { readIndex, SITES, startBuild } from '../claude-code';
 import { ownPath } from '../computer';
+import { keyPays } from '../llm';
 import { rand, slugify } from '../util';
 import type { Actor } from '../activity';
 import { ensureDemo } from './demo';
@@ -13,7 +14,8 @@ import type { Scope } from '../integrations/github';
 
 export type CodeOpts = { model: string; effort: string };
 export const CODE_DEFAULT: CodeOpts = { model: 'sonnet', effort: 'medium' };
-const useKey = async () => (await getSettings()).ai.codeOnKey;
+/** Builds are paid with the Claude key only when the owner chose that and the key can pay. Otherwise with the sign-in of Claude Code. */
+export const useKey = async () => (await getSettings()).ai.codeOnKey && (await keyPays());
 
 /** A hand-built demo page for one lead. When it is ready it replaces the template page at the same public link. */
 export async function buildLeadDemo(companyId: string, wishes: string, o: CodeOpts, actor: Actor): Promise<string> {

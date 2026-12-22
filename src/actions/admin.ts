@@ -8,7 +8,8 @@ import { randomToken } from '@/lib/crypto';
 import { appUrl, env, fromEnv, has, signedIn, signins, storedKeys, vercelReady } from '@/lib/env';
 import { getSettings, saveSetting, type Settings } from '@/lib/settings';
 import { safe } from './safe';
-import { activeProvider, chat, claude, claudeError, pick, type Tier } from '@/lib/llm';
+import { activeProvider, aiNote, chat, claude, claudeError, pick, PROVIDER_NAME, restingWhy, wakeAll, type Tier } from '@/lib/llm';
+import { useKey } from '@/lib/agents/sites';
 import { listModels } from '@/lib/ai-models';
 import { listVoices } from '@/lib/integrations/elevenlabs';
 import { transactions } from '@/lib/integrations/shopify';
@@ -135,7 +136,7 @@ export async function connectionList(): Promise<Conn[]> {
   const list: Conn[] = [
     { id: 'db', name: 'Database (Supabase / Postgres)', group: 'Core', configured: has('DATABASE_URL'), detail: 'Leads, messages, payments, team', env: ['DATABASE_URL'], free: 'Supabase free tier' },
     { id: 'public', name: 'Public address', group: 'Core', configured: linksArePublic(), detail: linksArePublic() ? `Clients open demos and payment links at ${publicUrl()}` : 'Demo, payment and unsubscribe links only open on this computer. Put the CRM on Vercel with the same database and AUTH_SECRET, then paste its https address', env: ['PUBLIC_URL'] },
-    { id: 'llm', name: 'Claude (the agents)', group: 'Core', configured: has('ANTHROPIC_API_KEY') || llm === 'claude_code', detail: llm === 'claude_code' ? 'All agents and Seifo think with Claude through the Claude Code of this computer. No key is needed. The copy on your phone needs a key or the OpenRouter sign-in below.' : llm === 'template' ? 'No AI key yet. Agents run on built-in templates until you add Claude, Gemini or ChatGPT.' : `Now: chat on ${pick('chat').model}, writing on ${pick('smart').model}. Change them in AI and voice.`, env: ['ANTHROPIC_API_KEY'], docs: 'https://platform.claude.com/settings/keys' },
+    { id: 'llm', name: 'Claude (the agents)', group: 'Core', configured: has('ANTHROPIC_API_KEY') || llm === 'claude_code', detail: llm === 'claude_code' ? 'All agents and Seifo think with Claude through the Claude Code of this computer. No key is needed. The copy on your phone needs a key or the OpenRouter sign-in below.' : llm === 'template' ? 'No AI key yet. Agents run on built-in templates until you add Claude, Gemini or ChatGPT.' : `${aiNote() ?? `Now: chat on ${pick('chat').model}, writing on ${pick('smart').model}.`} Change them in AI and voice.`, env: ['ANTHROPIC_API_KEY'], docs: 'https://platform.claude.com/settings/keys' },
     { id: 'gemini', name: 'Gemini', group: 'Core', configured: has('GEMINI_API_KEY'), detail: 'Pick any Gemini model for chat and writing', env: ['GEMINI_API_KEY'], docs: 'https://aistudio.google.com/apikey' },
     { id: 'openai', name: 'ChatGPT (OpenAI)', group: 'Core', configured: has('OPENAI_API_KEY'), detail: 'After connecting, choose a model in AI and voice', env: ['OPENAI_API_KEY'], docs: 'https://platform.openai.com/api-keys' },
     { id: 'ai_backup', name: 'OpenRouter and Groq', group: 'Core', configured: has('GROQ_API_KEY') || has('OPENROUTER_API_KEY'), detail: 'Free models for the agents when the CRM is open on your phone', env: ['GROQ_API_KEY', 'OPENROUTER_API_KEY'], docs: 'https://openrouter.ai/keys' },
@@ -266,13 +267,19 @@ export async function testConnectionAction(id: string) {
     await requireAccess('team', 'full');
     switch (id) {
       case 'db': { await sql`select 1`; return 'Database reachable'; }
-      case 'llm': { const tiers: Tier[] = ['fast', 'chat', 'smart']; const rs = await Promise.all(tiers.map((tier) => chat({ messages: [{ role: 'user', content: 'Reply with the single word OK' }], tier, maxTokens: 10 }))); return `Answered: ${[...new Set(rs.map((r) => r.model))].join(', ')}`; }
+      case 'llm': {
+        wakeAll(); // the picked ones are asked again, also when they could not answer a moment ago
+        const rs = await Promise.all((['fast', 'chat', 'smart'] as Tier[]).map((tier) => chat({ messages: [{ role: 'user', content: 'Reply with the single word OK' }], tier, maxTokens: 10 })));
+        const why = restingWhy('anthropic');
+        if (why) throw new Error(`${why} Until then the agents work with ${[...new Set(rs.map((r) => PROVIDER_NAME[r.provider]))].join(' and ')}.`);
+        return `Answered: ${[...new Set(rs.map((r) => r.model))].join(', ')}`;
+      }
       case 'gemini': case 'openai': case 'ai_backup': {
         const gs = (await listModels()).filter((g) => (id === 'ai_backup' ? ['groq', 'openrouter'] : [id]).includes(g.provider));
         const bad = gs.find((g) => g.error); if (bad) throw new Error(`${bad.name}: ${bad.error}`);
         return gs.map((g) => `${g.name}: ${g.models.length} models`).join(', ');
       }
-      case 'claude_code': return testClaudeCode((await getSettings()).ai.codeOnKey);
+      case 'claude_code': return testClaudeCode(await useKey());
       case 'apollo': return apollo.health();
       case 'bland': return `Bland answered. ${await recentCalls()} calls so far`;
       case 'metricool': { const b = await metricool.brand(); return `Metricool: ${b.label}, ${b.networks.join(', ') || 'no networks yet'}`; }

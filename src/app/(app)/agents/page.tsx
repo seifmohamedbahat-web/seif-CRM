@@ -2,7 +2,7 @@ import { sql } from '@/lib/db';
 import { pageAccess } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { getSettings } from '@/lib/settings';
-import { pick } from '@/lib/llm';
+import { aiNote, pick } from '@/lib/llm';
 import { has } from '@/lib/env';
 import { Card, CardHead, Empty, PageHeader, Tag } from '@/components/ui';
 import { AutomationForm, RunPoller, StageButtons } from '@/components/agent-hub';
@@ -56,7 +56,7 @@ export default async function Agents() {
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {edit && <Card><CardHead title="Scrape leads" sub="Results come in by themselves when the search ends" /><div className="p-5"><ScrapeForm ready={has('APIFY_TOKEN')} /></div></Card>}
-        {full && <Card><CardHead title="Daily pipeline" sub="Research → ingest → demos → drafts → send → brief" /><StageButtons /><div className="border-t border-white/[0.07] px-5 py-3 font-mono text-xs text-white/60">{none ? 'No AI key yet' : `Writing: ${ai.smart.model}, classifying: ${ai.fast.model}`}</div></Card>}
+        {full && <Card><CardHead title="Daily pipeline" sub="Research → ingest → demos → drafts → send → brief" /><StageButtons /><div className="border-t border-white/[0.07] px-5 py-3 font-mono text-xs text-white/60">{none ? 'No AI key yet' : `Writing: ${ai.smart.model}, classifying: ${ai.fast.model}`}{aiNote() && <p className="mt-1.5 font-sans text-amber-200">{aiNote()}</p>}</div></Card>}
         {full && <Card className="lg:col-span-2"><CardHead title="Daily automation" sub="Searches the agents run every day without you" /><AutomationForm initial={s.research} /></Card>}
         <Card className="lg:col-span-2">
           <CardHead title="Recent runs" right={edit && <ActionButton run={syncRunAction.bind(null, undefined)}>Check now</ActionButton>} />

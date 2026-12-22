@@ -3,11 +3,10 @@ import { revalidatePath } from 'next/cache';
 import { sql } from '@/lib/db';
 import { requireAccess } from '@/lib/auth';
 import { can, type Role } from '@/lib/rbac';
-import { getSettings } from '@/lib/settings';
 import { logActivity, userActor } from '@/lib/activity';
 import { closeOrphans, stopBuild, testClaudeCode } from '@/lib/claude-code';
 import { assertComputer, openPath } from '@/lib/computer';
-import { buildLeadDemo, buildSite, editSite, type CodeOpts } from '@/lib/agents/sites';
+import { buildLeadDemo, buildSite, editSite, useKey, type CodeOpts } from '@/lib/agents/sites';
 import { studyLead } from '@/lib/agents/study';
 import { findEmails } from '@/lib/agents/leads';
 import { createSheet } from '@/lib/integrations/google';
@@ -31,7 +30,7 @@ export async function editSiteAction(fd: FormData) {
   }, 'Claude Code started');
 }
 export async function testBuilderAction() {
-  return safe(async () => { await requireAccess('demos', 'full'); return testClaudeCode((await getSettings()).ai.codeOnKey); }, 'Claude Code works');
+  return safe(async () => { await requireAccess('demos', 'full'); return testClaudeCode(await useKey()); }, 'Claude Code works');
 }
 
 /** New site, or a change to an existing build when build_id is set. */

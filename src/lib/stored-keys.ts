@@ -5,6 +5,7 @@ import { decrypt, encrypt } from './crypto';
 import { signedIn, signins, storedKeys } from './env';
 import { isLocal } from './local';
 import { githubLogin } from './computer-login';
+import { isService } from './integrations/services';
 
 /** Only these may be stored from the UI. Core secrets (DATABASE_URL, AUTH_SECRET, CRON_SECRET, SETUP_TOKEN) stay env-only. */
 export const STORABLE = [
@@ -29,7 +30,7 @@ export async function loadStoredKeys(force = false) {
   if (!force && Date.now() - loadedAt < TTL) return;
   const rows = await sql`select provider, secret, meta from integrations where secret is not null and (provider like 'key:%' or (provider like 'signin:%' and status = 'connected'))`;
   const next: Record<string, string> = {};
-  const on = rows.filter((r) => String(r.provider).startsWith('signin:')).map((r) => String((r.meta as { key?: string }).key));
+  const on = rows.filter((r) => String(r.provider).startsWith('signin:') && isService(String(r.provider).slice(7))).map((r) => String((r.meta as { key?: string }).key));
   for (const r of rows.filter((x) => String(x.provider).startsWith('key:'))) {
     const name = String(r.provider).slice(4);
     if (!isStorable(name)) continue;

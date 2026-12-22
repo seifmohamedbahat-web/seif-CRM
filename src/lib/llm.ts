@@ -4,6 +4,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { env, has } from './env';
 import { askClaudeCode, CC_MODELS, claudeCodeReady } from './claude-code';
+import { plainError } from './util';
 
 export type Role = 'system' | 'user' | 'assistant' | 'tool';
 export type ToolCall = { id: string; name: string; args: Record<string, unknown> };
@@ -25,11 +26,45 @@ export function parseChoice(choice?: string | null): { provider: Provider; model
   return id && KEYS[provider] && (has(KEYS[provider]) || (provider === 'custom' && has('LLM_BASE_URL'))) ? { provider, model: id } : null;
 }
 
-/** Which model does a job: the one picked for this call, else the owner's pick for the job, else the default. */
-export function pick(tier: Tier, choice?: string | null): { provider: Provider; model: string } {
-  const saved = globalThis.__aiChoices ?? {};
-  const p = activeProvider();
+type Use = { provider: Provider; model: string };
+/** AIs that could not answer rest for a while, which means they are asked last. An account problem rests all models of that account, anything else only the model that was asked. */
+const resting = (): Map<string, { until: number; why: string }> => ((globalThis as { __aiResting?: Map<string, { until: number; why: string }> }).__aiResting ??= new Map());
+const whyResting = (k: string) => { const r = resting().get(k); return r && r.until > Date.now() ? r.why : null; };
+/** Why this AI, or this one model of it, could not answer a moment ago. Null when it is fine. */
+export const restingWhy = (p: Provider, id?: string): string | null => whyResting(p) ?? (id ? whyResting(`${p}:${id}`) : null);
+export const wakeAll = () => resting().clear();
+function rest({ provider, model: id }: Use, e: unknown): string {
+  const why = plainError(e), status = (e as { status?: number }).status ?? 0;
+  const account = [401, 402, 403].includes(status) || /credit|\bAPI key\b|signed in/i.test(why);
+  const minutes = account ? 30 : [400, 413, 422].includes(status) ? 0 /* the request was odd, the AI is fine */ : /did not answer/.test(why) ? 10 : 2;
+  if (minutes) resting().set(account ? provider : `${provider}:${id}`, { why, until: Date.now() + minutes * 60_000 });
+  return why;
+}
+
+/** Google's bigger models are often too busy for a free key. This one still answers then. */
+const LIGHTER: Partial<Record<Provider, string>> = { gemini: 'gemini-flash-lite-latest' };
+/** The model picked for this call, else the owner's pick for the job, else the default. */
+function wanted(tier: Tier, choice?: string | null): Use {
+  const saved = globalThis.__aiChoices ?? {}, p = activeProvider();
   return parseChoice(choice) ?? parseChoice({ fast: saved.fast, smart: saved.writing, chat: saved.chat }[tier]) ?? { provider: p, model: model(p, tier) };
+}
+/** Everyone who can do a job, in the order they are asked: the wanted model, then whatever else is connected. ChatGPT takes no work over, because it needs a
+ *  model the owner picked. */
+function line(tier: Tier, choice?: string | null): Use[] {
+  const p = activeProvider(), first = wanted(tier, choice);
+  if (first.provider === 'template') return [first];
+  const lighter = (q: Provider): Use[] => (LIGHTER[q] ? [{ provider: q, model: LIGHTER[q] }] : []);
+  const others = (['claude_code', 'anthropic', 'gemini', 'openrouter', 'groq', 'custom'] as const)
+    .filter((q) => (q === 'claude_code' ? claudeCodeReady() : q === 'custom' ? has('LLM_BASE_URL') : has(KEYS[q]))).flatMap((q) => [{ provider: q, model: q === p ? model(q, tier) : MODELS[q][tier] ?? MODELS[q].smart }, ...lighter(q)]);
+  const all = [first, ...lighter(first.provider), ...others].filter((a, i, l) => l.findIndex((b) => b.provider === a.provider && b.model === a.model) === i);
+  return [...all.filter((u) => !restingWhy(u.provider, u.model)), ...all.filter((u) => restingWhy(u.provider, u.model))];
+}
+/** Who does a job right now. */
+export const pick = (tier: Tier, choice?: string | null): Use => line(tier, choice)[0];
+/** Said on the pages when the wanted model could not answer a moment ago. */
+export function aiNote(): string | null {
+  const w = wanted('smart'), now = pick('smart'), why = restingWhy(w.provider, w.model);
+  return why && `${why.replace(/[.\s]*$/, '.')}${now.provider === w.provider && now.model === w.model ? '' : ` Until then the agents work on ${now.provider === 'claude_code' ? `Claude Code (${now.model})` : now.model}.`}`;
 }
 
 export function activeProvider(): Provider {
@@ -47,7 +82,7 @@ const MODELS: Record<Exclude<Provider, 'template'>, { fast: string; smart: strin
   openai: { fast: '', smart: '' }, // no guess: used only with a model the owner picked
   custom: { fast: env('LLM_MODEL') || 'default', smart: env('LLM_MODEL') || 'default' },
   anthropic: { fast: 'claude-haiku-5-5', smart: 'claude-sonnet-5-6' },
-  gemini: { fast: 'gemini-flash-latest', smart: 'gemini-flash-latest' },
+  gemini: { fast: 'gemini-flash-lite-latest', smart: 'gemini-flash-latest' },
   groq: { fast: 'llama-3.3-70b-versatile', smart: 'llama-3.3-70b-versatile' },
   openrouter: { fast: 'openrouter/free', smart: 'openrouter/free' }, // its own router over the models that cost nothing
   claude_code: { fast: 'haiku', smart: 'sonnet' },
@@ -67,25 +102,40 @@ export type ChatOpts = { messages: Msg[]; tools?: ToolDef[]; tier?: Tier; /** 'p
 export type ChatResult = { text: string; toolCalls: ToolCall[]; provider: Provider; model: string; raw?: Anthropic.Beta.BetaContentBlock[] };
 
 export class LlmUnavailable extends Error {}
+/** The AI did answer, only not with something that can be used. Another one is not asked. */
+class LlmAnswer extends Error {}
 
 export async function chat(opts: ChatOpts): Promise<ChatResult> {
   const tier = opts.tier ?? 'smart';
-  const use = pick(tier, opts.choice);
-  if (use.provider === 'template') throw new LlmUnavailable('No LLM key configured (template mode).');
-  if (use.provider === 'claude_code') return viaClaudeCode(opts, tier, use.model);
-  return use.provider === 'anthropic' ? anthropic(opts, tier, use.model) : compat(use.provider, opts, use.model);
+  const errors: { use: Use; e: unknown }[] = [];
+  for (const use of line(tier, opts.choice)) {
+    if (errors.some((x) => x.use.provider === use.provider) && restingWhy(use.provider)) continue; // the account was refused, so its other models would be too
+    if (use.provider === 'template') throw new LlmUnavailable('No LLM key configured (template mode).');
+    try {
+      if (use.provider === 'claude_code') return await viaClaudeCode(opts, tier, use.model);
+      return use.provider === 'anthropic' ? await anthropic(opts, tier, use.model) : await compat(use.provider, opts, use.model);
+    } catch (e) {
+      if (e instanceof LlmAnswer) throw e;
+      errors.push({ use, e });
+      console.error(`${PROVIDER_NAME[use.provider]} (${use.model}) could not answer: ${rest(use, e)}`);
+    }
+  }
+  throw errors[0].e; // nobody is left
 }
 
-async function postJson(url: string, headers: Record<string, string>, body: unknown, retries = 2) {
-  let last = '';
+async function postJson(name: string, limitMs: number, url: string, headers: Record<string, string>, body: unknown, retries = 2) {
+  let last = '', status = 0;
   for (let i = 0; i <= retries; i++) {
-    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
-    if (r.ok) return r.json();
-    last = `${r.status} ${(await r.text()).slice(0, 400)}`;
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(limitMs) })
+      .then(async (x) => ({ ok: x.ok, status: x.status, text: await x.text() }))
+      .catch((e) => { throw (e as Error)?.name === 'TimeoutError' ? new Error(`${name} did not answer within ${limitMs / 1000} seconds`) : e; });
+    if (r.ok) return JSON.parse(r.text);
+    status = r.status;
+    last = `${r.status} ${r.text.slice(0, 400)}`;
     if (![429, 500, 502, 503, 529].includes(r.status)) break;
     await new Promise((res) => setTimeout(res, 1200 * (i + 1)));
   }
-  throw new Error(`LLM request failed: ${last}`);
+  throw Object.assign(new Error(`LLM request failed: ${last}`), { status });
 }
 
 // ── OpenAI-compatible (Gemini / Groq / OpenRouter) ──
@@ -103,7 +153,7 @@ async function compat(p: Provider, o: ChatOpts, id: string): Promise<ChatResult>
   if (o.tools?.length) body.tools = o.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
   if (o.json && !o.tools?.length) body.response_format = { type: 'json_object' };
   const baseUrl = p === 'custom' ? env('LLM_BASE_URL').replace(/\/$/, '') : COMPAT_BASE[p];
-  const j = await postJson(`${baseUrl}/chat/completions`, { authorization: `Bearer ${env(KEYS[p]) || 'none'}` }, body);
+  const j = await postJson(PROVIDER_NAME[p], !LIGHTER[p] ? 150_000 : o.tier === 'chat' || o.tier === 'fast' ? 25_000 : 60_000, `${baseUrl}/chat/completions`, { authorization: `Bearer ${env(KEYS[p]) || 'none'}` }, body);
   const msg = j.choices?.[0]?.message ?? {};
   const toolCalls: ToolCall[] = (msg.tool_calls ?? []).map((t: { id?: string; function: { name: string; arguments: string } }, i: number) => ({
     id: t.id || `call_${i}`, name: t.function.name, args: safeJson(t.function.arguments) ?? {},
@@ -151,6 +201,12 @@ export function claudeError(e: unknown): Error {
   return e instanceof Error ? e : new Error(String(e));
 }
 
+/** False when the Claude key has no credit or is refused, so a build can use the sign-in of Claude Code instead. Costs one short word. */
+export async function keyPays(): Promise<boolean> {
+  try { await claude().messages.create({ model: MODELS.anthropic.fast, max_tokens: 16, thinking: { type: 'adaptive' }, messages: [{ role: 'user', content: 'Say k' }] }); return true; }
+  catch (e) { rest({ provider: 'anthropic', model: MODELS.anthropic.fast }, claudeError(e)); return false; }
+}
+
 const EFFORT: Record<Tier, 'low' | 'medium'> = { fast: 'low', smart: 'medium', chat: 'medium' };
 /** Models that can hand a declined request to another model on the server. */
 const FALLBACK_OK = /^claude-(fable-5-\d|opus-5(-\d)?|sonnet-5-\d)$/;
@@ -190,11 +246,11 @@ async function anthropic(o: ChatOpts, tier: Tier, id: string): Promise<ChatResul
     });
   } catch (e) { throw claudeError(e); }
 
-  if (r.stop_reason === 'refusal') throw new Error('Claude declined this request. Try rephrasing it.');
+  if (r.stop_reason === 'refusal') throw new LlmAnswer('Claude declined this request. Try rephrasing it.');
   const text = r.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
   const toolCalls = r.content.flatMap((b) => (b.type === 'tool_use' ? [{ id: b.id, name: b.name, args: (b.input ?? {}) as Record<string, unknown> }] : []));
   // A cut-off reply can hold half-written tool input: never run it.
-  if (r.stop_reason !== 'tool_use' && toolCalls.length) throw new Error('Claude ran out of room mid-step. Ask for a smaller change.');
+  if (r.stop_reason !== 'tool_use' && toolCalls.length) throw new LlmAnswer('Claude ran out of room mid-step. Ask for a smaller change.');
   return { text, toolCalls, provider: 'anthropic', model: r.model, raw: r.content };
 }
 

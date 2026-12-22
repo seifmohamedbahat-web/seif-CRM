@@ -152,7 +152,7 @@ export function AiForm({ ai, voice, computer, voices, code, eleven }: { ai: Sett
       </div>
       <div className="space-y-4 p-5">
         <div><h3 className="text-sm font-semibold">Claude Code</h3><p className="mt-0.5 text-xs text-muted">Builds sites and lead demos on your computer. {!code.local ? 'Works only when the CRM runs on your computer.' : code.path ? 'Found on this computer.' : 'Not installed on this computer.'}</p></div>
-        <label className="flex cursor-pointer items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-blue-600" checked={a.codeOnKey} onChange={(e) => setA({ ...a, codeOnKey: e.target.checked })} /><span>Pay with the Claude API key from Connections<br /><span className="text-xs text-muted">Off: Claude Code uses its own sign-in, for example your Claude subscription.</span></span></label>
+        <label className="flex cursor-pointer items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-blue-600" checked={a.codeOnKey} onChange={(e) => setA({ ...a, codeOnKey: e.target.checked })} /><span>Pay with the Claude API key from Connections<br /><span className="text-xs text-muted">Off: Claude Code uses its own sign-in, for example your Claude subscription. It also uses that when the key has no credit.</span></span></label>
         <ActionButton className="btn-primary btn-sm" run={() => saveSettingsAction('ai', a)}>Save</ActionButton>
       </div>
       <div className="space-y-4 p-5">

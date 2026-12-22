@@ -125,3 +125,11 @@ test('the sign-ins of this computer work only after the owner allows them, and n
   delete process.env.VERCEL;
   assert.equal(isStored('GITHUB_TOKEN_HQ'), false);
 });
+
+test('a sign-in of a service that has none any more does not make it look connected', async () => {
+  const { encrypt } = await import('../src/lib/crypto');
+  for (const [id, key] of [['bland', 'BLAND_API_KEY'], ['resend', 'RESEND_API_KEY']])
+    await sql`insert into integrations (provider, secret, meta, status) values (${'signin:' + id}, ${encrypt('t')}, ${sql.json({ key })}, 'connected')`;
+  await loadStoredKeys(true);
+  assert.deepEqual([has('BLAND_API_KEY'), has('RESEND_API_KEY')], [false, true]);
+});

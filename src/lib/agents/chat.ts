@@ -60,7 +60,7 @@ export function recent(history: UiMsg[], n = 20): Msg[] {
 export async function runChat(u: ToolUser, history: UiMsg[], opts: { voice?: boolean; model?: string | null } = {}): Promise<{ reply: string; steps: Step[]; provider: string }> {
   const tier = 'chat' as const;
   const use = pick(tier, opts.model);
-  const provider = use.provider;
+  let provider = use.provider;
   const last = history.filter((m) => m.role === 'user').at(-1)?.content ?? '';
   if (provider === 'template') return { ...(await templateReply(u, last)), provider };
 
@@ -70,6 +70,7 @@ export async function runChat(u: ToolUser, history: UiMsg[], opts: { voice?: boo
   try {
     for (let i = 0; i < 20; i++) {
       const r = await chat({ messages, tools, tier, choice: opts.model, maxTokens: opts.voice ? 400 : 2500, temperature: 0.4 });
+      provider = r.provider;
       if (!r.toolCalls.length) return { reply: r.text.trim() || '…', steps, provider };
       messages.push({ role: 'assistant', content: r.text, toolCalls: r.toolCalls, raw: r.raw });
       for (const tc of r.toolCalls) {

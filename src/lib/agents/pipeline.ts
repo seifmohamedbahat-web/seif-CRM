@@ -3,7 +3,7 @@
 import { sql } from '../db';
 import { googleStatus } from '../integrations/google';
 import { syncCalendar } from '../meetings';
-import { getSettings } from '../settings';
+import { getSettings, sendNote } from '../settings';
 import { logActivity, SYSTEM, agentActor } from '../activity';
 import { startResearch, syncAllRunning } from './leads';
 import { createDrafts, sendDueEmails, sentToday } from './outreach';
@@ -87,7 +87,7 @@ export async function runStage(stage: Stage) {
   }
   await sql`update agent_runs set status = 'succeeded', output = ${sql.json(out as never)}, finished_at = now() where id = ${run.id}`;
   const drafted = (out.drafts as { drafted?: number } | undefined)?.drafted ?? 0;
-  if (drafted) await notify({ kind: 'agent', title: `${drafted} ${drafted === 1 ? 'lead has a demo and messages' : 'leads have demos and messages'} ready for you`, body: 'Nothing is sent until you approve it.', href: '/outreach' });
+  if (drafted) await notify({ kind: 'agent', title: `${drafted} ${drafted === 1 ? 'lead has a demo and messages' : 'leads have demos and messages'} ready for you`, body: sendNote(s), href: '/outreach' });
   await logActivity(SYSTEM, `pipeline stage "${stage}" finished`, 'agent_run', run.id);
   return out;
 }

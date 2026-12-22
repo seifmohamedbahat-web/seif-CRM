@@ -38,7 +38,7 @@ export default async function Outreach() {
 
   return (
     <>
-      <PageHeader title="Outreach" sub="Cold emails go out only after you approve them, capped per day, with a one-click unsubscribe in every message. Instagram and WhatsApp messages are drafted for you to send by hand. Automated DMs get accounts banned."
+      <PageHeader title="Outreach" sub={`${s.outreach.autoApprove ? `Auto-approve is on: new emails go out every morning without waiting for you, up to ${s.outreach.dailyEmailCap} a day` : 'Cold emails go out only after you approve them, capped per day'}, with a one-click unsubscribe in every message. Instagram and WhatsApp messages are drafted for you to send by hand. Automated DMs get accounts banned.`}
         actions={canEdit && <><ActionButton className="btn-primary" run={sendDueNowAction} confirm="Send all approved, due emails now (within today's cap)?">Send due emails</ActionButton>{g.connected && <ActionButton className="btn-ghost" run={syncGmailAction}>Check Gmail replies</ActionButton>}</>} />
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">

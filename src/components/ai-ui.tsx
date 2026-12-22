@@ -2,13 +2,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActionButton } from './action';
 import { Field } from './ui';
-import { saveSettingsAction } from '@/actions/admin';
+import { saveSettingsAction, startWithWindowsAction } from '@/actions/admin';
 import { VOICES } from '@/lib/hello';
 import { forgetLine } from '@/lib/live-client';
 import { playHello } from '@/lib/voice-client';
 import type { Settings } from '@/lib/settings';
 
-export function AiForm({ ai, voice, computer, voices, local, eleven }: { ai: { model: string | null; note: string | null }; voice: Settings['voice']; computer: Settings['computer']; voices: { id: string; name: string }[]; local: boolean; eleven: string | null }) {
+export function AiForm({ ai, voice, computer, voices, local, starts, eleven }: { ai: { model: string | null; note: string | null }; voice: Settings['voice']; computer: Settings['computer']; voices: { id: string; name: string }[]; local: boolean; /** The CRM opens when Windows starts. */ starts: boolean; eleven: string | null }) {
   const [talk, setTalk] = useState(voice.liveVoice), [v, setV] = useState(voice.elevenVoice), sound = useRef<AbortController | null>(null);
   const listen = (who: string) => { sound.current?.abort(); sound.current = new AbortController(); void playHello(who, 'ar-EG', 0, sound.current.signal); };
   useEffect(() => () => sound.current?.abort(), []);
@@ -29,9 +29,15 @@ export function AiForm({ ai, voice, computer, voices, local, eleven }: { ai: { m
         <ActionButton className="btn-primary btn-sm" run={save}>Save voice</ActionButton>
       </div>
       <div className="space-y-4 p-5">
-        <div><h3 className="text-sm font-semibold">Control this computer</h3><p className="mt-0.5 text-xs text-muted">{local ? 'Seifo can open apps, sites and files, find files, change the volume, control music and lock the screen. Opening a file or an unknown site waits for your Confirm. It never deletes files or shuts down.' : 'This works in the app on your own laptop, not in the online copy.'}</p></div>
+        <div><h3 className="text-sm font-semibold">Control this computer</h3>{local ? <ul className="mt-1.5 max-w-xl list-disc space-y-1 pl-4 text-xs leading-relaxed text-muted">
+          <li>He opens apps, sites and files, switches windows, writes where your cursor is, and changes the volume, the brightness and the music.</li>
+          <li>He looks at your screen when you ask what is on it, and uses the mouse and keyboard for a whole task: “in Spotify play Amr Diab”. Then a picture of the screen goes to Google. Move the mouse and he stops.</li>
+          <li>He reads, makes, renames and moves files in Desktop, Documents, Downloads, Pictures and Videos.</li>
+          <li>Before he sends, buys or deletes something he asks you. He never touches passwords, bank or wallet windows, or command windows.</li>
+        </ul> : <p className="mt-0.5 text-xs text-muted">This works in the app on your own laptop, not in the online copy.</p>}</div>
         <label className="flex cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={pc} onChange={(e) => setPc(e.target.checked)} />Allow it</label>
         <ActionButton className="btn-primary btn-sm" run={() => saveSettingsAction('computer', { enabled: pc })}>Save</ActionButton>
+        {local && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-sm"><span>{starts ? 'Seifo opens when Windows starts.' : 'Open Seifo when Windows starts, so “Hey Seif” works right after you turn the laptop on.'}</span><ActionButton className="btn-ghost btn-sm" run={() => startWithWindowsAction(!starts)}>{starts ? 'Do not open by itself' : 'Open with Windows'}</ActionButton></div>}
       </div>
     </div>
   );

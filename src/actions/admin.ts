@@ -19,6 +19,7 @@ import * as apollo from '@/lib/integrations/apollo';
 import { findVercel, githubLogin } from '@/lib/computer-login';
 import { syncWallets } from '@/lib/money-in';
 import { syncCal } from '@/lib/consultations';
+import { setStart } from '@/lib/autostart';
 import { fathomCheck } from '@/lib/meeting-notes';
 import * as gh from '@/lib/integrations/github';
 import * as vercel from '@/lib/integrations/vercel';
@@ -117,6 +118,11 @@ export async function saveSettingsAction<K extends keyof Settings>(key: K, value
     await logActivity(userActor(me), `saved ${key} settings`, 'settings');
     rv('/settings/site', '/settings/ai', '/settings/notifications', '/agents', '/outreach', '/dashboard');
   }, 'Saved');
+}
+
+/** Opens the CRM when Windows starts. Only on the owner's own laptop. */
+export async function startWithWindowsAction(on: boolean) {
+  return safe(async () => { await requireAccess('team', 'full'); setStart(on); rv('/settings/ai'); return on ? 'Seifo opens when Windows starts' : 'Seifo no longer opens by itself'; }, 'Saved');
 }
 
 // ───── Connectors ─────

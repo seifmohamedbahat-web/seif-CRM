@@ -82,6 +82,23 @@ test('calendar sync matches leads by email, never duplicates, and picks up cance
   assert.equal((await sql`select cancelled from meetings where id = ${m.id}`)[0].cancelled, true);
 });
 
+test('the assistant finds and reads the owner\'s Google files, and nobody else can', async () => {
+  const old = globalThis.fetch, asked: URL[] = [], file = (id: string, name: string, mimeType: string) => ({ id, name, mimeType, modifiedTime: '2026-12-20T10:00:00Z', webViewLink: `https://docs.google.com/${id}` });
+  const doc = file('d'.repeat(30), 'Offer for Mona', 'application/vnd.google-apps.document'), sheet = file('s'.repeat(30), 'Prices', 'application/vnd.google-apps.spreadsheet'), video = file('v'.repeat(30), 'Clip', 'video/mp4');
+  globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
+    const u = new URL(String(url)); if (u.hostname === 'oauth2.googleapis.com') return Response.json({ access_token: 't' }); asked.push(u); assert.equal(init.method ?? 'GET', 'GET', 'reading changes nothing');
+    if (u.pathname.endsWith('/export')) return new Response(u.searchParams.get('mimeType') === 'text/csv' ? 'Item,Price\nSite,500' : 'Dear Mona, the price is 500.');
+    const one = [doc, sheet, video].find((f) => u.pathname.endsWith(f.id)); return Response.json(one ?? { files: u.searchParams.get('q')!.includes("Mona\\'s") ? [] : [doc, sheet] });
+  }) as typeof fetch;
+  try {
+    const found = await runTool('find_google_files', { words: 'offer' }, owner); assert.deepEqual((found.result as { name: string; kind: string }[]).map((f) => [f.name, f.kind]), [['Offer for Mona', 'Doc'], ['Prices', 'Sheet']]); assert.match(asked[0].searchParams.get('q')!, /trashed = false and \(name contains 'offer' or fullText contains 'offer'\)/);
+    assert.equal(((await runTool('read_google_file', { file: doc.id }, owner)).result as { text: string }).text, 'Dear Mona, the price is 500.'); assert.equal(((await runTool('read_google_file', { file: 'Prices' }, owner)).result as { name: string }).name, 'Offer for Mona', 'by name: the best match');
+    assert.equal(((await runTool('read_google_file', { file: `https://docs.google.com/spreadsheets/d/${sheet.id}/edit#gid=0` }, owner)).result as { text: string }).text, 'Item,Price\nSite,500');
+    assert.match(String((await runTool('read_google_file', { file: "Mona's" }, owner)).result), /No file/); assert.match(String((await runTool('read_google_file', { file: video.id }, owner)).result), /cannot be read/);
+    assert.equal((await runTool('find_google_files', { words: 'x' }, { ...owner, role: 'content' })).ok, false);
+  } finally { globalThis.fetch = old; }
+});
+
 test('the assistant can add clients and follow-ups, and other roles cannot', async () => {
   assert.equal((await runTool('add_client', { name: 'Delta Cafe' }, owner)).ok, true);
   const r = await runTool('add_followup', { title: 'Call', due_at: '2027-07-01T10:00', lead: 'Delta Cafe' }, owner);

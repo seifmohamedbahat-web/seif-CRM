@@ -1,9 +1,10 @@
 // "Jarvis" actions on the owner's own computer. Only when the CRM runs locally, only for the owner, only from a fixed list.
-// Nothing here goes through a shell with text from the model, and nothing deletes or shuts down.
+// Nothing here goes through a shell with text from the model, and nothing shuts down. The mouse and the keyboard are in agents/on-screen.ts, files in own-files.ts.
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, extname, join, resolve, sep } from 'node:path';
+import { hands } from './hands';
 import { isLocal } from './local';
 import { getSettings } from './settings';
 
@@ -20,7 +21,7 @@ const launch = (exe: string, args: string[]) => new Promise<void>((ok, no) => {
 const explorer = join(process.env.SystemRoot ?? 'C:\\Windows', 'explorer.exe');
 
 const FIXED: Record<string, [string, string[]]> = { explorer: [explorer, []], files: [explorer, []], notepad: ['notepad.exe', []], calculator: ['calc.exe', []] };
-const ROOTS = () => ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Videos', 'Seifo Sites'].flatMap((d) => [join(homedir(), d), join(homedir(), 'OneDrive', d)]).filter((p) => existsSync(p));
+export const ROOTS = () => ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Videos', 'Seifo Sites'].flatMap((d) => [join(homedir(), d), join(homedir(), 'OneDrive', d)]).filter((p) => existsSync(p));
 
 function walk(dir: string, depth: number, hit: (path: string, isDir: boolean) => boolean): boolean {
   let list; try { list = readdirSync(dir, { withFileTypes: true }); } catch { return true; }
@@ -79,7 +80,7 @@ export function findFiles(query: string) {
   for (const r of ROOTS()) walk(r, 5, (p, folder) => { const n = basename(p).toLowerCase(); if (words.every((w) => n.includes(w))) out.push({ path: p, folder }); return out.length < 25 && Date.now() < stop; });
   return out;
 }
-const RUNS_CODE = /\.(exe|msi|msix|bat|cmd|com|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|scr|reg|lnk|url|jar|py|pyw|sh|cpl|msc|inf|appref-ms|scf|chm|dll|iso|img)$/i;
+export const RUNS_CODE = /\.(exe|msi|msix|bat|cmd|com|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|scr|reg|lnk|url|jar|py|pyw|sh|cpl|msc|inf|appref-ms|scf|chm|dll|iso|img)$/i;
 /** A real path inside the owner's own folders. */
 export function ownPath(p: string): string {
   if (!existsSync(p)) throw new Error('That file or folder does not exist');
@@ -95,12 +96,15 @@ export async function openPath(p: string) {
 }
 
 const KEYS: Record<string, number> = { mute: 173, volume_down: 174, volume_up: 175, next: 176, previous: 177, play_pause: 179 };
-export async function control(action: string) {
+export async function control(action: string, level?: number) {
   if (action === 'lock') { await launch('rundll32.exe', ['user32.dll,LockWorkStation']); return { done: action }; }
+  if (action === 'brightness_up' || action === 'brightness_down') return hands('brightness', { by: action === 'brightness_up' ? 20 : -20 });
+  if (action === 'volume' && typeof level === 'number') { // Windows moves two steps per press, so first to silence and then up
+    await hands('keys', { vk: [KEYS.volume_down], times: 50 }); const up = Math.round(Math.max(0, Math.min(100, level)) / 2); if (up) await hands('keys', { vk: [KEYS.volume_up], times: up });
+    return { done: `volume ${up * 2}%` };
+  }
   const key = KEYS[action];
-  if (!key) throw new Error(`Use one of: ${Object.keys(KEYS).join(', ')}, lock`);
-  const times = action.startsWith('volume') ? 5 : 1;
-  const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$s = New-Object -ComObject WScript.Shell; 1..${times} | ForEach-Object { $s.SendKeys([char]${key}) }`], { stdio: 'ignore', windowsHide: true });
-  await new Promise<void>((ok, no) => { p.once('error', no); p.once('close', (c) => (c === 0 ? ok() : no(new Error('Windows refused the key')))); });
+  if (!key) throw new Error(`Use one of: ${Object.keys(KEYS).join(', ')}, volume with a level, brightness_up, brightness_down, lock`);
+  await hands('keys', { vk: [key], times: action.startsWith('volume') ? 5 : 1 });
   return { done: action };
 }

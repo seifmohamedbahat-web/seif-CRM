@@ -105,6 +105,19 @@ export const listDrive = async (q = "trashed = false") =>
   (await g<{ files: { id: string; name: string; mimeType: string; webViewLink?: string; modifiedTime: string }[] }>(
     `https://www.googleapis.com/drive/v3/files?pageSize=50&orderBy=modifiedTime desc&fields=files(id,name,mimeType,webViewLink,modifiedTime)&q=${encodeURIComponent(q)}`)).files ?? [];
 
+/** Files whose name or words fit, newest first. */
+export const searchDrive = (words: string) => { const w = words.replace(/[\\']/g, '\\$&'); return listDrive(`trashed = false and (name contains '${w}' or fullText contains '${w}')`); };
+const AS_TEXT: Record<string, string> = { 'application/vnd.google-apps.document': 'text/plain', 'application/vnd.google-apps.spreadsheet': 'text/csv', 'application/vnd.google-apps.presentation': 'text/plain' };
+/** What a file says: Docs, Slides and the first sheet of Sheets as text. A PDF or a picture comes as it is, for the AI to read. */
+export async function readDrive(id: string) {
+  const at = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}`, f = await g<{ name: string; mimeType: string; webViewLink?: string; size?: string }>(`${at}?fields=name,mimeType,webViewLink,size`), as = AS_TEXT[f.mimeType], look = /pdf$|^image\//.test(f.mimeType);
+  if (!as && !look && !/^text\/|json$/.test(f.mimeType)) throw new Error(`A file of this kind cannot be read here. Open it: ${f.webViewLink ?? f.name}`);
+  if (Number(f.size ?? 0) > 15_000_000) throw new Error('The file is too big to read here (15 MB at most)');
+  const r = await fetch(as ? `${at}/export?mimeType=${encodeURIComponent(as)}` : `${at}?alt=media`, { headers: { authorization: `Bearer ${await accessToken()}` }, signal: AbortSignal.timeout(30_000) });
+  if (!r.ok) throw new Error(`Google could not give this file (${r.status})`);
+  return { name: f.name, link: f.webViewLink, ...(look ? { raw: { mimeType: f.mimeType, data: Buffer.from(await r.arrayBuffer()).toString('base64') } } : { text: (await r.text()).slice(0, 20_000) }) };
+}
+
 const word = (t: string) => `=?UTF-8?B?${Buffer.from(t).toString('base64')}?=`;
 /** Sends one plain text email from the connected Gmail account. */
 export async function sendGmail(m: { to: string; subject: string; text: string; from?: { name: string; address: string }; headers?: Record<string, string> }) {

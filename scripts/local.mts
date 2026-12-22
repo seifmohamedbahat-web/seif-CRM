@@ -52,7 +52,11 @@ else {
   await import('./migrate.mts');
 }
 
-const next = spawn(process.execPath, ['node_modules/next/dist/bin/next', process.argv.includes('--prod') ? 'start' : 'dev', '-H', 'localhost', '-p', String(PORT)], { stdio: 'inherit' });
+const next = spawn(process.execPath, ['node_modules/next/dist/bin/next', process.argv.includes('--prod') ? 'start' : 'dev', '-H', 'localhost', '-p', String(PORT)], {
+  stdio: 'inherit',
+  // Trust the certificates Windows trusts. Antivirus programs that check HTTPS (Avast, Kaspersky…) add their own there, and without it every connection fails.
+  env: { ...process.env, NODE_USE_SYSTEM_CA: '1' },
+});
 let closing = false;
 const shutdown = async (code = 0) => { if (closing) return; closing = true; next.kill(); await stop().catch(() => {}); process.exit(code); };
 next.on('exit', (code) => shutdown(code ?? 0));

@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { pageAccess } from '@/lib/auth';
-import { has } from '@/lib/env';
+import { has, vercelReady } from '@/lib/env';
 import { Card, CardHead, Empty, PageHeader } from '@/components/ui';
 import * as github from '@/lib/integrations/github';
 import * as vercel from '@/lib/integrations/vercel';
@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
 type Row = { name: string; url?: string; info: string };
 const ACCOUNTS: { title: string; connected: () => boolean | Promise<boolean>; load: () => Promise<Row[]> }[] = [
   { title: 'GitHub repositories', connected: () => has('GITHUB_TOKEN_HQ'), load: async () => (await github.listRepos('hq')).map((r) => ({ name: r.full_name, url: r.html_url, info: `${r.private ? 'Private' : 'Public'}, pushed ${timeAgo(r.pushed_at)}` })) },
-  { title: 'Vercel projects', connected: () => has('VERCEL_TOKEN'), load: async () => (await vercel.listProjects()).map((p) => ({ name: p.name, url: `https://${p.targets?.production?.alias?.[0] ?? `${p.name}.vercel.app`}`, info: p.targets?.production ? `Live, ${p.targets.production.readyState?.toLowerCase()}` : 'No live version' })) },
+  { title: 'Vercel projects', connected: () => vercelReady(), load: async () => (await vercel.listProjects()).map((p) => ({ name: p.name, url: `https://${p.targets?.production?.alias?.[0] ?? `${p.name}.vercel.app`}`, info: p.targets?.production ? `Live, ${p.targets.production.readyState?.toLowerCase()}` : 'No live version' })) },
   { title: 'Supabase projects', connected: () => has('SUPABASE_ACCESS_TOKEN'), load: async () => (await supabase.listProjects()).map((p) => ({ name: p.name, url: `https://supabase.com/dashboard/project/${p.id}`, info: p.status.toLowerCase().replace(/_/g, ' ') })) },
   { title: 'Domains (Namecheap)', connected: () => namecheap.namecheapConfigured(), load: async () => (await namecheap.listDomains()).map((d) => ({ name: d.name, url: `https://${d.name}`, info: `${d.expired ? 'Expired' : 'Renews'} ${d.expires}${d.autoRenew ? '' : ', auto-renew is off'}` })) },
   { title: 'Shopify Partner earnings', connected: () => has('SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN'), load: async () => (await transactions()).map((t) => ({ name: `${t.shop ?? 'Shopify'}, ${t.kind}`, url: t.domain ? `https://${t.domain}` : undefined, info: `${t.money ? money(t.money.amount, t.money.currencyCode) : ''} ${timeAgo(t.at)}` })) },

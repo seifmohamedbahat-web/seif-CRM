@@ -2,11 +2,12 @@ import Link from 'next/link';
 import { sql } from '@/lib/db';
 import { pageAccess } from '@/lib/auth';
 import { can } from '@/lib/rbac';
-import { publicUrl } from '@/lib/local';
+import { linksArePublic, publicUrl } from '@/lib/local';
+import { moneySecret, SOURCES, waiting } from '@/lib/money-in';
 import { getSettings } from '@/lib/settings';
 import { Card, CardHead, Empty, PageHeader, Stat, Tag } from '@/components/ui';
 import { QuickAdd } from '@/components/quick-add';
-import { PayMethods, RequestButtons } from '@/components/work-ui';
+import { ArrivalButtons, CheckWallets, CopyButton, PayMethods, RequestButtons } from '@/components/work-ui';
 import { categoryLabel } from '@/lib/profit';
 import { fmtDate, money, sums } from '@/lib/util';
 
@@ -27,6 +28,7 @@ export default async function Finances() {
     (select json_agg(x) from (select currency, sum(amount)::float total from payment_requests where status in ('open','submitted') group by 1) x) waiting` : [];
   const requests = full ? await sql`select r.*, c.name from payment_requests r left join companies c on c.id = r.company_id where r.status in ('open','submitted') order by (r.status = 'submitted') desc, r.created_at desc` : [];
   const expenses = full ? await sql`select * from expenses order by spent_at desc limit 5` : [];
+  const arrivals = full ? await waiting() : [];
   const { methods } = (await getSettings()).payments;
   return (
     <>
@@ -34,10 +36,36 @@ export default async function Finances() {
         actions={edit && <QuickAdd kinds={['payment']} label="Record a payment" />} />
       {full && (
         <>
-          <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="In, last 30 days" value={sums(t.in30, '0 EGP')} /><Stat label="Out, last 30 days" value={sums(t.out30, '0 EGP')} />
             <Stat label="Waiting to be paid" value={sums(t.waiting, '0 EGP')} /><Stat label="In, all time" value={sums(t.in_all, '0 EGP')} />
           </div>
+          <Card className="mb-4">
+            <CardHead title="Money that arrived" sub="Seen on your crypto addresses and in messages from your phone. It counts as income after you add it." right={methods.some((m) => m.type === 'crypto') ? <CheckWallets /> : undefined} />
+            {arrivals.length === 0 ? <Empty title="Nothing new" sub={methods.length ? undefined : 'Add your crypto address below, and set up the phone messages.'} /> : (
+              <ul className="divide-y divide-white/[0.06]">{arrivals.map((m) => (
+                <li key={m.id} className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium tabular-nums">{Number(m.amount)} {m.currency} <span className="font-normal text-white/60">{SOURCES[m.source] ?? m.source}</span></div>
+                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-white/60"><span>{fmtDate(m.arrived_at)}</span>{m.sender && <span className="break-all" dir="ltr">from {m.sender}</span>}{m.request_id && <Tag tone="green">Fits: {m.request_title}{m.request_client ? ` (${m.request_client})` : ''}</Tag>}</div>
+                  </div>
+                  <ArrivalButtons id={m.id} request={m.request_id ? { id: m.request_id, title: m.request_title } : null} />
+                </li>
+              ))}</ul>
+            )}
+            <details className="border-t border-white/[0.07] px-5 py-4 text-sm">
+              <summary className="cursor-pointer text-white/70">Vodafone Cash, InstaPay and Telda: set up your phone once</summary>
+              <div className="mt-3 max-w-2xl space-y-3 text-xs leading-relaxed text-white/70">
+                <p>These apps have no sign-in for other programs, so the CRM reads the message they send you when money arrives. Codes, adverts and money going out are thrown away and never saved.</p>
+                {linksArePublic() ? <>
+                  <div className="flex flex-wrap items-center gap-2"><code className="min-w-0 break-all font-mono text-blue-200" dir="ltr">{publicUrl()}/api/webhooks/money</code><CopyButton text={`${publicUrl()}/api/webhooks/money?secret=${moneySecret()}`}>Copy private address</CopyButton></div>
+                  <p>iPhone: Shortcuts → Automation → Message → contains &quot;جنيه&quot; → Run Immediately → Get Contents of URL: paste the address, Method POST, Request Body JSON, add a text field named text with the message.</p>
+                  <p>Android: in an app that forwards SMS or notifications to a web address, paste the same address and send the message as text. Choose only Vodafone Cash, InstaPay, Telda and your bank as senders.</p>
+                  <p>Keep the address private: anyone who has it can add entries here. They still cannot count as income without you.</p>
+                </> : <p>Your phone can only reach the CRM when it is online. Run <code className="font-mono">npm run online</code> first, then the address and the steps appear here.</p>}
+              </div>
+            </details>
+          </Card>
           <Card className="mb-4">
             <CardHead title="Payment links" sub="Send a link to a client. They pay you directly, then you confirm the money arrived." right={<QuickAdd kinds={['request']} label="New link" className="btn-ghost btn-sm" />} />
             {requests.length === 0 ? <Empty title="No open payment links" sub={methods.length ? undefined : 'Add a payment method below first.'} /> : (

@@ -12,6 +12,7 @@ import { callOwner } from '../integrations/bland';
 import { has } from '../env';
 import { errMsg } from '../util';
 import { notify } from '../notify';
+import { syncWallets } from '../money-in';
 
 export type Stage = 'research' | 'process' | 'send' | 'brief' | 'all';
 
@@ -45,6 +46,7 @@ export async function runStage(stage: Stage) {
   }
   if (stage === 'process' || stage === 'all') {
     await step('ingest', () => syncAllRunning());
+    await step('wallets', () => syncWallets(true));
     await step('calendar', async () => ((await googleStatus()).connected ? syncCalendar() : 'Google not connected'));
     await step('drafts', async () => {
       // Every researched lead with a reachable channel gets a demo + a drafted sequence (cap per day to stay sane).

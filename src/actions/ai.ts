@@ -7,6 +7,7 @@ import { closeOrphans, stopBuild } from '@/lib/claude-code';
 import { assertComputer, openPath } from '@/lib/computer';
 import { buildLeadDemo, buildSite, type CodeOpts } from '@/lib/agents/sites';
 import { studyLead } from '@/lib/agents/study';
+import { findEmails } from '@/lib/agents/leads';
 import { createSheet } from '@/lib/integrations/google';
 import { safe } from './safe';
 
@@ -44,6 +45,14 @@ export async function openFolderAction(id: string) {
 }
 export async function studyLeadAction(id: string) {
   return safe(async () => { await requireAccess('leads', 'edit'); await studyLead(id, true); revalidatePath(`/leads/${id}`); }, 'Studied');
+}
+export async function findEmailsAction(id: string) {
+  return safe(async () => {
+    await requireAccess('leads', 'edit');
+    const n = await findEmails(id);
+    if (!n) throw new Error('No new email was found for this lead');
+    revalidatePath(`/leads/${id}`);
+  }, 'Emails added');
 }
 export async function leadsToSheetAction() {
   return safe(async () => {

@@ -7,14 +7,15 @@ import { sql } from '../db';
 import { can, type Level, type Resource, type Role } from '../rbac';
 import { agentActor, logActivity } from '../activity';
 import { getSettings } from '../settings';
-import { env } from '../env';
+import { vercelReady } from '../env';
 import type { ToolDef } from '../llm';
 import * as gh from '../integrations/github';
 import * as vercel from '../integrations/vercel';
 import * as google from '../integrations/google';
 import { publishLinkedIn } from '../integrations/linkedin';
 import { callOwner } from '../integrations/bland';
-import { startResearch, syncAllRunning, upsertLead } from './leads';
+import { findEmails, startResearch, syncAllRunning, upsertLead } from './leads';
+import { syncWallets, waiting } from '../money-in';
 import { ensureDemo } from './demo';
 import { approveForCompany, approveMessage, createDrafts, sendDueEmails } from './outreach';
 import { writeProposal } from './proposals';
@@ -349,6 +350,16 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    def: { name: 'money_arrived', description: 'Money that reached the owner and is not added to the payments yet: crypto transfers, and Vodafone Cash, InstaPay, Telda or bank messages from the phone. The owner adds it in Finances.', parameters: obj({}) },
+    needs: ['money', 'full'],
+    run: async () => { const { problems } = await syncWallets(true); return { problems, arrived: (await waiting()).map((m) => ({ amount: Number(m.amount), currency: m.currency, via: m.source, from: m.sender, at: m.arrived_at, fits_payment_link: m.request_title })) }; },
+  },
+  {
+    def: { name: 'find_emails', description: 'Find the work email of the owner or manager of a lead that has a website, with Apollo or Hunter. Uses the credits of that account.', parameters: obj({ lead: S('Lead name or id') }, ['lead']) },
+    needs: ['leads', 'edit'],
+    run: async (a, u) => { const c = await findLead(u, a.lead), added = await findEmails(c.id); return { lead: c.name, added }; },
+  },
+  {
     def: { name: 'get_profit', description: 'Money in, project costs, gross profit, running costs and net profit for a month, a year or all time, per currency. "total" joins the currencies in EGP with the rates the owner typed; it is null when a rate is missing.', parameters: obj({ period: S('2026-12, 2026 or all. Default this month') }) },
     needs: ['money', 'full'],
     run: async (a) => profit(str(a.period) || undefined),
@@ -441,9 +452,9 @@ export const TOOLS: Tool[] = [
       const [demo] = await sql`select slug, config from demos where company_id = ${c.id} order by created_at desc limit 1`;
       if (demo) await gh.putFile('clients', repo.full_name, repo.default_branch, 'site.config.json', JSON.stringify(demo.config, null, 2), 'Add demo config from CRM').catch((e) => { created.config_error = errMsg(e); });
       let vercelUrl: string | null = null, vercelName: string | null = null;
-      if (env('VERCEL_TOKEN')) {
+      if (vercelReady()) {
         try { const v = await vercel.createProject(name, repo.full_name); vercelUrl = v.url; vercelName = v.name; } catch (e) { created.vercel_error = errMsg(e); }
-      } else created.vercel_error = 'VERCEL_TOKEN not set';
+      } else created.vercel_error = 'Vercel is not connected';
       let folder: string | null = null;
       try { if ((await google.googleStatus()).connected) folder = (await google.createDriveFolder(`${c.name} — client files`)).webViewLink; } catch (e) { created.drive_error = errMsg(e); }
       const [p] = await sql`insert into client_projects (company_id, name, repo, repo_url, vercel_project, vercel_url, drive_folder_url, created_by)

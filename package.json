@@ -9,7 +9,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "online": "tsx scripts/online.mts",
+    "online": "node --use-system-ca --import tsx scripts/online.mts",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.mts",
     "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed.mts",
     "db:setup": "npm run db:migrate && npm run db:seed",

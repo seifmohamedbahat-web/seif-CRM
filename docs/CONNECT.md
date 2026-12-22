@@ -14,7 +14,7 @@ A phone only installs a page that has an https address, so the CRM has to be onl
 npm run online
 ```
 
-It asks for your Supabase address (hidden while you paste), moves your data there, points this computer at the same database and copies the four settings Vercel needs. Then follow the steps it prints. On the phone: Android Chrome → **Install app**; iPhone Safari → Share → **Add to Home Screen**. After that open Notifications in the CRM and press **Turn on** for that phone.
+It asks for your Supabase address (hidden while you paste), moves your data there, and points this computer at the same database. If you have signed in to the Vercel program (`vercel login`), it then offers to put the CRM online by itself and prints the address. Otherwise it copies the four settings Vercel needs and prints the steps. On the phone: Android Chrome → **Install app**; iPhone Safari → Share → **Add to Home Screen**. After that open Notifications in the CRM and press **Turn on** for that phone.
 
 Videos and computer control stay on your own computer.
 
@@ -41,12 +41,16 @@ A video you publish goes to your TikTok inbox as a draft. You open TikTok, add t
 5. YouTube keeps videos uploaded by a new Google project private until Google has checked the project. You can switch each one to public in YouTube Studio.
 
 ## 4. GitHub (Builder agent edits your site)
+Quickest, on your own computer: Connections → **GitHub: your repos** → **Use this computer's sign-in**. It uses the GitHub sign-in Git already has; nothing is saved. That sign-in reaches all your repos, so use a token when you want to allow fewer.
+
 Two tokens on purpose (https://github.com/settings/personal-access-tokens/new):
 - `GITHUB_TOKEN_HQ` → only your portfolio repo (+ CRM repo): **Contents: R/W, Pull requests: R/W, Deployments: Read, Metadata: Read**.
 - `GITHUB_TOKEN_CLIENTS` → only your clients org: same permissions + **Administration: R/W** (to create repos from your template). If GitHub refuses repo creation with a fine-grained token, use a classic token with `repo` scope for this one.
 Then CRM → **Brand & site**: set *My site* repo (`you/portfolio`) and *Clients* org + template repo. Your portfolio is already connected to Vercel, so every PR gets a preview automatically.
 
 ## 5. Vercel
+Quickest, on your own computer: run `vercel login` once, then Connections → **Vercel** → **Use this computer's sign-in**. Or with a token:
+
 https://vercel.com/account/tokens → create token → `VERCEL_TOKEN` (+ `VERCEL_TEAM_ID` if you use a team). Install the **Vercel GitHub app** on the clients org so new client projects can link to their repos.
 
 ## 6. Email sending (cold outreach)
@@ -62,7 +66,7 @@ On Vercel the outgoing IP changes, so Namecheap works from your computer or from
 ## 8. Supabase projects
 https://supabase.com/dashboard/account/tokens → create a token → Connections → **Supabase (all your projects)**. This only fills My accounts; the CRM's own database is `DATABASE_URL`.
 
-Each row in **Connections** has a **Test** button.
+Each row in **Connections** has a **Test** button, and **Check everything** at the top asks all of them for a real answer.
 
 ## 9. Claude Code (Builder and Demo builder)
 Install Claude Code, run `claude auth login` in a terminal and choose your Claude subscription (or add API credit at platform.claude.com). The CRM finds it by itself. To pay with the Claude key saved in Connections instead, turn that on in AI and voice.
@@ -93,3 +97,12 @@ Same Google connection as step 3. In Google Cloud also enable **Google Sheets AP
 3. Copy the **Account SID** and **Auth Token** into Connections → **impact.com**. They are checked before they are saved.
 
 My accounts then shows your commissions and programs. Ask Seifo “how much did I make from impact.com?” or “give me my Shopify affiliate link”.
+
+## 16. Money that arrives
+Nothing here signs in to your money or can move it. What arrives waits in **Finances → Money that arrived** until you add it as income.
+
+- **Crypto:** Finances → How clients pay you → Crypto wallet → your public receiving address. USDT on TRON (TRC20) and Bitcoin work at once. USDT and USDC on Ethereum need a free Etherscan key. Only the real coin contracts count, because scammers send worthless tokens with the same name.
+- **Vodafone Cash, InstaPay, Telda, banks:** they have no API for personal accounts, but they send a message when money arrives. When the CRM is online, Finances shows a private address. Your phone sends those messages there: on iPhone with a Shortcuts automation, on Android with an app that forwards SMS or notifications. Codes, adverts and money going out are dropped and never saved.
+
+## 17. Apollo
+Create a key at https://app.apollo.io/#/settings/integrations/api, allow people search and people enrichment, and paste it in Connections → **Apollo**. On a lead with its own website press **Find emails**. Searching is free; each email found costs one Apollo credit. A free Apollo account needs a work email address to use the API.

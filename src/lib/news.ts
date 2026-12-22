@@ -4,7 +4,7 @@ import { TZ } from './util';
 
 export type Lang = 'ar-EG' | 'en-US';
 type Facts = {
-  asking: string[]; leads: number; leadNames: string[]; clients: string[]; replies: string[]; done: string[]; failed: string[]; paid: string[];
+  asking: string[]; leads: number; leadNames: string[]; clients: string[]; replies: string[]; done: string[]; failed: string[]; paid: string[]; arrived: string[];
   meetings: { title: string; at: string }[]; due: number; drafts: number; running: number;
 };
 
@@ -18,6 +18,7 @@ export async function facts(since: Date): Promise<Facts> {
     (select coalesce(json_agg(title), '[]') from (select title from notifications where kind = 'agent' and created_at > ${since} and title not like '%failed%' order by created_at desc limit 4) x) done,
     (select coalesce(json_agg(title), '[]') from (select title from notifications where kind = 'agent' and created_at > ${since} and title like '%failed%' order by created_at desc limit 3) x) failed,
     (select coalesce(json_agg(coalesce(c.name, p.title)), '[]') from payment_requests p left join companies c on c.id = p.company_id where p.status = 'submitted') paid,
+    (select coalesce(json_agg(t), '[]') from (select trim_scale(sum(amount)) || ' ' || currency t from money_in where status = 'new' and created_at > ${since} and arrived_at > ${since} group by currency) x) arrived,
     (select coalesce(json_agg(json_build_object('title', title, 'at', to_char(starts_at at time zone ${TZ}, 'HH24:MI')) order by starts_at), '[]') from meetings
       where not cancelled and starts_at > now() - interval '15 minutes' and (starts_at at time zone ${TZ})::date = (now() at time zone ${TZ})::date) meetings,
     (select count(*)::int from followups where done_at is null and due_at < now() + interval '12 hours') due,
@@ -37,6 +38,7 @@ export function tell(f: Facts, name: string, lang: Lang, hour: number): string {
   add(f.clients.length, `عميل جديد: ${j(f.clients)}.`, `New ${f.clients.length === 1 ? 'client' : 'clients'}: ${j(f.clients)}.`);
   add(f.replies.length, `رد عليك ${j(f.replies)}.`, `${j(f.replies)} replied to you.`);
   add(f.paid.length, `${j(f.paid)} بيقول إنه دفع، راجع الفلوس وأكد.`, `${j(f.paid)} says the payment is sent. Check it and confirm.`);
+  add(f.arrived.length, `وصلك فلوس: ${j(f.arrived)}. أكدها من صفحة الفلوس.`, `Money arrived: ${j(f.arrived)}. Confirm it in Finances.`);
   add(f.done.length, `الـ agents خلصوا: ${j(f.done)}.`, `Your agents finished: ${j(f.done)}.`);
   add(f.failed.length, `وفي شغل وقف: ${j(f.failed)}.`, `Something stopped: ${j(f.failed)}.`);
   const fresh = say.length;

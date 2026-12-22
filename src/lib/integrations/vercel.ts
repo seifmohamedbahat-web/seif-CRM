@@ -1,9 +1,11 @@
-import { env } from '../env';
+import { env, signins } from '../env';
+import { vercelCli } from '../computer-login';
 import { jfetch } from './http';
 
 const q = () => (env('VERCEL_TEAM_ID') ? `?teamId=${env('VERCEL_TEAM_ID')}` : '');
+const withTeam = (path: string) => `${path}${path.includes('?') ? q().replace('?', '&') : q()}`;
 const vc = <T>(path: string, init: RequestInit = {}) =>
-  jfetch<T>(`${process.env.VERCEL_API_BASE || 'https://api.vercel.com'}${path}${path.includes('?') ? q().replace('?', '&') : q()}`, {
+  !env('VERCEL_TOKEN') && signins().vercel ? vercelCli<T>(withTeam(path), init.method, init.body as string | undefined) : jfetch<T>(`${process.env.VERCEL_API_BASE || 'https://api.vercel.com'}${withTeam(path)}`, {
     ...init, headers: { authorization: `Bearer ${env('VERCEL_TOKEN')}`, 'content-type': 'application/json', ...(init.headers ?? {}) },
   });
 

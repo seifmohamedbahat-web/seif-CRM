@@ -5,7 +5,7 @@ import { checkPassword, hashPassword, requireAccess, requireUser } from '@/lib/a
 import { logActivity, userActor } from '@/lib/activity';
 import { ROLES, type Role } from '@/lib/rbac';
 import { randomToken } from '@/lib/crypto';
-import { appUrl, env, fromEnv, has } from '@/lib/env';
+import { appUrl, env, fromEnv, has, signins, vercelReady } from '@/lib/env';
 import { getSettings, saveSetting, type Settings } from '@/lib/settings';
 import { safe } from './safe';
 import { activeProvider, chat, claude, claudeError, pick, type Tier } from '@/lib/llm';
@@ -16,6 +16,10 @@ import { loadStoredKeys } from '@/lib/stored-keys';
 import { forgetKeys, isStorable, isStored, storeKeys } from '@/lib/stored-keys';
 import * as apify from '@/lib/integrations/apify';
 import * as hunter from '@/lib/integrations/hunter';
+import * as apollo from '@/lib/integrations/apollo';
+import { claudeCodeReady, testClaudeCode } from '@/lib/claude-code';
+import { findVercel, githubLogin } from '@/lib/computer-login';
+import { syncWallets, transfersTo } from '@/lib/money-in';
 import * as gh from '@/lib/integrations/github';
 import * as vercel from '@/lib/integrations/vercel';
 import * as meta from '@/lib/integrations/meta';
@@ -128,7 +132,9 @@ export async function connectionList(): Promise<Conn[]> {
     { id: 'gemini', name: 'Gemini', group: 'Core', configured: has('GEMINI_API_KEY'), detail: 'Pick any Gemini model for chat, writing or the Builder', env: ['GEMINI_API_KEY'], docs: 'https://aistudio.google.com/apikey' },
     { id: 'openai', name: 'ChatGPT (OpenAI)', group: 'Core', configured: has('OPENAI_API_KEY'), detail: 'After connecting, choose a model in AI and voice', env: ['OPENAI_API_KEY'], docs: 'https://platform.openai.com/api-keys' },
     { id: 'ai_backup', name: 'Groq and OpenRouter', group: 'Core', configured: has('GROQ_API_KEY') || has('OPENROUTER_API_KEY'), detail: 'More models, optional', env: ['GROQ_API_KEY', 'OPENROUTER_API_KEY'], docs: 'https://openrouter.ai/keys' },
+    { id: 'claude_code', name: 'Claude Code (Builder)', group: 'Core', configured: claudeCodeReady(), detail: claudeCodeReady() ? 'Builds sites and demos on this computer. Press Test to see if its sign-in can pay for a build' : isLocal() ? 'Not installed on this computer' : 'Works only when the CRM runs on your computer', env: [], docs: 'https://code.claude.com/docs' },
     { id: 'apify', name: 'Apify (lead scraping)', group: 'Leads', configured: has('APIFY_TOKEN'), detail: 'Google Business, Instagram and LinkedIn lead agents, plus emails from Facebook pages', env: ['APIFY_TOKEN'], free: '$5/month free credit', docs: 'https://console.apify.com/settings/integrations' },
+    { id: 'apollo', name: 'Apollo (decision makers)', group: 'Leads', configured: has('APOLLO_API_KEY'), detail: 'Finds the owner or manager of a lead and their work email, one Apollo credit per email. Press Find emails on a lead that has a website. A free Apollo account needs a work email address to use the API', env: ['APOLLO_API_KEY'], docs: 'https://app.apollo.io/#/settings/integrations/api' },
     { id: 'hunter', name: 'Hunter (email finder)', group: 'Leads', configured: has('HUNTER_API_KEY'), detail: 'Optional. Finds emails for businesses with a domain', env: ['HUNTER_API_KEY'], free: '50 credits/month' },
     { id: 'email', name: 'Email sending', group: 'Outreach', configured: !!emailProvider(), detail: emailProvider() ? `Sending via ${emailProvider()}` : 'Set RESEND_API_KEY or SMTP_*', env: ['RESEND_API_KEY', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS'], free: 'Resend 100/day free', docs: 'https://resend.com/api-keys' },
     { id: 'reply', name: 'Reply webhook', group: 'Outreach', configured: has('REPLY_WEBHOOK_SECRET'), detail: 'POST /api/webhooks/reply with x-webhook-secret', env: ['REPLY_WEBHOOK_SECRET'] },
@@ -138,14 +144,16 @@ export async function connectionList(): Promise<Conn[]> {
     { id: 'google', name: 'Google (Calendar, Meet, Gmail, Drive, Sheets, Docs, YouTube)', group: 'Workspace', configured: g.connected, detail: g.connected ? `Connected as ${g.email}` : has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Ready. Click Connect' : 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'], free: 'Free', docs: 'https://console.cloud.google.com/apis/credentials' },
     { id: 'supabase', name: 'Supabase (all your projects)', group: 'Workspace', configured: has('SUPABASE_ACCESS_TOKEN'), detail: 'Shows your Supabase projects and their state in My accounts', env: ['SUPABASE_ACCESS_TOKEN'], docs: 'https://supabase.com/dashboard/account/tokens' },
     { id: 'namecheap', name: 'Namecheap (domains)', group: 'Workspace', configured: has('NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP'), detail: 'Lists your domains and renewal dates. Turn on API access in Namecheap and whitelist your IP', env: ['NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP'], docs: 'https://ap.www.namecheap.com/settings/tools/apiaccess/' },
-    { id: 'github_hq', name: 'GitHub: your repos', group: 'Builder', configured: has('GITHUB_TOKEN_HQ'), detail: 'Portfolio site + CRM (Builder agent opens PRs)', env: ['GITHUB_TOKEN_HQ'], free: 'Free', docs: 'https://github.com/settings/personal-access-tokens/new' },
+    { id: 'github_hq', name: 'GitHub: your repos', group: 'Builder', configured: has('GITHUB_TOKEN_HQ'), detail: signins().github ? 'Uses the GitHub sign-in of this computer. Your site and CRM; the Builder opens pull requests' : 'Portfolio site + CRM (Builder agent opens PRs)', env: ['GITHUB_TOKEN_HQ'], free: 'Free', docs: 'https://github.com/settings/personal-access-tokens/new' },
     { id: 'github_clients', name: 'GitHub: clients org', group: 'Builder', configured: has('GITHUB_TOKEN_CLIENTS'), detail: 'Client projects only (the only token Client builders can use)', env: ['GITHUB_TOKEN_CLIENTS'], free: 'Free' },
-    { id: 'vercel', name: 'Vercel', group: 'Builder', configured: has('VERCEL_TOKEN'), detail: 'Creates client projects; previews come from the GitHub integration', env: ['VERCEL_TOKEN', 'VERCEL_TEAM_ID'], docs: 'https://vercel.com/account/tokens' },
+    { id: 'vercel', name: 'Vercel', group: 'Builder', configured: vercelReady(), detail: `${signins().vercel && !has('VERCEL_TOKEN') ? 'Uses the Vercel sign-in of this computer. ' : ''}Creates client projects; previews come from the GitHub integration`, env: ['VERCEL_TOKEN', 'VERCEL_TEAM_ID'], docs: 'https://vercel.com/account/tokens' },
     { id: 'meta', name: 'Meta (Instagram + Facebook)', group: 'Social', configured: metaCreds ? true : false, detail: metaCreds ? `Connected: ${metaCreds.pageName ?? 'Page'}${metaCreds.igUsername ? ' · @' + metaCreds.igUsername : ''} (${metaCreds.source})` : 'Publish posts, read follower stats. Use the Connect wizard below', env: ['META_ACCESS_TOKEN', 'META_IG_USER_ID', 'META_PAGE_ID'], free: 'Free', docs: 'https://developers.facebook.com/docs/instagram-platform' },
     { id: 'tiktok', name: 'TikTok (your account)', group: 'Social', configured: tt.connected, detail: tt.connected ? `Connected as ${tt.username ? '@' + tt.username : tt.name}. Reads your videos and sends new ones to your TikTok inbox` : tiktokConfigured() ? 'Ready. Press Connect TikTok' : `Create an app on TikTok for Developers with Login Kit (${isLocal() ? 'Desktop' : 'Web'}), Display API and Content Posting API, add the redirect address shown below, then paste its key and secret`, env: ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'], free: 'Free', docs: 'https://developers.tiktok.com/apps' },
     { id: 'linkedin', name: 'LinkedIn (your account)', group: 'Social', configured: li.connected, detail: li.connected ? `Connected as ${li.name} until ${li.expires?.slice(0, 10)}. Posts to your profile from Content or by asking Seifo` : li.expired ? 'The sign-in expired (LinkedIn allows 60 days). Press Connect again' : linkedinConfigured() ? 'Ready. Press Connect LinkedIn' : 'Create an app on LinkedIn, add the products "Sign In with LinkedIn using OpenID Connect" and "Share on LinkedIn", then paste its Client ID and Secret', env: ['LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET'], free: 'Free', docs: 'https://www.linkedin.com/developers/apps' },
     { id: 'windsor', name: 'Windsor.ai (more stats)', group: 'Social', configured: has('WINDSOR_API_KEY'), detail: 'Analytics from TikTok and other platforms', env: ['WINDSOR_API_KEY'], free: 'Free for 1 source' },
     { id: 'postiz', name: 'Postiz (scheduler)', group: 'Social', configured: has('POSTIZ_URL', 'POSTIZ_API_KEY'), detail: 'Optional: TikTok, LinkedIn, X, YouTube posting', env: ['POSTIZ_URL', 'POSTIZ_API_KEY'], free: 'Self-hosted free' },
+    { id: 'money', name: 'Money messages from your phone', group: 'Money', configured: linksArePublic(), detail: linksArePublic() ? 'Vodafone Cash, InstaPay, Telda and bank messages. Your phone sends them to the address in Finances' : 'Vodafone Cash, InstaPay and Telda have no sign-in for other apps. When the CRM is online, your phone can forward their messages. Steps are in Finances', env: [] },
+    { id: 'etherscan', name: 'Etherscan (Ethereum wallets)', group: 'Money', configured: has('ETHERSCAN_API_KEY'), detail: 'Only for an Ethereum address. TRON (USDT TRC20) and Bitcoin addresses work without a key', env: ['ETHERSCAN_API_KEY'], free: 'Free', docs: 'https://etherscan.io/apidashboard' },
     { id: 'elevenlabs', name: 'ElevenLabs (Seifo\'s voice)', group: 'Voice', configured: has('ELEVENLABS_API_KEY'), detail: 'Natural Arabic and English speech. Without it Seifo uses the browser voice. Choose the voice in AI and voice', env: ['ELEVENLABS_API_KEY'], docs: 'https://elevenlabs.io/app/settings/api-keys' },
     { id: 'bland', name: 'Phone calls (Bland)', group: 'Voice', configured: has('BLAND_API_KEY'), detail: 'Seifo can call your phone (pay-per-minute, opt-in)', env: ['BLAND_API_KEY'] },
   ];
@@ -194,12 +202,16 @@ export async function testConnectionAction(id: string) {
     await requireAccess('team', 'full');
     switch (id) {
       case 'db': { await sql`select 1`; return 'Database reachable'; }
-      case 'llm': { const tiers: Tier[] = ['fast', 'chat', 'code']; const rs = await Promise.all(tiers.map((tier) => chat({ messages: [{ role: 'user', content: 'Reply with the single word OK' }], tier, maxTokens: 10 }))); return `Answered: ${[...new Set(rs.map((r) => r.model))].join(', ')}`; }
+      case 'llm': { const tiers: Tier[] = ['fast', 'chat', 'smart', 'code']; const rs = await Promise.all(tiers.map((tier) => chat({ messages: [{ role: 'user', content: 'Reply with the single word OK' }], tier, maxTokens: 10 }))); return `Answered: ${[...new Set(rs.map((r) => r.model))].join(', ')}`; }
       case 'gemini': case 'openai': case 'ai_backup': {
         const gs = (await listModels()).filter((g) => (id === 'ai_backup' ? ['groq', 'openrouter'] : [id]).includes(g.provider));
         const bad = gs.find((g) => g.error); if (bad) throw new Error(`${bad.name}: ${bad.error}`);
         return gs.map((g) => `${g.name}: ${g.models.length} models`).join(', ');
       }
+      case 'claude_code': return testClaudeCode((await getSettings()).ai.codeOnKey);
+      case 'apollo': { await apollo.health(); return 'Apollo accepts the key'; }
+      case 'etherscan': { await transfersTo('0x000000000000000000000000000000000000dEaD'); return 'Etherscan OK'; }
+      case 'money': { const r = await syncWallets(true); if (r.problems.length) throw new Error(r.problems.join(' · ')); return 'Ready for messages. Crypto addresses checked'; }
       case 'elevenlabs': return `ElevenLabs: ${(await listVoices()).length} voices`;
       case 'shopify': return `Shopify: ${(await transactions()).length} recent transactions`;
       case 'impact': { const p = await impact.programs(); return `impact.com: ${p.filter((x) => /^active$/i.test(x.status)).length} active programs`; }
@@ -219,6 +231,34 @@ export async function testConnectionAction(id: string) {
       default: if (!env('X')) return 'Configured (key present). No live ping available for this one.'; return '';
     }
   });
+}
+
+/** Asks every connected service at once. The browser sends actions one by one, so this is a single one. */
+export async function checkAllAction() {
+  return safe(async () => {
+    await requireAccess('team', 'full');
+    const on = (await connectionList()).filter((c) => c.configured);
+    return Promise.all(on.map(async (c) => { const r = await testConnectionAction(c.id); return { id: c.id, name: c.name, ok: r.ok, text: r.ok ? String(r.data ?? 'OK') : r.error }; }));
+  });
+}
+
+/** Turns the GitHub or Vercel sign-in of this computer on or off for the CRM. */
+export async function useSigninAction(which: 'github' | 'vercel', on: boolean) {
+  return safe(async () => {
+    const me = await requireAccess('team', 'full');
+    if (which !== 'github' && which !== 'vercel') throw new Error('Unknown sign-in');
+    if (!isLocal()) throw new Error('This works only when the CRM runs on your computer. Online, paste a token.');
+    if (on && which === 'github' && !(await githubLogin())) throw new Error('Git on this computer is not signed in to GitHub. Sign in with GitHub Desktop once, then press this again.');
+    if (on && which === 'vercel' && !findVercel()) throw new Error('The Vercel program is not on this computer. Paste a VERCEL_TOKEN instead.');
+    const now = (await getSettings()).signins;
+    const save = async (v: boolean) => { await saveSetting('signins', { ...now, [which]: v }); await loadStoredKeys(true); };
+    await save(on);
+    let who = '';
+    if (on) try { who = which === 'github' ? (await gh.me('hq')).login : (await vercel.user()).user.username; } catch (e) { await save(false); throw e; }
+    await logActivity(userActor(me), `${on ? 'connected' : 'disconnected'} the ${which === 'github' ? 'GitHub' : 'Vercel'} sign-in of this computer`, 'integration');
+    revalidatePath('/', 'layout');
+    return who;
+  }, on ? 'Connected' : 'Disconnected');
 }
 
 // ───── Builder: change requests ─────

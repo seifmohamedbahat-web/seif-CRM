@@ -4,7 +4,7 @@ import { Check, ExternalLink, Loader2, PlugZap, Undo2, Eye } from 'lucide-react'
 import { ActionButton, ActionForm } from './action';
 import { Tag } from './ui';
 import { useToast } from './toast';
-import { changeRequestAction, connectMetaAction, disconnectMetaAction, forgetKeysAction, saveKeysAction, testConnectionAction, type Conn } from '@/actions/admin';
+import { changeRequestAction, checkAllAction, connectMetaAction, disconnectMetaAction, forgetKeysAction, saveKeysAction, testConnectionAction, useSigninAction, type Conn } from '@/actions/admin';
 import { syncSocialAction, updateProjectAction, weeklyReportAction } from '@/actions/crm';
 
 export type CR = { id: string; scope: string; repo: string; pr_number: number; pr_url: string; title: string; status: string; preview_url: string | null; created_by: string | null; created_at: string };
@@ -24,6 +24,33 @@ export function ChangeRequestRow({ c, canAct }: { c: CR; canAct: boolean }) {
     </li>
   );
 }
+
+/** Really calls every connected service and says which ones answer. */
+export function CheckAll({ count }: { count: number }) {
+  const [done, setDone] = useState<{ id: string; name: string; ok: boolean; text: string }[]>([]);
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true); setDone([]);
+    const r = await checkAllAction().catch(() => ({ ok: false as const, error: 'The CRM did not answer' }));
+    setBusy(false);
+    if (r.ok) setDone(r.data ?? []); else toast(r.error, false);
+  };
+  const bad = done.filter((r) => !r.ok).length;
+  return (
+    <section className="card p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><h2 className="text-sm font-semibold">Check everything</h2><p className="mt-0.5 text-xs text-muted" aria-live="polite">{busy ? 'Checking… this can take a minute' : done.length ? (bad ? `${done.length - bad} work, ${bad} need you` : `All ${done.length} work`) : `Asks all ${count} connected services for a real answer.`}</p></div>
+        <button className="btn-primary btn-sm" disabled={busy} onClick={run}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlugZap className="h-3.5 w-3.5" />}Check</button>
+      </div>
+      {done.length > 0 && <ul className="mt-4 space-y-2 text-sm">{done.map((c) => <li key={c.id} className="flex flex-col gap-0.5 sm:flex-row sm:gap-3"><span className="shrink-0 sm:w-64">{c.name}</span><span className={`min-w-0 break-words ${c.ok ? 'text-emerald-300' : 'text-red-300'}`}>{c.text}</span></li>)}</ul>}
+    </section>
+  );
+}
+
+export const SigninButton = ({ which, on }: { which: 'github' | 'vercel'; on: boolean }) => (
+  <ActionButton className={on ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} run={() => useSigninAction(which, !on)}>{on ? 'Stop using this computer’s sign-in' : 'Use this computer’s sign-in'}</ActionButton>
+);
 
 export function ConnRow({ c, extra }: { c: Conn; extra?: React.ReactNode }) {
   const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);

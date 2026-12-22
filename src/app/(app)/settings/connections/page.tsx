@@ -4,9 +4,11 @@ import { connectionList } from '@/actions/admin';
 import { googleConfigured } from '@/lib/integrations/google';
 import { linkedinConfigured, linkedinRedirect } from '@/lib/integrations/linkedin';
 import { tiktokConfigured, tiktokRedirect } from '@/lib/integrations/tiktok';
-import { appUrl, env } from '@/lib/env';
+import { appUrl, env, fromEnv, signins } from '@/lib/env';
+import { isLocal } from '@/lib/local';
+import { isStored } from '@/lib/stored-keys';
 import { Card, CardHead, PageHeader } from '@/components/ui';
-import { ConnRow, MetaWizard } from '@/components/misc-ui';
+import { CheckAll, ConnRow, MetaWizard, SigninButton } from '@/components/misc-ui';
 
 export const metadata = { title: 'Connections' };
 export const dynamic = 'force-dynamic';
@@ -23,11 +25,12 @@ export default async function Connections({ searchParams }: { searchParams: Prom
       {sp.connected && <div className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">Connected: {sp.connected}</div>}
       {sp.error && <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{sp.error}</div>}
       <div className="space-y-4">
+        <CheckAll count={done} />
         {groups.map(([g, items]) => (
           <Card key={g}>
             <CardHead title={g} />
             <ul className="divide-y divide-white/[0.06]">
-              {items!.map((c) => <ConnRow key={c.id} c={c} extra={c.id === 'google' && googleConfigured() ? <Link href="/api/google/connect" prefetch={false} className="btn-primary btn-sm">{c.configured ? 'Reconnect' : 'Connect Google'}</Link> : c.id === 'tiktok' && tiktokConfigured() ? <Link href="/api/tiktok/connect" prefetch={false} className="btn-primary btn-sm">{c.configured ? 'Reconnect' : 'Connect TikTok'}</Link> : c.id === 'linkedin' && linkedinConfigured() ? <Link href="/api/linkedin/connect" prefetch={false} className="btn-primary btn-sm">{c.configured ? 'Reconnect' : 'Connect LinkedIn'}</Link> : undefined} />)}
+              {items!.map((c) => <ConnRow key={c.id} c={c} extra={isLocal() && (c.id === 'github_hq' || c.id === 'vercel') && !['GITHUB_TOKEN_HQ', 'VERCEL_TOKEN'].some((k) => c.env.includes(k) && (fromEnv(k) || isStored(k))) ? <SigninButton which={c.id === 'vercel' ? 'vercel' : 'github'} on={signins()[c.id === 'vercel' ? 'vercel' : 'github']} /> : c.id === 'google' && googleConfigured() ? <Link href="/api/google/connect" prefetch={false} className="btn-primary btn-sm">{c.configured ? 'Reconnect' : 'Connect Google'}</Link> : c.id === 'tiktok' && tiktokConfigured() ? <Link href="/api/tiktok/connect" prefetch={false} className="btn-primary btn-sm">{c.configured ? 'Reconnect' : 'Connect TikTok'}</Link> : c.id === 'linkedin' && linkedinConfigured() ? <Link href="/api/linkedin/connect" prefetch={false} className="btn-primary btn-sm">{c.configured ? 'Reconnect' : 'Connect LinkedIn'}</Link> : undefined} />)}
             </ul>
           </Card>
         ))}

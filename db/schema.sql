@@ -440,3 +440,20 @@ alter table social_posts enable row level security;
 
 -- A project cost (direct) comes off gross profit; everything else comes off net profit.
 alter table expenses add column if not exists direct boolean not null default false;
+
+-- ── Money that arrived: seen on a public blockchain, or in a message your phone forwarded. It counts only after you add it. ──
+create table if not exists money_in (
+  id uuid primary key default gen_random_uuid(),
+  external_id text not null unique,
+  source text not null,
+  amount numeric not null check (amount > 0),
+  currency text not null,
+  sender text,
+  ref text,
+  arrived_at timestamptz not null default now(),
+  status text not null default 'new' check (status in ('new','added','ignored')),
+  payment_id uuid references payments(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists money_in_status_idx on money_in(status, arrived_at desc);
+alter table money_in enable row level security;

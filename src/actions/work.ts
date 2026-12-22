@@ -17,6 +17,7 @@ import { cleanCategory } from '@/lib/profit';
 import { safe } from './safe';
 import { markClient } from '@/lib/clients';
 import { notify } from '@/lib/notify';
+import { addArrival, settleRequest, syncWallets } from '@/lib/money-in';
 
 const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const refresh = () => revalidatePath('/', 'layout');
@@ -217,15 +218,33 @@ export async function createPaymentRequestAction(fd: FormData) {
 export async function confirmPaymentRequestAction(id: string) {
   return safe(async () => {
     const u = await requireAccess('money', 'full');
-    const [r] = await sql`with q as (update payment_requests set status = 'paid', paid_at = now() where id = ${id} and status in ('open','submitted') returning *)
-      insert into payments (company_id, kind, amount, currency, method, note, logged_by) select company_id, kind, amount, currency, payer_method, concat_ws(' · ', title, payer_ref), ${u.name} from q returning company_id, kind`;
-    if (!r) throw new Error('This request is already closed');
-    if (r.company_id) await markClient(r.company_id);
-    if (r.company_id) await sql`update companies set updated_at = now(), status = case when ${r.kind} = 'balance' then 'paid_full' when ${r.kind} = 'deposit' and status in ('new','researched','demo_ready','contacted','followup_1','followup_2','replied','meeting_booked','meeting_confirmed') then 'deposit_paid' else status end where id = ${r.company_id}`;
+    const r = await settleRequest(id, u.name);
     await logActivity(userActor(u), 'confirmed a payment', 'company', r.company_id ?? undefined);
     refresh();
   }, 'Payment recorded');
 }
+/** Money that arrived becomes a payment: for the payment link it fits, or as other income. */
+export async function addArrivalAction(id: string, requestId: string | null) {
+  return safe(async () => {
+    const u = await requireAccess('money', 'full');
+    if (!UUID.test(id) || (requestId && !UUID.test(requestId))) throw new Error('Not found');
+    const company = await addArrival(id, u.name, { requestId });
+    await logActivity(userActor(u), 'added money that arrived', 'company', company ?? undefined);
+    refresh();
+  }, 'Added to your payments');
+}
+export async function ignoreArrivalAction(id: string) {
+  return safe(async () => { await requireAccess('money', 'full'); await sql`update money_in set status = 'ignored' where id = ${id} and status = 'new'`; refresh(); }, 'Hidden');
+}
+export async function checkWalletsAction() {
+  return safe(async () => {
+    await requireAccess('money', 'full');
+    const r = await syncWallets(true);
+    refresh();
+    if (r.problems.length) throw new Error(r.problems.join(' · '));
+  }, 'Checked');
+}
+
 export async function cancelPaymentRequestAction(id: string) {
   return safe(async () => { await requireAccess('money', 'full'); await sql`update payment_requests set status = 'cancelled' where id = ${id} and status in ('open','submitted')`; refresh(); }, 'Link closed');
 }

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ActionButton, ActionForm } from './action';
 import { Field } from './ui';
 import { useToast } from './toast';
-import { cancelMeetingAction, cancelPaymentRequestAction, confirmPaymentRequestAction, followupDoneAction, savePayMethodsAction, setClientAction, snoozeFollowupAction, submitPaymentAction, syncCalendarAction } from '@/actions/work';
+import { addArrivalAction, cancelMeetingAction, checkWalletsAction, ignoreArrivalAction, cancelPaymentRequestAction, confirmPaymentRequestAction, followupDoneAction, savePayMethodsAction, setClientAction, snoozeFollowupAction, submitPaymentAction, syncCalendarAction } from '@/actions/work';
 import { PAY_TYPES, type PayMethod, type PayType } from '@/lib/payments';
 
 export const FollowupButtons = ({ id }: { id: string }) => (
@@ -24,6 +24,17 @@ export function RequestButtons({ id, url }: { id: string; url: string }) {
       <CopyButton text={url}>Copy link</CopyButton>
       <ActionButton className="btn-primary btn-sm" confirm="Did you see this money arrive in your own app? This records the payment." run={() => confirmPaymentRequestAction(id)}>Money arrived</ActionButton>
       <ActionButton confirm="Close this link? The client can no longer use it." run={() => cancelPaymentRequestAction(id)}>Close</ActionButton>
+    </div>
+  );
+}
+
+export const CheckWallets = () => <ActionButton run={checkWalletsAction}>Check wallets now</ActionButton>;
+export function ArrivalButtons({ id, request }: { id: string; request: { id: string; title: string } | null }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {request && <ActionButton className="btn-primary btn-sm" run={() => addArrivalAction(id, request.id)}>It pays this link</ActionButton>}
+      <ActionButton className={request ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} run={() => addArrivalAction(id, null)}>{request ? 'Other income' : 'Add as income'}</ActionButton>
+      <ActionButton run={() => ignoreArrivalAction(id)}>Not income</ActionButton>
     </div>
   );
 }

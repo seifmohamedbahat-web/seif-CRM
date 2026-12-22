@@ -50,6 +50,31 @@ export function friendly(msg: string): string {
   return msg;
 }
 
+/** Asks Claude Code for one word with the same sign-in a build uses. Costs next to nothing. */
+export function testClaudeCode(useKey: boolean): Promise<string> {
+  const exe = findClaude();
+  if (!isLocal() || !exe) return Promise.reject(new Error('Claude Code works only on your computer, with Claude Code installed.'));
+  if (useKey && !env('ANTHROPIC_API_KEY')) return Promise.reject(new Error('Claude Code is set to pay with a Claude API key, and there is none in Connections.'));
+  const js = /\.[cm]?js$/.test(exe);
+  return new Promise((ok, no) => {
+    const child = spawn(js ? process.execPath : exe, [...(js ? [exe] : []), '-p', '--output-format', 'json', '--model', 'haiku', '--tools', '', '--setting-sources', '', '--strict-mcp-config'], { env: childEnv(useKey), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    const timer = setTimeout(() => child.kill(), 60_000);
+    child.stdout.setEncoding('utf8').on('data', (d: string) => { out += d; });
+    child.stderr.setEncoding('utf8').on('data', (d: string) => { err += d; });
+    child.on('error', (e) => { clearTimeout(timer); no(e); });
+    child.on('close', () => {
+      clearTimeout(timer);
+      let r: { is_error?: boolean; result?: string } | null = null;
+      try { r = JSON.parse(out.slice(out.indexOf('{'))); } catch { /* it stopped before answering */ }
+      if (r && !r.is_error) ok(`Claude Code answered, paid with ${useKey ? 'your Claude API key' : 'its own sign-in'}`);
+      else no(new Error(friendly(r?.result || err.trim().slice(-300) || 'Claude Code gave no answer in a minute')));
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end('Reply with the single word OK');
+  });
+}
+
 const running: Map<string, ChildProcess> = ((globalThis as { __ccRuns?: Map<string, ChildProcess> }).__ccRuns ??= new Map());
 const RULES = {
   site: 'You build complete, modern, responsive websites for small businesses. Work only in the current folder. Plain HTML, CSS and JavaScript that open directly from index.html; no build step, no frameworks. Real, specific copy; never invent reviews, prices, awards or statistics. Accessible, fast, mobile first. No gradients, no emoji icons, no generic AI look.',

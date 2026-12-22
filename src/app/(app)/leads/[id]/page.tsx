@@ -13,7 +13,8 @@ import { CLIENT_STATUSES } from '@/lib/clients';
 import { approveMessageAction, approveSequenceAction, rejectMessageAction } from '@/actions/crm';
 import { fmtDate, money } from '@/lib/util';
 import { LeadDemoBuilder } from '@/components/ai-ui';
-import { studyLeadAction } from '@/actions/ai';
+import { findEmailsAction, studyLeadAction } from '@/actions/ai';
+import { has } from '@/lib/env';
 import { claudeCodeReady } from '@/lib/claude-code';
 import type { Study } from '@/lib/agents/study';
 
@@ -90,6 +91,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               {c.maps_url && <div className="flex items-center gap-2.5"><span className="w-20 shrink-0 text-white/60">Address</span><a href={c.maps_url} target="_blank" rel="noreferrer" className="truncate hover:text-blue-300">{c.address ?? 'Google Maps'}</a></div>}
               {c.rating && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Rating</span><span>{Number(c.rating).toFixed(1)} <span className="text-white/60">({c.reviews_count ?? 0} reviews)</span></span></div>}
               <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Website</span><span className="text-white/60">{c.has_website ? c.website : 'No website'}</span></div>
+              {canEdit && c.has_website && (has('APOLLO_API_KEY') || has('HUNTER_API_KEY')) && <ActionButton run={findEmailsAction.bind(null, id)}>Find emails</ActionButton>}
               <div className="text-xs text-white/60">Language: <span className="text-white/60">{c.language}</span> · Channel: <span className="text-white/60">{c.channel_pref}</span></div>
               {c.bio && <p dir="auto" className="rounded-lg bg-white/[0.03] p-3 text-xs leading-relaxed text-white/60">{c.bio}</p>}
             </dl>

@@ -2,6 +2,8 @@ import { sql } from '../db';
 import { logActivity, agentActor, type Actor } from '../activity';
 import * as apify from '../integrations/apify';
 import { domainEmails } from '../integrations/hunter';
+import { decisionMakers } from '../integrations/apollo';
+import { has } from '../env';
 import { errMsg, extractEmails, extractPhone, isRealWebsite } from '../util';
 import type { LeadMode } from '../settings';
 import { studyAndDraft } from './study';
@@ -244,11 +246,19 @@ export async function syncAllRunning() {
   return out;
 }
 
-export async function enrichWithHunter(companyId: string) {
+/** Work emails for a lead that has a website: the people who decide (Apollo), then the addresses of the domain (Hunter). */
+export async function findEmails(companyId: string): Promise<number> {
+  if (!has('APOLLO_API_KEY') && !has('HUNTER_API_KEY')) throw new Error('Connect Apollo or Hunter in Connections first');
   const [c] = await sql`select website from companies where id = ${companyId}`;
-  if (!c?.website || !isRealWebsite(c.website)) return 0;
+  if (!c?.website || !isRealWebsite(c.website)) throw new Error('This lead has no website of its own, so there is no domain to search');
   const domain = new URL(c.website.startsWith('http') ? c.website : `https://${c.website}`).hostname.replace(/^www\./, '');
-  const found = await domainEmails(domain);
-  for (const f of found) await sql`insert into contacts (company_id, email, role, email_status, is_primary) values (${companyId}, ${f.email}, ${f.position ?? null}, 'unknown', false)`;
-  return found.length;
+  let found: { name?: string | null; email: string; position?: string | null; verified?: boolean }[] = [], problem: unknown;
+  if (has('APOLLO_API_KEY')) found = await decisionMakers(domain).catch((e) => { problem = e; return []; });
+  if (!found.length && has('HUNTER_API_KEY')) found = await domainEmails(domain).catch((e) => { problem = e; return []; });
+  if (!found.length && problem) throw problem;
+  let added = 0;
+  for (const f of found) added += (await sql`insert into contacts (company_id, name, email, role, email_status, is_primary)
+    select ${companyId}, ${f.name ?? null}, ${f.email}, ${f.position ?? null}, ${f.verified ? 'valid' : 'unknown'}, not exists (select 1 from contacts where company_id = ${companyId} and email is not null)
+    where not exists (select 1 from contacts where company_id = ${companyId} and lower(email) = lower(${f.email}))`).count;
+  return added;
 }

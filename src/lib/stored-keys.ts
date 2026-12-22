@@ -2,12 +2,14 @@
 // `integrations` table as provider = 'key:<NAME>'. They are never sent back to the browser.
 import { sql } from './db';
 import { decrypt, encrypt } from './crypto';
-import { storedKeys } from './env';
+import { signins, storedKeys } from './env';
+import { isLocal } from './local';
+import { githubLogin } from './computer-login';
 
 /** Only these may be stored from the UI. Core secrets (DATABASE_URL, AUTH_SECRET, CRON_SECRET, SETUP_TOKEN) stay env-only. */
 export const STORABLE = [
   'ANTHROPIC_API_KEY', 'PUBLIC_URL',
-  'APIFY_TOKEN', 'HUNTER_API_KEY',
+  'APIFY_TOKEN', 'HUNTER_API_KEY', 'APOLLO_API_KEY', 'ETHERSCAN_API_KEY',
   'RESEND_API_KEY', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'REPLY_WEBHOOK_SECRET',
   'CAL_WEBHOOK_SECRET', 'CAL_BOOKING_URL',
   'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET', 'TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET',
@@ -21,6 +23,7 @@ export const isStorable = (k: string) => (STORABLE as readonly string[]).include
 
 const TTL = 15_000; // other server instances pick up a change within this window
 let loadedAt = 0;
+let saved = new Set<string>();
 
 export async function loadStoredKeys(force = false) {
   if (!force && Date.now() - loadedAt < TTL) return;
@@ -31,9 +34,13 @@ export async function loadStoredKeys(force = false) {
     if (!isStorable(name)) continue;
     try { next[name] = decrypt(r.secret); } catch { console.warn(`Stored key ${name} cannot be decrypted (AUTH_SECRET changed?). Paste it again.`); }
   }
+  saved = new Set(Object.keys(next));
+  const set = Object.fromEntries((await sql`select key, value from settings where key in ('ai', 'signins')`).map((r) => [r.key, r.value]));
+  const allowed = isLocal() ? set.signins : null; // the sign-ins belong to this computer, never to the online copy
+  Object.assign(signins(), { github: !!allowed?.github, vercel: !!allowed?.vercel });
+  if (allowed?.github && !next.GITHUB_TOKEN_HQ) { const t = await githubLogin(); if (t) next.GITHUB_TOKEN_HQ = t; }
   globalThis.__storedKeys = next;
-  const [ai] = await sql`select value from settings where key = 'ai'`;
-  globalThis.__aiChoices = ai?.value ?? {};
+  globalThis.__aiChoices = set.ai ?? {};
   loadedAt = Date.now();
 }
 
@@ -51,4 +58,4 @@ export async function forgetKeys(names: string[]) {
   await loadStoredKeys(true);
 }
 
-export const isStored = (k: string) => !!storedKeys()[k];
+export const isStored = (k: string) => saved.has(k) && !!storedKeys()[k];

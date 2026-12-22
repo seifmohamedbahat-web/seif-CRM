@@ -7,6 +7,10 @@ declare global {
 /** Keys pasted in Connections, decrypted into memory by loadStoredKeys(). Real env vars always win. */
 export const storedKeys = () => (globalThis.__storedKeys ??= {});
 
+/** The sign-ins of this computer the owner allowed in Connections. Refreshed by loadStoredKeys(). */
+export const signins = () => ((globalThis as { __signins?: { github: boolean; vercel: boolean } }).__signins ??= { github: false, vercel: false });
+export const vercelReady = () => has('VERCEL_TOKEN') || signins().vercel;
+
 export const env = (k: string) => (process.env[k] ?? '').trim() || (storedKeys()[k] ?? '');
 export const fromEnv = (k: string) => (process.env[k] ?? '').trim().length > 0;
 export const has = (...keys: string[]) => keys.every((k) => env(k).length > 0);

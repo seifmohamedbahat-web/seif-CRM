@@ -1,11 +1,13 @@
 // `npm run online`: gets the CRM ready for your phone. It moves your data to your own Supabase project, points this computer at it,
-// and copies the settings Vercel needs to the clipboard. You paste both secrets yourself; nothing is printed or sent anywhere else.
+// and, if you say yes, puts it online on your own Vercel account. You paste the database address yourself; secrets are never printed.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
 import postgres from 'postgres';
 import { applySchema } from '../src/lib/apply-schema';
 import { schemaOptions } from '../src/lib/db-schema';
+import { findVercel } from '../src/lib/computer-login';
 
 const fail = (m: string): never => { console.error(`\n✖ ${m}`); process.exit(1); };
 if (!existsSync('.env.local')) fail('Open the CRM once first (the desktop icon, or npm run local).');
@@ -27,6 +29,13 @@ async function secret(ask: string): Promise<string> {
     };
     process.stdin.on('data', on);
   });
+}
+
+async function line(ask: string): Promise<string> {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const v = await new Promise<string>((ok) => { rl.question(ask, ok); rl.once('close', () => ok('')); });
+  rl.close();
+  return v.trim();
 }
 
 let url = process.env.DATABASE_URL ?? '';
@@ -90,7 +99,44 @@ if (!process.env.SETUP_TOKEN) { process.env.SETUP_TOKEN = randomBytes(24).toStri
 writeFileSync('.env.local', file);
 console.log('✔ This computer uses Supabase from the next start');
 
-const block = [['DATABASE_URL', url], ['AUTH_SECRET', process.env.AUTH_SECRET], ['CRON_SECRET', process.env.CRON_SECRET], ['SETUP_TOKEN', process.env.SETUP_TOKEN]].map(([k, v]) => `${k}=${v}`).join('\n');
+const vars = [['DATABASE_URL', url], ['AUTH_SECRET', process.env.AUTH_SECRET], ['CRON_SECRET', process.env.CRON_SECRET], ['SETUP_TOKEN', process.env.SETUP_TOKEN]] as [string, string][];
+const phone = `On the phone: open that address, log in${owners ? ' with the same email and password' : ''}, then Install app (Android) or Share → Add to Home Screen (iPhone).
+Close the CRM window and open it again from its icon to switch to Supabase.`;
+
+// ── Vercel: with the sign-in of its own program, the rest needs no copying. ──
+const cli = findVercel(), NAME = 'seif-crm';
+/** Runs the Vercel program. The certificates of Windows are trusted, because antivirus programs that check HTTPS add theirs there. */
+const vercel = (args: string[], o: { input?: string; show?: boolean } = {}) => {
+  const r = spawnSync(process.execPath, [cli!, ...args], { input: o.input ?? '', encoding: 'utf8', stdio: ['pipe', 'pipe', o.show ? 'inherit' : 'pipe'], env: { ...process.env, NODE_USE_SYSTEM_CA: '1' } });
+  return { ok: r.status === 0, out: r.stdout ?? '', err: `${r.stderr ?? ''}${r.stdout ?? ''}` };
+};
+const who = cli ? vercel(['whoami']) : null;
+if (who?.ok && /^y/i.test(await line(`\nPut the CRM online now with your Vercel account "${who.out.trim().split('\n').at(-1)}"? It becomes the project "${NAME}", and only people with an account in the CRM can log in. [y/N] `))) {
+  const need = (r: { ok: boolean; err: string }, what: string) => { if (!r.ok) fail(`Vercel stopped at "${what}": ${r.err.trim().slice(-400)}\nYour data is safe in Supabase. Run this again after fixing it.`); };
+  const project = () => { const r = vercel(['api', `/v9/projects/${NAME}`, '--raw']); try { return r.ok ? JSON.parse(r.out) : null; } catch { return null; } };
+  if (!project()) {
+    // Joined to GitHub, so every later push goes online by itself. Without access to the repo it is made without that.
+    const make = (git: boolean) => vercel(['api', '/v10/projects', '--raw', '-X', 'POST', '--input', '-'], { input: JSON.stringify({ name: NAME, framework: 'nextjs', ...(git ? { gitRepository: { type: 'github', repo: 'seifmohamedbahat-web/seif-CRM' } } : {}) }) });
+    if (!make(true).ok) { need(make(false), 'create the project'); console.log('• Not joined to GitHub. After an update, run npm run online again.'); }
+  }
+  // Written here instead of `vercel link`, which can replace .env.local with the settings it downloads.
+  const p = project();
+  if (!p?.id) fail('The Vercel project could not be opened. Run this again.');
+  mkdirSync('.vercel', { recursive: true });
+  writeFileSync('.vercel/project.json', JSON.stringify({ projectId: p.id, orgId: p.accountId, projectName: NAME }));
+  for (const [k, v] of vars) need(vercel(['env', 'add', k, 'production', '--force', '--sensitive', '--yes'], { input: v }), `save ${k}`);
+  console.log('✔ Settings saved in Vercel. Building, about three minutes…');
+  need(vercel(['deploy', '--prod', '--yes'], { show: true }), 'build');
+  const names: string[] = project()?.targets?.production?.alias ?? [];
+  const site = names.filter((n) => n.endsWith('.vercel.app')).sort((x, y) => x.length - y.length)[0] ?? names[0];
+  if (!site) fail('It is online, but its address was not found. Open vercel.com, copy it, and paste it in Connections → Public address.');
+  set('PUBLIC_URL', `https://${site}`); writeFileSync('.env.local', file);
+  const up = await fetch(`https://${site}/login`).then((r) => r.status, () => 0);
+  console.log(`\n✔ Online: https://${site}${up === 200 ? '' : ` (it answered ${up || 'nothing'}; open it and check)`}\n\n${phone}`);
+  process.exit(0);
+}
+
+const block = vars.map(([k, v]) => `${k}=${v}`).join('\n');
 const clip = process.platform === 'win32' ? 'clip' : process.platform === 'darwin' ? 'pbcopy' : null;
 const ok = clip && !process.argv.includes('--no-clipboard') && spawnSync(clip, { input: block }).status === 0;
 console.log(ok ? '✔ The settings for Vercel are on your clipboard. They are secrets: paste them only in Vercel, then copy something else.' : '• Copy DATABASE_URL, AUTH_SECRET, CRON_SECRET and SETUP_TOKEN from .env.local into Vercel yourself.');
@@ -100,6 +146,5 @@ Next:
 2. Open Environment Variables, click the first Key box and press Ctrl+V. All four fill in.
 3. Press Deploy, and copy the address you get.
 4. In the CRM on this computer: Connections → Public address → paste it.
-5. On the phone open that address, log in${owners ? ' with the same email and password' : ''}, then Install app (Android) or Share → Add to Home Screen (iPhone).
-Close the CRM window and open it again from its icon to switch to Supabase.`);
+5. ${phone}`);
 process.exit(0);

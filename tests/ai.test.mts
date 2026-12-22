@@ -50,7 +50,10 @@ after(async () => { await sql.end(); await server.stop(); await db.close(); });
 const until = async (fn: () => Promise<boolean>) => { for (let i = 0; i < 100; i++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 100)); } throw new Error('timed out'); };
 
 test('any model can be picked per call or per job, and only when its key exists', async () => {
+  assert.equal(llm.pick('chat').provider, 'claude_code'); // found on this computer, so no key is needed
+  process.env.CLAUDE_CODE_PATH += '.gone';
   assert.equal(llm.pick('chat').provider, 'template');
+  process.env.CLAUDE_CODE_PATH = process.env.CLAUDE_CODE_PATH!.replace('.gone', '');
   process.env.GEMINI_API_KEY = 'g'; process.env.OPENAI_API_KEY = 'o';
   assert.equal(llm.activeProvider(), 'gemini');
   assert.deepEqual(llm.pick('chat', 'openai:some-model'), { provider: 'openai', model: 'some-model' });
@@ -65,6 +68,7 @@ test('any model can be picked per call or per job, and only when its key exists'
   await llm.chat({ messages: [{ role: 'user', content: 'hi' }], tier: 'chat', choice: 'gemini:gemini-x' });
   assert.equal(calls.at(-1)!.body.model, 'gemini-x');
   delete process.env.GEMINI_API_KEY; delete process.env.OPENAI_API_KEY; globalThis.__aiChoices = {};
+  process.env.LLM_PROVIDER = 'template'; // the fake Claude Code below only builds sites, it does not write
 });
 
 test('email leads: several businesses in one search, emails read from Facebook, then studied and drafted', async () => {
@@ -234,7 +238,7 @@ test('LinkedIn: the sign-in is stored encrypted, posts wait for Confirm, and an 
 test('emails are held while their links only open on this computer', async () => {
   const { sendDueEmails } = await import('../src/lib/agents/outreach');
   const { withPublicLinks } = await import('../src/lib/local');
-  Object.assign(process.env, { RESEND_API_KEY: 'r', OUTREACH_FROM: 'T <t@example.test>' });
+  await sql`insert into integrations (provider, meta, status) values ('google', '{"email":"t@example.test"}', 'connected') on conflict (provider) do update set meta = excluded.meta, status = 'connected'`;
   const n = calls.length;
   assert.match((await sendDueEmails(me)).note ?? '', /own computer/);
   assert.equal(calls.length, n);

@@ -55,7 +55,7 @@ export const DEFAULTS: Settings = {
   },
   outreach: {
     autoApprove: false,
-    dailyEmailCap: 30,
+    dailyEmailCap: 15,
     senderName: 'Seif Mohamed',
     footerAddress: 'Seif Mohamed · Web developer · Alexandria, Egypt',
     followupDays: [3, 7],

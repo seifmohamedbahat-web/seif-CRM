@@ -61,8 +61,12 @@ Quickest, on your own computer: run `vercel login` once, then Connections → **
 
 https://vercel.com/account/tokens → create token → `VERCEL_TOKEN` (+ `VERCEL_TEAM_ID` if you use a team). Install the **Vercel GitHub app** on the clients org so new client projects can link to their repos.
 
-## 6. Email sending (cold outreach)
-Resend free (100/day): verify a **separate lookalike domain** → `RESEND_API_KEY` + `OUTREACH_FROM="Seif Mohamed <seif@yourlookalike.com>"`. Never your main domain or personal Gmail. Add the reply webhook shown in Connections.
+## 6. Email
+**Cold emails to leads** go out from your own Gmail. Two things are needed: Google connected (section 3) and the CRM online, so the demo and unsubscribe links open for other people. You approve every email in Outreach. The CRM sends up to the daily cap (Brand & site → Outreach, 15 to start), reads the answers before every run, stops writing to anyone who answered, unsubscribed or has a dead address, and counts the days of a follow-up from when the email before it really went out.
+
+Gmail allows about 500 emails a day and does not allow unwanted commercial mail. Many spam reports can limit your account, so keep the number low and write only to businesses that fit. To protect your main address later, get a mailbox on a separate domain and fill in the `SMTP_*` values: the CRM then writes from that one by itself.
+
+**Emails to you** (new lead, new client, payment) go through Resend or Gmail. Resend is never used for leads: its rules forbid cold email.
 
 ## 7. Namecheap
 Connections → Namecheap → type your domain names in the first box, for example `shop.com, other.net`. My accounts then shows when each one renews, from the public domain registry. No key is needed, and it works online too.

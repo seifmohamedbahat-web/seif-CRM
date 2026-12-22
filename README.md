@@ -57,7 +57,7 @@ The **Add** button at the top adds a lead, client, follow-up, meeting, project, 
 |---|---|---|
 | Assistant, Copywriter, Study agent, Reply classifier, Proposals | A Claude, Gemini or OpenAI key | Chat is off; the others use fixed templates or keyword rules |
 | Lead agents (Google Business, Instagram, LinkedIn) | `APIFY_TOKEN` | They do not run |
-| Email outreach | Resend or SMTP | Approved emails wait |
+| Email outreach | Google (your Gmail) or SMTP | Approved emails wait |
 | Builder, Demo builder | Claude Code installed and signed in on this computer | Demos use templates |
 | Builder on live sites | `GITHUB_TOKEN_HQ`, plus Vercel for previews | It does not run |
 | Natural voice | ElevenLabs or OpenAI key | The browser voice. Edge has Egyptian Arabic, Chrome does not |

@@ -47,3 +47,5 @@ export const SOCIAL_HOSTS = /(instagram|facebook|fb|linktr\.ee|linktree|beacons|
 export const isRealWebsite = (url?: string | null) => !!url && !SOCIAL_HOSTS.test(url);
 
 export const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Services wrap their reason in JSON. This is the sentence in it. */
+export const plainError = (e: unknown) => (errMsg(e).match(/"(?:message|details|error)"\s*:\s*"([^"]+)/)?.[1] ?? errMsg(e)).replace(/\s+/g, ' ').slice(0, 300);

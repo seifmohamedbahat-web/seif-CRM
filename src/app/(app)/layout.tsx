@@ -7,6 +7,7 @@ import { logoutAction } from '@/actions/auth';
 import { Sidebar, type NavGroup } from '@/components/nav';
 import type { AddKind } from '@/components/quick-add';
 import { SeifoDock } from '@/components/seifo-dock';
+import { NotifyStrip } from '@/components/notify-ui';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,7 +62,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="min-h-screen">
       <Sidebar groups={groups} user={u} add={add} logout={logoutAction} bell={owner} />
       <main className="lg:pl-[240px]">
-        <div className="mx-auto w-full max-w-[1200px] px-4 pb-[calc(var(--tabs)+7rem)] pt-6 sm:px-8">{children}</div>
+        <div className="mx-auto w-full max-w-[1200px] px-4 pb-[calc(var(--tabs)+7rem)] pt-6 sm:px-8">{owner && <NotifyStrip />}{children}</div>
       </main>
       <SeifoDock provider={pick('chat').provider} callAt={owner ? (call.dailyCall ? call.callAt : null) : undefined} />
     </div>

@@ -28,19 +28,20 @@ export function ChangeRequestRow({ c, canAct }: { c: CR; canAct: boolean }) {
 /** A hidden box for keys. Not a password box, because the browser fills those with your saved CRM login and then offers to save the key in its place. */
 const KeyInput = ({ className = '', secret = true, ...p }: React.ComponentProps<'input'> & { secret?: boolean }) => <input type="text" className={`field ${secret ? 'masked ' : ''}${className}`} dir="ltr" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} {...p} />;
 
-/** Any key goes in the same box. */
+/** Any key goes in the same box, or a whole message with many keys in it. */
 export function PasteKey({ services }: { services: [name: string, label: string][] }) {
-  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
+  const [res, setRes] = useState<{ name: string; ok: boolean; text: string }[]>([]);
   return (
     <section className="card p-5">
-      <h2 className="text-sm font-semibold">Paste any key</h2>
-      <p className="mt-0.5 text-xs text-muted">The CRM sees which service it is from, saves it encrypted, and tries it.</p>
-      <ActionForm action={pasteKeyAction} className="mt-3 flex flex-col gap-2 sm:flex-row" onDone={(r) => setRes({ ok: r.ok, text: r.ok ? String(r.data ?? 'Saved') : r.error })}>
-        <KeyInput name="key" className="min-w-0 flex-1" placeholder="Claude, Gemini, ChatGPT, Apify, Resend, ElevenLabs, GitHub…" aria-label="Key" />
+      <h2 className="text-sm font-semibold">Paste your keys</h2>
+      <p className="mt-0.5 text-xs text-muted">One key, or a whole message with many keys in it. The CRM sees which service each one is from, saves it encrypted, and tries it.</p>
+      <ActionForm action={pasteKeyAction} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start" onDone={(r) => setRes(r.ok ? (r.data as typeof res) : [{ name: 'Nothing was saved', ok: false, text: r.error }])}>
+        <textarea name="key" rows={2} className="field masked min-w-0 flex-1 resize-y" dir="ltr" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Claude, Gemini, Google, Shopify, Resend, ElevenLabs, Bland…" aria-label="Keys"
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
         <select name="service" className="field sm:w-56" aria-label="Service"><option value="">Find out by itself</option>{services.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         <button className="btn-primary">Connect</button>
       </ActionForm>
-      {res && <p className={`mt-3 whitespace-pre-line text-xs ${res.ok ? 'text-emerald-300' : 'text-red-300'}`} role="status">{res.text}</p>}
+      <ul className="mt-3 space-y-1.5 text-xs empty:hidden" role="status">{res.map((r) => <li key={r.name} className={r.ok ? 'text-emerald-300' : 'text-red-300'}><span className="font-semibold">{r.name}:</span> {r.text}</li>)}</ul>
     </section>
   );
 }

@@ -16,20 +16,27 @@ const KINDS: [RegExp, string][] = [
   [/^\d+-\w+\.apps\.googleusercontent\.com$/, 'GOOGLE_CLIENT_ID'],
   [/^GOCSPX-/, 'GOOGLE_CLIENT_SECRET'],
   [/^prtapi_/, 'SHOPIFY_PARTNER_TOKEN'],
+  [/^org_[0-9a-f]{40,}$/, 'BLAND_API_KEY'],
 ];
 /** Keys that look like any other random text. */
 export const NO_SHAPE: Record<string, string> = { APOLLO_API_KEY: 'Apollo', ETHERSCAN_API_KEY: 'Etherscan', HUNTER_API_KEY: 'Hunter', WINDSOR_API_KEY: 'Windsor.ai', BLAND_API_KEY: 'Bland' };
 
-/** One key or several, also as NAME=value. `service` is what the owner picked, for a key with no shape of its own. */
+/** What people and files write around a value. Never - or _, because keys can end with those. */
+const bare = (w: string) => w.replace(/^["'`([{<*]+|["'`)\]}>*.!?:]+$/g, '');
+/** Every key in a text: a whole message, a list, NAME=value or the file from Google. The words around them are ignored.
+ *  `service` is what the owner picked, for a key with no shape of its own. */
 export function readKeys(text: string, service = ''): Record<string, string> {
-  const out: Record<string, string> = {}, words = text.split(/[\s,;]+/).map((w) => w.replace(/^["']|["']$/g, '')).filter(Boolean);
+  const out: Record<string, string> = {}, words = text.split(/[\s,;]+/).map(bare).filter(Boolean);
+  if (!words.length) throw new Error('Paste a key first');
   for (const w of words) {
     const [, name, value] = w.match(/^([A-Z][A-Z0-9_]+)=["']?(.+?)["']?$/) ?? [];
     if (name && isStorable(name)) { out[name] = value; continue; }
-    const kind = KINDS.find(([re]) => re.test(w))?.[1] ?? (words.length === 1 && NO_SHAPE[service] ? service : '');
-    if (!kind) throw new Error(words.length > 1 ? 'One of these is not a key I know. Paste them one at a time' : 'I cannot tell which service this key is from. Choose it in the list and press Connect again');
-    out[kind] = w;
+    for (const part of [w, ...w.split(/[:=]/).map(bare)]) {
+      const kind = KINDS.find(([re]) => re.test(part))?.[1];
+      if (kind) { out[kind] = part; break; }
+    }
   }
-  if (!words.length) throw new Error('Paste a key first');
+  if (!Object.keys(out).length && words.length === 1 && NO_SHAPE[service]) out[service] = words[0];
+  if (!Object.keys(out).length) throw new Error(words.length > 1 ? `There is no key in this text that I know. For ${Object.values(NO_SHAPE).join(', ')}: choose it in the list and paste only the key` : 'I cannot tell which service this key is from. Choose it in the list and press Connect again');
   return out;
 }

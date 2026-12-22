@@ -5,8 +5,10 @@ import { access } from './signin';
 const BASE = 'https://api.elevenlabs.io';
 const headers = async (): Promise<Record<string, string>> => { const a = await access('elevenlabs'); return a.key ? { 'xi-api-key': a.key } : { authorization: `Bearer ${a.token}` }; };
 
+/** With a key: every voice of the account. A sign-in may speak but not read the account's list, so it gets ElevenLabs' own voices, which free accounts can use. */
 export async function listVoices(): Promise<{ id: string; name: string }[]> {
-  const j = await jfetch<{ voices: { voice_id: string; name: string }[] }>(`${BASE}/v2/voices?page_size=100`, { headers: await headers() });
+  const a = await access('elevenlabs');
+  const j = await jfetch<{ voices: { voice_id: string; name: string }[] }>(a.key ? `${BASE}/v2/voices?page_size=100` : `${BASE}/v1/voices`, a.key ? { headers: { 'xi-api-key': a.key } } : {});
   return j.voices.map((v) => ({ id: v.voice_id, name: v.name }));
 }
 

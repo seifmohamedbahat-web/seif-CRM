@@ -41,6 +41,13 @@ test('stored keys: encrypted, tamper-proof, and core secrets are off limits', ()
   assert.equal(isStorable('ANTHROPIC_API_KEY'), true);
 });
 
+test('a whole message with keys in it can be pasted: the words around them are ignored', () => {
+  const x = 'x'.repeat(40), hex = 'a1'.repeat(24), eleven = 's' + 'k_' + hex, resend = 'r' + 'e_' + x, gemini = 'A' + 'Q.' + x, bland = 'or' + 'g_' + hex + hex;
+  const said = `add this api key for eleven labs ${eleven}  . wait i will send the bland api, resend api ${resend} . https://app.example.com/a?b=c setup also this. gemini api (${gemini}). bland api ${bland}`;
+  assert.deepEqual(readKeys(said), { ELEVENLABS_API_KEY: eleven, RESEND_API_KEY: resend, GEMINI_API_KEY: gemini, BLAND_API_KEY: bland });
+  assert.throws(() => readKeys('please connect all of them now'), /no key in this text/i);
+});
+
 test('a pasted key finds its own service, and unknown ones are asked about', () => {
   // Made of pieces, so that no scanner takes them for real keys.
   const x = 'x'.repeat(40), hex = 'a1'.repeat(24), of = (k: string, s?: string) => Object.keys(readKeys(k, s)).join();

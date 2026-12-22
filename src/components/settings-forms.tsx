@@ -40,7 +40,7 @@ export function SettingsForms({ s }: { s: Settings }) {
         <Field label="Full website time"><input className="field" value={offer.delivery} onChange={(e) => setOffer({ ...offer, delivery: e.target.value })} /></Field>
       </Section>
       <Section title="Outreach" sub="Safety rails for cold email." onSave={() => saveSettingsAction('outreach', out)}>
-        <Field label="Daily email cap" hint="Start at 10–15 while inboxes warm up, ramp to 30–50."><input className="field" type="number" min={1} max={500} value={out.dailyEmailCap} onChange={(e) => setOut({ ...out, dailyEmailCap: Number(e.target.value) })} /></Field>
+        <Field label="Daily email cap" hint="Start at 10–15. They go out from your own Gmail, so many spam reports can limit your account."><input className="field" type="number" min={1} max={500} value={out.dailyEmailCap} onChange={(e) => setOut({ ...out, dailyEmailCap: Number(e.target.value) })} /></Field>
         <Field label="Sender name"><input className="field" value={out.senderName} onChange={(e) => setOut({ ...out, senderName: e.target.value })} /></Field>
         <div className="sm:col-span-2"><Field label="Footer identity line" hint="Shown above the unsubscribe link in every email."><input className="field" dir="auto" value={out.footerAddress} onChange={(e) => setOut({ ...out, footerAddress: e.target.value })} /></Field></div>
         <Field label="Follow-up 1 after (days)"><input className="field" type="number" min={1} value={out.followupDays[0]} onChange={(e) => setOut({ ...out, followupDays: [Number(e.target.value), out.followupDays[1]] })} /></Field>

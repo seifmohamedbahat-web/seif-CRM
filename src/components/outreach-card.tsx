@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { Check, Copy, ExternalLink, Pencil, Send, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, Pencil, RotateCcw, Send, X } from 'lucide-react';
 import { ActionButton } from './action';
 import { Tag } from './ui';
 import { useToast } from './toast';
@@ -41,6 +41,7 @@ export function OutreachCard({ m, canEdit }: { m: QMsg; canEdit: boolean }) {
       {canEdit && !edit && (
         <div className="flex flex-wrap gap-2">
           {m.status === 'draft' && <ActionButton className="btn-primary btn-sm" run={() => approveMessageAction(m.id)}><Check className="h-3.5 w-3.5" />Approve</ActionButton>}
+          {m.status === 'failed' && !isReply && <ActionButton className="btn-primary btn-sm" run={() => approveMessageAction(m.id)}><RotateCcw className="h-3.5 w-3.5" />Try again</ActionButton>}
           {isReply && m.to_email && <ActionButton className="btn-primary btn-sm" confirm="Send this reply to the lead now?" run={() => sendReplyAction(m.id)}><Send className="h-3.5 w-3.5" />Send now</ActionButton>}
           {manual && <>
             <button className="btn-ghost btn-sm" onClick={() => { navigator.clipboard?.writeText(m.body); toast('Message copied'); }}><Copy className="h-3.5 w-3.5" />Copy</button>

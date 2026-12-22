@@ -121,8 +121,21 @@ async function waitingRoom(building: boolean) {
 const pf = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean) as string[];
 const browser = ['Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe'].flatMap((p) => pf.map((d) => join(d, p))).find((p) => existsSync(p));
 const profile = resolve('.data/window');
+/** This window belongs to the CRM alone, so its notifications are allowed from the start. An answer given later in the window itself is kept. */
+function allowNotifications() {
+  const file = join(profile, 'Default', 'Preferences');
+  try {
+    const p = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+    const list = (((p.profile ??= {}).content_settings ??= {}).exceptions ??= {}).notifications ??= {};
+    if (list[`${URL_},*`]) return;
+    list[`${URL_},*`] = { last_modified: String((Date.now() + 11_644_473_600_000) * 1000), setting: 1 };
+    mkdirSync(join(profile, 'Default'), { recursive: true });
+    writeFileSync(file, JSON.stringify(p));
+  } catch (e) { say(`notifications: ${(e as Error).message}`); }
+}
 function openWindow() {
   if (!browser) { spawn('explorer.exe', [URL_], { stdio: 'ignore' }).on('error', () => {}); return; }
+  if (!windowOpen()) allowNotifications(); // an open window would write its own copy over this
   // Its own profile: the microphone is allowed once for this app only, and Seifo may speak without a click first.
   spawn(browser, [`--app=${URL_}/window.html`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'], { stdio: 'ignore' }).on('error', (e) => say(e.message));
 }

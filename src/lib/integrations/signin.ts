@@ -26,7 +26,6 @@ type Service = {
 };
 const about = (host: string) => `https://${host}/.well-known/oauth-authorization-server`;
 export const SERVICES = {
-  bland: { name: 'Bland', key: 'BLAND_API_KEY', about: about('api.bland.ai'), scope: 'mcp:read calls:create offline_access', mcp: 'https://api.bland.ai/v1/mcp', card: true },
   elevenlabs: { name: 'ElevenLabs', key: 'ELEVENLABS_API_KEY', about: about('api.us.elevenlabs.io'), scope: 'text_to_speech user_read', card: true },
   apify: { name: 'Apify', key: 'APIFY_TOKEN', about: about('mcp.apify.com'), scope: 'full_api_access' },
   apollo: { name: 'Apollo', key: 'APOLLO_API_KEY', about: about('mcp.apollo.io'), scope: 'read_user_profile app_scopes mcp_scope people_match mixed_people_api_search', mcp: 'https://mcp.apollo.io/mcp' },
@@ -48,6 +47,7 @@ const cardUrl = () => `${linksArePublic() ? publicUrl() : 'https://seif-crm.verc
 
 type Client = { id: string; secret?: string };
 type Grant = { access_token: string; refresh_token?: string; expires_in?: number };
+type Meta = { authorization_endpoint: string; token_endpoint: string; registration_endpoint?: string; revocation_endpoint?: string; token_endpoint_auth_methods_supported?: string[] };
 /** What has to be remembered until the service sends the owner back. Kept encrypted in a cookie of that browser. */
 export type Memo = { id: ServiceId; user: string; state: string; verifier: string; client: Client; token: string; then: ServiceId[]; bad: ServiceId[] };
 
@@ -63,7 +63,7 @@ export async function begin(id: ServiceId, user: string, then: ServiceId[] = [],
   const proof = { code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' };
   const memo: Memo = { id, user, state, verifier, client: { id: '' }, token: '', then, bad };
   if (!s.about) return { memo, url: `https://openrouter.ai/auth?${new URLSearchParams({ callback_url: `${back()}?state=${state}`, ...proof })}` };
-  const m = await jfetch<{ authorization_endpoint: string; token_endpoint: string; registration_endpoint?: string; token_endpoint_auth_methods_supported?: string[] }>(s.about);
+  const m = await jfetch<Meta>(s.about);
   if (s.card) memo.client = { id: cardUrl() };
   else {
     const open = m.token_endpoint_auth_methods_supported?.includes('none');
@@ -94,7 +94,13 @@ export async function finish(memo: Memo, code: string) {
   await loadStoredKeys(true);
 }
 
+/** Forgets the sign-in here, and where the service allows it, ends it there too. */
 export async function signOut(id: ServiceId) {
+  const s = service(id), [r] = await sql`select secret from integrations where provider = ${row(id)} and secret is not null`;
+  if (r && s.about) try {
+    const kept = JSON.parse(decrypt(r.secret)) as Kept, { revocation_endpoint: end } = await jfetch<Meta>(s.about);
+    if (end) await fetch(end, { method: 'POST', signal: AbortSignal.timeout(10_000), headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: kept.refresh ?? kept.access, client_id: kept.client.id, ...(kept.client.secret ? { client_secret: kept.client.secret } : {}) }) });
+  } catch { /* it still ends here */ }
   await sql`update integrations set secret = null, status = 'disconnected', last_error = null, updated_at = now() where provider = ${row(id)}`;
   await loadStoredKeys(true);
 }

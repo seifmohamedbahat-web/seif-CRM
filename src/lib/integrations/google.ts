@@ -6,7 +6,7 @@ import { isLocal } from '../local';
 import { sql } from '../db';
 import { decrypt, encrypt } from '../crypto';
 import { jfetch } from './http';
-import { TZ } from '../util';
+import { errMsg, TZ } from '../util';
 
 export const googleConfigured = () => has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET');
 /** The file Google gives with "Download JSON" when you create the client, so nothing has to be copied. The newest one in Downloads, on your own computer only. */
@@ -42,10 +42,13 @@ export const authUrl = (state: string) =>
   });
 
 export async function exchangeCode(code: string) {
-  const j = await jfetch<{ refresh_token?: string; access_token: string }>('https://oauth2.googleapis.com/token', {
+  const j = await jfetch<{ refresh_token?: string; access_token: string; scope?: string }>('https://oauth2.googleapis.com/token', {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ code, client_id: env('GOOGLE_CLIENT_ID'), client_secret: env('GOOGLE_CLIENT_SECRET'), redirect_uri: redirectUri(), grant_type: 'authorization_code' }),
   });
+  // Google shows the permissions as empty boxes. Without them the sign-in looks connected, but nothing can be sent or read.
+  const got = (j.scope ?? '').split(' ');
+  if (SCOPES.some((s) => s.startsWith('https:') && !got.includes(s))) throw new Error('Google did not give every permission. Press Connect Google again and tick "Select all" on the last page.');
   const who = await jfetch<{ email: string }>('https://www.googleapis.com/oauth2/v2/userinfo', { headers: { authorization: `Bearer ${j.access_token}` } });
   if (!j.refresh_token) throw new Error('Google did not return a refresh token. Remove the app from your Google account permissions and connect again.');
   await sql`insert into integrations (provider, secret, meta, status, last_error) values ('google', ${encrypt(j.refresh_token)}, ${sql.json({ email: who.email })}, 'connected', null)
@@ -53,9 +56,9 @@ export async function exchangeCode(code: string) {
   return who.email;
 }
 
-export async function googleStatus(): Promise<{ connected: boolean; email?: string }> {
+export async function googleStatus(): Promise<{ connected: boolean; email?: string; ended?: boolean }> {
   const [r] = await sql`select meta, status from integrations where provider = 'google'`;
-  return r?.status === 'connected' ? { connected: true, email: (r.meta as { email?: string })?.email } : { connected: false };
+  return r?.status === 'connected' ? { connected: true, email: (r.meta as { email?: string })?.email } : { connected: false, ended: r?.status === 'ended' };
 }
 
 export async function accessToken(): Promise<string> {
@@ -64,6 +67,11 @@ export async function accessToken(): Promise<string> {
   const j = await jfetch<{ access_token: string }>('https://oauth2.googleapis.com/token', {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: env('GOOGLE_CLIENT_ID'), client_secret: env('GOOGLE_CLIENT_SECRET'), refresh_token: decrypt(r.secret), grant_type: 'refresh_token' }),
+  }).catch(async (e) => {
+    // Google ends a sign-in after 7 days while its app is in "Testing", or when you remove the app. Only a new sign-in helps then.
+    if (!/invalid_grant/.test(errMsg(e))) throw e;
+    await sql`update integrations set status = 'ended', last_error = 'Google ended this sign-in', updated_at = now() where provider = 'google'`;
+    throw new Error('Google ended the sign-in. Press Connect Google again in Connections.');
   });
   return j.access_token;
 }
@@ -81,23 +89,36 @@ export const listDrive = async (q = "trashed = false") =>
   (await g<{ files: { id: string; name: string; mimeType: string; webViewLink?: string; modifiedTime: string }[] }>(
     `https://www.googleapis.com/drive/v3/files?pageSize=50&orderBy=modifiedTime desc&fields=files(id,name,mimeType,webViewLink,modifiedTime)&q=${encodeURIComponent(q)}`)).files;
 
+const word = (t: string) => `=?UTF-8?B?${Buffer.from(t).toString('base64')}?=`;
 /** Sends one plain text email from the connected Gmail account. */
-export async function sendGmail(m: { to: string; subject: string; text: string }) {
-  if (/[\r\n]/.test(m.to)) throw new Error('Bad address');
-  const raw = [`To: ${m.to}`, `Subject: =?UTF-8?B?${Buffer.from(m.subject).toString('base64')}?=`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', Buffer.from(m.text).toString('base64')].join('\r\n');
+export async function sendGmail(m: { to: string; subject: string; text: string; from?: { name: string; address: string }; headers?: Record<string, string> }) {
+  const head = [...(m.from ? [`From: ${word(m.from.name)} <${m.from.address}>`] : []), `To: ${m.to}`, `Subject: ${word(m.subject)}`, ...Object.entries(m.headers ?? {}).map(([k, v]) => `${k}: ${v}`), 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64'];
+  if (head.some((h) => /[\r\n]/.test(h))) throw new Error('Bad address');
+  const raw = [...head, '', Buffer.from(m.text).toString('base64').replace(/.{76}(?=.)/g, '$&\r\n')].join('\r\n');
   return g<{ id: string }>('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', body: JSON.stringify({ raw: Buffer.from(raw).toString('base64url') }) });
+}
+
+type GMail = { payload: { headers: { name: string; value: string }[]; body?: { data?: string }; parts?: { mimeType: string; body?: { data?: string } }[] }; snippet: string };
+const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
+const findMail = async (q: string) => (await g<{ messages?: { id: string }[] }>(`${GMAIL}?maxResults=50&q=${encodeURIComponent(q)}`)).messages ?? [];
+const headerOf = (d: GMail, n: string) => d.payload.headers.find((x) => x.name.toLowerCase() === n)?.value ?? '';
+
+/** Addresses Gmail could not deliver to this week. */
+export async function gmailBounces(): Promise<string[]> {
+  const out: string[] = [];
+  for (const m of await findMail('from:mailer-daemon -subject:delay newer_than:7d')) out.push(...headerOf(await g<GMail>(`${GMAIL}/${m.id}?format=metadata&metadataHeaders=X-Failed-Recipients`), 'x-failed-recipients').toLowerCase().split(/[\s,]+/).filter(Boolean));
+  return out;
 }
 
 /** Replies from known lead emails (read-only Gmail). */
 export async function gmailRepliesFrom(emails: string[], newerThanDays = 7) {
-  if (!emails.length) return [];
-  const q = `(${emails.map((e) => `from:${e}`).join(' OR ')}) newer_than:${newerThanDays}d`;
-  const list = await g<{ messages?: { id: string }[] }>(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=25&q=${encodeURIComponent(q)}`);
+  const found: { id: string }[] = [];
+  // Gmail refuses a search that is too long, so the addresses go in groups.
+  for (let i = 0; i < emails.length; i += 40) found.push(...await findMail(`(${emails.slice(i, i + 40).map((e) => `from:${e}`).join(' OR ')}) newer_than:${newerThanDays}d`));
   const out: { id: string; from: string; subject: string; body: string }[] = [];
-  for (const m of list.messages ?? []) {
-    const d = await g<{ payload: { headers: { name: string; value: string }[]; body?: { data?: string }; parts?: { mimeType: string; body?: { data?: string } }[] }; snippet: string }>(
-      `https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}?format=full`);
-    const h = (n: string) => d.payload.headers.find((x) => x.name.toLowerCase() === n)?.value ?? '';
+  for (const m of found) {
+    const d = await g<GMail>(`${GMAIL}/${m.id}?format=full`);
+    const h = (n: string) => headerOf(d, n);
     const part = d.payload.parts?.find((p) => p.mimeType === 'text/plain')?.body?.data ?? d.payload.body?.data;
     out.push({ id: m.id, from: h('from'), subject: h('subject'), body: part ? Buffer.from(part, 'base64url').toString('utf8') : d.snippet });
   }

@@ -11,7 +11,8 @@ import { claudeCodeReady } from '@/lib/claude-code';
 import { ActionButton } from '@/components/action';
 import { syncRunAction } from '@/actions/crm';
 import { fmtDate, timeAgo } from '@/lib/util';
-import { emailProvider } from '@/lib/integrations/email';
+import { leadSender } from '@/lib/integrations/email';
+import { cannotSend } from '@/lib/agents/outreach';
 
 export const metadata = { title: 'Agent hub' };
 export const dynamic = 'force-dynamic';
@@ -26,6 +27,7 @@ export default async function Agents() {
   const ai = { smart: pick('smart'), fast: pick('fast') };
   const none = ai.smart.provider === 'template';
   const cc = claudeCodeReady();
+  const [block, from] = await Promise.all([cannotSend(), leadSender()]);
   const roster: { name: string; desc: string; ok: boolean; need?: string; note?: string; limited?: boolean }[] = [
     { name: 'Lead agent (Google Business)', desc: 'Google Maps profiles with no website, plus emails from their Facebook pages', ok: has('APIFY_TOKEN'), need: 'APIFY_TOKEN' },
     { name: 'Lead agent (Instagram)', desc: 'Instagram business accounts without a real website', ok: has('APIFY_TOKEN'), need: 'APIFY_TOKEN' },
@@ -33,7 +35,7 @@ export default async function Agents() {
     { name: 'Study agent', desc: 'Reads what is public about each lead and finds the line to open with', ok: true, limited: none, note: none ? 'Basic facts only until an AI is connected' : `Working on ${ai.smart.model}` },
     { name: 'Demo builder', desc: 'A demo website per lead at its own link, tracks opens', ok: true, limited: !cc, note: cc ? 'Templates at once, Claude Code on request' : 'Templates only: Claude Code was not found' },
     { name: 'Copywriter', desc: 'Email + DM + follow-ups in Egyptian / Gulf Arabic or English', ok: true, limited: none, note: none ? 'Fixed templates until an AI is connected' : `Working on ${ai.smart.model}` },
-    { name: 'Cold email outreach', desc: 'Sends approved emails daily, capped, with unsubscribe', ok: !!emailProvider(), need: 'RESEND_API_KEY or SMTP_*' },
+    { name: 'Cold email outreach', desc: 'Sends approved emails daily, capped, with unsubscribe', ok: !block, need: block?.needs, note: from ? `Writes from ${from.address}` : undefined },
     { name: 'Instagram and LinkedIn messages', desc: 'Drafts messages you send by hand (no bulk automation)', ok: true },
     { name: 'Reply classifier', desc: 'Interested / not now / unsubscribe → stops sequence, drafts reply', ok: true, limited: none, note: none ? 'Keyword rules until an AI is connected' : `Working on ${ai.fast.model}` },
     { name: 'Builder', desc: 'Runs only on Claude Code: builds sites on this computer and changes live sites through GitHub', ok: cc, need: 'Claude Code on this computer', note: cc ? 'Claude Code found on this computer' : undefined },

@@ -29,6 +29,14 @@ export async function dailyBrief() {
   return { ...m, text };
 }
 
+/** Tells the owner that approved emails could not go out, once a day. */
+async function emailsStuck(why: string) {
+  const title = 'Your approved emails did not go out';
+  const [r] = await sql`select exists (select 1 from messages where channel = 'email' and direction = 'out' and status = 'approved' and scheduled_at <= now()) waiting,
+    exists (select 1 from notifications where title = ${title} and created_at > now() - interval '20 hours') told`;
+  if (r.waiting && !r.told) await notify({ kind: 'agent', title, body: why, href: '/outreach' });
+}
+
 export async function runStage(stage: Stage) {
   const s = await getSettings();
   const out: Record<string, unknown> = {};
@@ -61,7 +69,11 @@ export async function runStage(stage: Stage) {
     });
   }
   if (stage === 'send' || stage === 'all') {
-    await step('send', () => sendDueEmails(agentActor('outreach')));
+    await step('send', async () => {
+      const r = await sendDueEmails(agentActor('outreach'));
+      if (r.note) await emailsStuck(r.note);
+      return r;
+    });
     await step('sent_today', () => sentToday());
   }
   if (stage === 'all') await step('social', () => syncSocial(agentActor('analytics')));

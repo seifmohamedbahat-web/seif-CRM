@@ -9,12 +9,12 @@ import { notify } from '@/lib/notify';
 import { markClient } from '@/lib/clients';
 import { upsertLead, startResearch, syncRun, syncAllRunning } from '@/lib/agents/leads';
 import { ensureDemo } from '@/lib/agents/demo';
-import { approveForCompany, approveMessage, createDrafts, editMessage, handleInbound, markSentManually, rejectMessage, sendDueEmails, sendReplyNow } from '@/lib/agents/outreach';
+import { approveForCompany, approveMessage, createDrafts, editMessage, handleInbound, markSentManually, readReplies, rejectMessage, sendDueEmails, sendReplyNow } from '@/lib/agents/outreach';
 import { writeProposal } from '@/lib/agents/proposals';
 import { generateCaptions, publishPost } from '@/lib/agents/content';
 import { syncSocial, weeklyReport } from '@/lib/agents/analytics';
 import { runStage, type Stage } from '@/lib/agents/pipeline';
-import { gmailRepliesFrom, googleStatus } from '@/lib/integrations/google';
+import { googleStatus } from '@/lib/integrations/google';
 
 const STATUSES = ['new', 'researched', 'demo_ready', 'contacted', 'followup_1', 'followup_2', 'replied', 'meeting_booked', 'meeting_confirmed', 'deposit_paid', 'in_progress', 'delivered', 'paid_full', 'lost', 'unsubscribed'];
 const rv = (...p: string[]) => p.forEach((x) => revalidatePath(x));
@@ -147,7 +147,7 @@ export async function approveSequenceAction(companyId: string) { return safe(asy
 export async function rejectMessageAction(id: string) { return safe(async () => { const u = await requireAccess('messages', 'edit'); await rejectMessage(id, userActor(u)); rv('/outreach'); }, 'Rejected'); }
 export async function editMessageAction(id: string, subject: string | null, body: string) { return safe(async () => { const u = await requireAccess('messages', 'edit'); await editMessage(id, subject, body, userActor(u)); rv('/outreach'); }, 'Saved'); }
 export async function markSentAction(id: string) { return safe(async () => { const u = await requireAccess('messages', 'edit'); await markSentManually(id, userActor(u)); rv('/outreach', '/leads'); }, 'Marked as sent'); }
-export async function sendDueNowAction() { return safe(async () => { const u = await requireAccess('messages', 'edit'); const r = await sendDueEmails(userActor(u)); if (r.note) throw new Error(r.note); rv('/outreach', '/dashboard'); return r; }); }
+export async function sendDueNowAction() { return safe(async () => { const u = await requireAccess('messages', 'edit'); const r = await sendDueEmails(userActor(u)); rv('/outreach', '/dashboard'); if (r.note) throw new Error(r.note); return r; }); }
 export async function sendReplyAction(id: string) { return safe(async () => { const u = await requireAccess('messages', 'edit'); await sendReplyNow(id, userActor(u)); rv('/outreach'); }, 'Reply sent'); }
 
 export async function logReplyAction(companyId: string, text: string, channel: 'email' | 'instagram' | 'whatsapp' | 'linkedin') {
@@ -164,17 +164,9 @@ export async function syncGmailAction() {
   return safe(async () => {
     const u = await requireAccess('messages', 'edit');
     if (!(await googleStatus()).connected) throw new Error('Connect Google first (Settings → Connections).');
-    const sent = await sql`select distinct lower(ct.email) e from contacts ct join messages m on m.company_id = ct.company_id where m.direction = 'out' and m.status = 'sent' and ct.email is not null and m.sent_at > now() - interval '30 days'`;
-    const found = await gmailRepliesFrom(sent.map((r) => r.e as string));
-    let n = 0;
-    for (const m of found) {
-      const [dupe] = await sql`select 1 from messages where direction = 'in' and provider_id = ${m.id}`;
-      if (dupe) continue;
-      const r = await handleInbound({ from: m.from, subject: m.subject, body: m.body }, userActor(u));
-      if (r.matched) { await sql`update messages set provider_id = ${m.id} where company_id = ${r.companyId} and direction = 'in' and provider_id is null`; n++; }
-    }
+    const r = await readReplies(userActor(u));
     rv('/outreach', '/leads');
-    return { checked: found.length, new_replies: n };
+    return r;
   });
 }
 

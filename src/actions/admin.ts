@@ -28,13 +28,14 @@ import * as postiz from '@/lib/integrations/postiz';
 import { listProjects } from '@/lib/integrations/supabase';
 import { readKeys } from '@/lib/key-kinds';
 import { domainNames, isDomain, listDomains, namecheapConfigured } from '@/lib/integrations/namecheap';
-import { emailProvider, selfProvider } from '@/lib/integrations/email';
+import { selfProvider } from '@/lib/integrations/email';
+import { plainError } from '@/lib/util';
 import { recentCalls } from '@/lib/integrations/bland';
 import * as metricool from '@/lib/integrations/metricool';
 import { connectors as windsorConnectors, fetchConnector } from '@/lib/integrations/windsor';
 import { endedSignins, isService, SERVICES, signinToken, signOut, type ServiceId } from '@/lib/integrations/signin';
 import { googleStatus, readGoogleFile } from '@/lib/integrations/google';
-import { isLocal, linksArePublic, publicUrl } from '@/lib/local';
+import { checkCrmAddress, isLocal, linksArePublic, publicUrl } from '@/lib/local';
 import { linkedinConfigured, linkedinStatus } from '@/lib/integrations/linkedin';
 import * as impact from '@/lib/integrations/impact';
 import { tiktokConfigured, tiktokStats, tiktokStatus } from '@/lib/integrations/tiktok';
@@ -125,7 +126,7 @@ export async function saveSettingsAction<K extends keyof Settings>(key: K, value
 export type Conn = { id: string; name: string; group: string; configured: boolean; detail: string; env: string[]; docs?: string; free?: string; /** Keys this row accepts in the Connect form. */ keys?: { name: string; secret: boolean; set: 'env' | 'saved' | null }[]; /** Connects with a sign-in instead of a key. */ signin?: { id: string; on: boolean; ended: boolean } };
 
 export async function connectionList(): Promise<Conn[]> {
-  const g = await googleStatus().catch(() => ({ connected: false } as { connected: boolean; email?: string }));
+  const g = await googleStatus().catch((): Awaited<ReturnType<typeof googleStatus>> => ({ connected: false }));
   const li = await linkedinStatus().catch(() => ({ connected: false } as Awaited<ReturnType<typeof linkedinStatus>>));
   const tt = await tiktokStatus().catch(() => ({ connected: false } as Awaited<ReturnType<typeof tiktokStatus>>));
   const llm = activeProvider();
@@ -142,12 +143,12 @@ export async function connectionList(): Promise<Conn[]> {
     { id: 'apify', name: 'Apify (lead scraping)', group: 'Leads', configured: has('APIFY_TOKEN'), detail: 'Google Business, Instagram and LinkedIn lead agents, plus emails from Facebook pages', env: ['APIFY_TOKEN'], free: '$5/month free credit', docs: 'https://console.apify.com/settings/integrations' },
     { id: 'apollo', name: 'Apollo (decision makers)', group: 'Leads', configured: has('APOLLO_API_KEY'), detail: 'Finds the owner or manager of a lead and their work email, one Apollo credit per email. Press Find emails on a lead that has a website', env: ['APOLLO_API_KEY'], docs: 'https://app.apollo.io/#/settings/integrations/api' },
     { id: 'hunter', name: 'Hunter (email finder)', group: 'Leads', configured: has('HUNTER_API_KEY'), detail: 'Optional. Finds emails for businesses with a domain', env: ['HUNTER_API_KEY'], free: '50 credits/month' },
-    { id: 'email', name: 'Email sending', group: 'Outreach', configured: !!selfProvider(), detail: emailProvider() ? `Sending via ${emailProvider()}` : selfProvider() ? 'Emails you about leads, clients and payments. To write to leads as well, add OUTREACH_FROM: an address on a domain you verified in Resend' : 'Sign in to Resend, or connect Google and the CRM uses your Gmail', env: ['RESEND_API_KEY', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS'], free: 'Resend 100/day free', docs: 'https://resend.com/api-keys' },
+    { id: 'email', name: 'Email sending', group: 'Outreach', configured: !!selfProvider(), detail: selfProvider() ? 'Emails you about leads, clients and payments. Cold emails to leads go out from your own Gmail instead, because Resend does not allow them' : 'Sign in to Resend, or connect Google and the CRM uses your Gmail', env: ['RESEND_API_KEY', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS'], free: 'Resend 100/day free', docs: 'https://resend.com/api-keys' },
     { id: 'reply', name: 'Reply webhook', group: 'Outreach', configured: has('REPLY_WEBHOOK_SECRET'), detail: 'POST /api/webhooks/reply with x-webhook-secret', env: ['REPLY_WEBHOOK_SECRET'] },
     { id: 'cal', name: 'Cal.com (meetings)', group: 'Outreach', configured: has('CAL_WEBHOOK_SECRET'), detail: 'Webhook → /api/webhooks/cal marks meeting_booked', env: ['CAL_WEBHOOK_SECRET', 'CAL_BOOKING_URL'], free: 'Free plan', docs: 'https://cal.com/docs/developing/guides/automation/webhooks' },
     { id: 'shopify', name: 'Shopify Partner', group: 'Workspace', configured: has('SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN'), detail: 'Your Partner earnings in My accounts. The ID is the number in your partners.shopify.com address; the token comes from Dev Dashboard → Organization settings → Users → Security → Partner API clients', env: ['SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN'], docs: 'https://dev.shopify.com/dashboard/' },
     { id: 'impact', name: 'impact.com (affiliate)', group: 'Workspace', configured: has('IMPACT_ACCOUNT_SID', 'IMPACT_AUTH_TOKEN'), detail: 'Your programs, commissions and affiliate links. In impact.com: your profile → Settings → Technical → API → Create Access Token, with read access to Actions and Programs, and write access to Tracking Links', env: ['IMPACT_ACCOUNT_SID', 'IMPACT_AUTH_TOKEN'], docs: 'https://app.impact.com' },
-    { id: 'google', name: 'Google (Calendar, Meet, Gmail, Drive, Sheets, Docs, YouTube)', group: 'Workspace', configured: g.connected, detail: g.connected ? `Connected as ${g.email}` : has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Ready. Click Connect' : 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'], free: 'Free', docs: 'https://console.cloud.google.com/apis/credentials' },
+    { id: 'google', name: 'Google (Calendar, Meet, Gmail, Drive, Sheets, Docs, YouTube)', group: 'Workspace', configured: g.connected, detail: g.connected ? `Connected as ${g.email}. Cold emails go out from this Gmail, and answers are read from it` : g.ended ? 'Google ended the sign-in. Press Connect Google again. It happens every 7 days until you press Publish app in Google' : has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Ready. Press Connect Google' : 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'], free: 'Free', docs: 'https://console.cloud.google.com/apis/credentials' },
     { id: 'supabase', name: 'Supabase (all your projects)', group: 'Workspace', configured: has('SUPABASE_ACCESS_TOKEN'), detail: 'Shows your Supabase projects and their state in My accounts', env: ['SUPABASE_ACCESS_TOKEN'], docs: 'https://supabase.com/dashboard/account/tokens' },
     { id: 'namecheap', name: 'Namecheap (domains)', group: 'Workspace', configured: namecheapConfigured(), detail: 'Your domains and their renewal dates in My accounts. Type your domain names in the first box, with commas; no key is needed. The other three are for accounts where Namecheap allows its API', env: ['NAMECHEAP_DOMAINS', 'NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP'], docs: 'https://ap.www.namecheap.com/settings/tools/apiaccess/' },
     { id: 'github_hq', name: 'GitHub: your repos', group: 'Builder', configured: has('GITHUB_TOKEN_HQ'), detail: signins().github ? 'Uses the GitHub sign-in of this computer. Your site and CRM; the Builder opens pull requests' : 'Portfolio site + CRM (Builder agent opens PRs)', env: ['GITHUB_TOKEN_HQ'], free: 'Free', docs: 'https://github.com/settings/personal-access-tokens/new' },
@@ -162,11 +163,11 @@ export async function connectionList(): Promise<Conn[]> {
     { id: 'money', name: 'Money messages from your phone', group: 'Money', configured: linksArePublic(), detail: linksArePublic() ? 'Vodafone Cash, InstaPay, Telda and bank messages. Your phone sends them to the address in Finances' : 'Vodafone Cash, InstaPay and Telda have no sign-in for other apps. When the CRM is online, your phone can forward their messages. Steps are in Finances', env: [] },
     { id: 'etherscan', name: 'Etherscan (Ethereum wallets)', group: 'Money', configured: has('ETHERSCAN_API_KEY'), detail: 'Only for an Ethereum address. TRON (USDT TRC20) and Bitcoin addresses work without a key', env: ['ETHERSCAN_API_KEY'], free: 'Free', docs: 'https://etherscan.io/apidashboard' },
     { id: 'elevenlabs', name: 'ElevenLabs (Seifo\'s voice)', group: 'Voice', configured: has('ELEVENLABS_API_KEY'), detail: 'Natural Arabic and English speech. Without it Seifo uses the browser voice. Choose the voice in AI and voice', env: ['ELEVENLABS_API_KEY'], docs: 'https://elevenlabs.io/app/settings/api-keys' },
-    { id: 'bland', name: 'Phone calls (Bland)', group: 'Voice', configured: has('BLAND_API_KEY'), detail: 'Paid and optional: a real call to your phone. Egypt needs at least $5 of Bland credit. For free, Seifo rings inside the CRM: Settings → Brand and site → Voice', env: ['BLAND_API_KEY'], docs: 'https://app.bland.ai/settings/account' },
+    { id: 'bland', name: 'Phone calls (Bland)', group: 'Voice', configured: has('BLAND_API_KEY'), detail: 'A real call to your phone. In Bland open Settings → API keys, create a key and paste it here. Calls to Egypt need at least $5 of Bland credit. For free, Seifo rings inside the CRM: Settings → Brand and site → Voice', env: ['BLAND_API_KEY'], docs: 'https://app.bland.ai/settings/api-keys' },
   ];
   const plainText = ['PUBLIC_URL', 'NAMECHEAP_DOMAINS', 'NAMECHEAP_API_USER', 'NAMECHEAP_CLIENT_IP', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'CAL_BOOKING_URL', 'VERCEL_TEAM_ID', 'SHOPIFY_PARTNER_ID', 'IMPACT_ACCOUNT_SID', 'POSTIZ_URL', 'GOOGLE_CLIENT_ID', 'LINKEDIN_CLIENT_ID', 'TIKTOK_CLIENT_KEY'];
-  const bySignin: Record<string, ServiceId> = { bland: 'bland', elevenlabs: 'elevenlabs', apify: 'apify', apollo: 'apollo', email: 'resend', windsor: 'windsor', metricool: 'metricool', supabase: 'supabase', ai_backup: 'openrouter', hunter: 'hunter' };
-  return list.map((c) => ({ ...c, signin: bySignin[c.id] && { id: bySignin[c.id], on: signedIn().has(SERVICES[bySignin[c.id]].key), ended: ended.has(bySignin[c.id]) }, keys: c.env.filter(isStorable).map((name) => ({ name, secret: !plainText.includes(name), set: fromEnv(name) ? 'env' as const : isStored(name) ? 'saved' as const : null })) }));
+  const bySignin: Record<string, ServiceId> = { elevenlabs: 'elevenlabs', apify: 'apify', apollo: 'apollo', email: 'resend', windsor: 'windsor', metricool: 'metricool', supabase: 'supabase', ai_backup: 'openrouter', hunter: 'hunter' };
+  return list.map((c) => ({ ...c, signin: bySignin[c.id] ? { id: bySignin[c.id], on: signedIn().has(SERVICES[bySignin[c.id]].key), ended: ended.has(bySignin[c.id]) } : undefined, keys: c.env.filter(isStorable).map((name) => ({ name, secret: !plainText.includes(name), set: fromEnv(name) ? 'env' as const : isStored(name) ? 'saved' as const : null })) }));
 }
 
 /** Saves keys pasted in a Connections row (owner only). A Claude key is checked with Anthropic before it is stored. */
@@ -177,6 +178,7 @@ export async function saveKeysAction(fd: FormData) {
     for (const [k, v] of fd.entries()) if (isStorable(k) && typeof v === 'string' && v.trim()) values[k] = v.trim();
     if (!Object.keys(values).length) throw new Error('Paste at least one value');
     if (values.PUBLIC_URL && !/^https:\/\/[^\s/]+\/?$/.test(values.PUBLIC_URL)) throw new Error('Paste the address like https://crm.example.com');
+    if (values.PUBLIC_URL) await checkCrmAddress(values.PUBLIC_URL);
     if (values.NAMECHEAP_DOMAINS) {
       const names = domainNames(values.NAMECHEAP_DOMAINS), wrong = names.find((d) => !isDomain(d));
       if (wrong || names.length > 40) throw new Error(wrong ? `"${wrong}" is not a domain name. Write them like shop.com, other.net` : 'Up to 40 domains');
@@ -189,33 +191,36 @@ export async function saveKeysAction(fd: FormData) {
     revalidatePath('/', 'layout');
   }, 'Saved and encrypted');
 }
-/** One box for any key: finds out whose it is, saves it, and asks that service for a real answer. */
+type Tried = { ok: boolean; text: string };
+/** Saves the keys of one row and asks that service for a real answer. */
+async function tryKeys(id: string, values: Record<string, string>): Promise<Tried> {
+  const names = Object.keys(values), before = Object.fromEntries(names.filter(isStored).map((n) => [n, storedKeys()[n]]));
+  const form = new FormData();
+  for (const [k, v] of Object.entries(values)) form.set(k, v);
+  const saved = await saveKeysAction(form);
+  if (!saved.ok) return { ok: false, text: saved.error };
+  if (!(await connectionList()).find((c) => c.id === id)?.configured) return { ok: true, text: `Saved. ${id === 'google' && has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Now press Connect Google on its row' : 'It needs one more value, on its row'}` };
+  const t = await testConnectionAction(id);
+  if (t.ok) return { ok: true, text: `Connected. ${t.data ?? ''}`.trim() };
+  if (!/\b40[013]\b|invalid|unauthori|rejected|not valid/i.test(t.error)) return { ok: false, text: `Saved, but it did not answer. ${plainError(t.error)}` };
+  // A refused key is not kept, because its row would look connected. The one before it comes back.
+  await forgetKeys(names);
+  if (Object.keys(before).length) await storeKeys(before);
+  revalidatePath('/', 'layout');
+  return { ok: false, text: `It did not accept this key, so the key was not kept: ${plainError(t.error)}` };
+}
+/** One box for any key, or a whole message with many. A key that is refused does not touch the others. */
 export async function pasteKeyAction(fd: FormData) {
   return safe(async () => {
     await requireAccess('team', 'full');
     const found = readKeys(String(fd.get('key') ?? ''), String(fd.get('service') ?? ''));
-    const form = new FormData();
-    for (const [k, v] of Object.entries(found)) form.set(k, v);
-    const names = Object.keys(found), before = Object.fromEntries(names.filter(isStored).map((n) => [n, storedKeys()[n]]));
-    const saved = await saveKeysAction(form);
-    if (!saved.ok) throw new Error(saved.error);
-    const out: string[] = [];
-    for (const c of (await connectionList()).filter((x) => x.env.some((e) => e in found))) {
-      if (!c.configured) { out.push(`${c.name}: saved. ${c.id === 'google' && has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Now press Connect Google on its row' : 'It needs one more value, on its row'}`); continue; }
-      const t = await testConnectionAction(c.id);
-      if (!t.ok) {
-        const why = (t.error.match(/"(?:message|details|error)"\s*:\s*"([^"]+)"/)?.[1] ?? t.error).replace(/\s+/g, ' ').slice(0, 200);
-        if (!/\b40[013]\b|invalid|unauthori|rejected|not valid/i.test(t.error)) throw new Error(`${c.name}: saved, but it did not answer. ${why}`);
-        // A refused key is not kept, because its row would look connected. The one before it comes back.
-        await forgetKeys(names);
-        if (Object.keys(before).length) await storeKeys(before);
-        revalidatePath('/', 'layout');
-        throw new Error(`${c.name} did not accept this key, so it was not kept: ${why}`);
-      }
-      out.push(`${c.name}: connected. ${t.data ?? ''}`.trim());
+    const out: (Tried & { name: string })[] = [];
+    for (const c of await connectionList()) {
+      const mine = Object.fromEntries(c.env.filter((e) => e in found).map((e) => [e, found[e]]));
+      if (Object.keys(mine).length) out.push({ name: c.name, ...(await tryKeys(c.id, mine)) });
     }
-    return out.join('\n');
-  }, 'Saved and encrypted');
+    return out;
+  }, 'Done. Each service has its own line below');
 }
 /** Takes Google's client from the file in Downloads. Its content never reaches the browser. */
 export async function useGoogleFileAction() {

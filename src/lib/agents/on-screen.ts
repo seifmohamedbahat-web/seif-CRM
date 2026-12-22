@@ -25,7 +25,7 @@ export async function lookAt(question: string) {
   const w = await hands('front');
   if (kindOf(w) === 'private') throw new Error(`In front is ${offLimits(w)}.`);
   const { jpeg } = await hands('shot', { width: 1600 });
-  const { text } = await gemini([picture(jpeg), { text: `This is the screen of the owner. The window in front is “${w.title}”. Answer in the language of the question, in at most four short sentences.\nQuestion: ${question}\n${DATA}` }], { limitMs: 30_000 });
+  const { text } = await gemini([picture(jpeg), { text: `This is the screen of the owner. The window in front is “${w.title}”. Answer in the language of the question, in at most four short sentences.\nQuestion: ${question}\n${DATA}` }], { limitMs: 30_000, hurryMs: 8000 * pace.k });
   return { seen: text, in_front: w.title };
 }
 
@@ -50,7 +50,7 @@ ${DATA}`;
 async function plan(task: string, s: Seen, past: string[]): Promise<Plan | null> {
   const open = (await hands('windows')).filter((w) => !offLimits(w)).slice(0, 15).map((w) => w.title.slice(0, 60)).join(' | ');
   const list = s.off ? `The window in front is ${s.off}. Open or switch to another window.` : s.list.map((c, i) => `${i} ${c.type} “${c.name}”${c.secret ? ' (password, never touch)' : ''}`).join('\n') || 'No list for this window: use the picture.';
-  const { text } = await gemini([...(s.jpeg ? [picture(s.jpeg)] : []), { text: `${HOW}\n\nThe task from the owner: ${task}\n\nDone so far:\n${past.slice(-14).join('\n') || 'nothing'}\n\nIn front: “${s.off ? 'off limits' : s.win.title}”. Other open windows: ${open || 'none'}\nWhat can be pressed:\n${list}` }], { limitMs: 18_000, config: { responseMimeType: 'application/json', temperature: 0.2 } });
+  const { text } = await gemini([...(s.jpeg ? [picture(s.jpeg)] : []), { text: `${HOW}\n\nThe task from the owner: ${task}\n\nDone so far:\n${past.slice(-14).join('\n') || 'nothing'}\n\nIn front: “${s.off ? 'off limits' : s.win.title}”. Other open windows: ${open || 'none'}\nWhat can be pressed:\n${list}` }], { limitMs: 20_000, hurryMs: 7000 * pace.k, config: { responseMimeType: 'application/json', temperature: 0.2 } });
   return safeJson<Plan>(text);
 }
 

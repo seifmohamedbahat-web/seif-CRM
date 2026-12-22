@@ -69,22 +69,22 @@ export function aiNote(): string | null {
 
 /** Somebody is waiting in front of the screen: after this long the spare is asked as well. Google's free line answers in one second or in seven. */
 const HURRY = 2500;
-const firstOf = <T>(one: () => Promise<T>, two: () => Promise<T>) => new Promise<T>((ok, no) => {
+const firstOf = <T>(one: () => Promise<T>, two: () => Promise<T>, after: number) => new Promise<T>((ok, no) => {
   let left = 1, first: unknown;
   const failed = (e: unknown) => { first ??= e; if (!--left) no(first); };
-  const t = setTimeout(() => { left++; two().then(ok, failed); }, HURRY);
+  const t = setTimeout(() => { left++; two().then(ok, failed); }, after);
   one().then((r) => { clearTimeout(t); ok(r); }, (e) => { clearTimeout(t); failed(e); });
 });
 
 /** Asks one after the other until somebody answers. */
-async function askInLine<T>(all: Use[], fn: (u: Use, last: boolean) => Promise<T>, hurry = false): Promise<T> {
+async function askInLine<T>(all: Use[], fn: (u: Use, last: boolean) => Promise<T>, hurry = 0): Promise<T> {
   const who = line(all);
   if (!who.length) throw new LlmUnavailable('Connect Gemini in Settings → Connectors. Its key is free.');
   let first: unknown;
   for (const [i, u] of who.entries()) {
     if (first && restingWhy(u.provider) && who.slice(0, i).some((x) => x.provider === u.provider)) continue; // the key was refused, so its other models would be too
     const go = () => fn(u, i === who.length - 1);
-    try { return await (hurry && u.model === MODEL && !restingWhy('gemini', SPARE) ? firstOf(go, () => fn(G(SPARE), false)) : go()); } catch (e) { first ??= e; rest(u, e); console.error(`${u.model} could not answer: ${plainError(e)}`); }
+    try { return await (hurry && u.model === MODEL && !restingWhy('gemini', SPARE) ? firstOf(go, () => fn(G(SPARE), false), hurry) : go()); } catch (e) { first ??= e; rest(u, e); console.error(`${u.model} could not answer: ${plainError(e)}`); }
   }
   throw first;
 }
@@ -119,17 +119,17 @@ export async function chat(o: ChatOpts): Promise<ChatResult> {
     type Call = { id?: string; function: { name: string; arguments: string } };
     const raw = ((msg.tool_calls ?? []) as Call[]).map((t, i) => ({ ...t, id: t.id || `call_${i}` }));
     return { text: msg.content ?? '', toolCalls: raw.map((t) => ({ id: t.id, name: t.function.name, args: safeJson(t.function.arguments) ?? {} })), provider: u.provider, model: u.model, raw: raw.length ? raw : undefined };
-  }, tier === 'chat');
+  }, tier === 'chat' ? HURRY : 0);
 }
 
 export type Part = { text?: string; inlineData?: { mimeType: string; data: string }; fileData?: { fileUri: string; mimeType: string } };
 /** Gemini's own address, for what the chat above cannot carry: sound, pictures and video. */
-export function gemini(parts: Part[], o: { models?: string[]; config?: object; limitMs?: number } = {}): Promise<{ parts: Part[]; text: string; model: string }> {
+export function gemini(parts: Part[], o: { models?: string[]; config?: object; limitMs?: number; /** Somebody waits: after this many milliseconds the spare is asked too. */ hurryMs?: number } = {}): Promise<{ parts: Part[]; text: string; model: string }> {
   return askInLine((o.models ?? [MODEL, SPARE]).map(G), async (u, last) => {
     const j = await post(u, `https://generativelanguage.googleapis.com/v1beta/models/${u.model}:generateContent`, { contents: [{ role: 'user', parts }], ...(o.config ? { generationConfig: o.config } : {}) }, o.limitMs ?? 60_000, last ? 3 : 1);
     const out = (j.candidates?.[0]?.content?.parts ?? []) as Part[];
     return { parts: out, text: out.map((p) => p.text ?? '').join('').trim(), model: u.model };
-  });
+  }, o.hurryMs);
 }
 
 /** What was said, in the language it was said in. */

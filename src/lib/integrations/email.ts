@@ -9,7 +9,7 @@ export type OutMail = { to: string; subject: string; text: string; html?: string
 const smtp = () => has('SMTP_HOST', 'SMTP_USER', 'SMTP_PASS');
 /** What can write to you. Without your own domain, Resend still delivers to the address of its account. */
 export const selfProvider = () => (has('RESEND_API_KEY', 'OUTREACH_FROM') ? 'resend' : smtp() ? 'smtp' : has('RESEND_API_KEY') ? 'resend' : null);
-const RESEND_OWN = 'Seifo CRM <onboarding@resend.dev>';
+export const RESEND_OWN = 'Seifo CRM <onboarding@resend.dev>';
 
 async function viaSmtp(m: OutMail & { from: string | { name: string; address: string } }): Promise<{ id: string }> {
   const t = nodemailer.createTransport({ host: env('SMTP_HOST'), port: Number(env('SMTP_PORT') || 587), secure: Number(env('SMTP_PORT')) === 465, auth: { user: env('SMTP_USER'), pass: env('SMTP_PASS') } });

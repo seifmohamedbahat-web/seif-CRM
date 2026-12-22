@@ -13,7 +13,7 @@ export const NOTE_KINDS = ['access', 'lead', 'client', 'agent', 'reply', 'paymen
 export type NoteKind = (typeof NOTE_KINDS)[number];
 export type Note = { id: string; kind: NoteKind; title: string; body: string | null; href: string | null; read_at: string | null; created_at: string };
 
-type New = { kind: NoteKind; title: string; body?: string; href?: string; /** Only for the owner, never for a partner. */ personal?: boolean };
+type New = { kind: NoteKind; title: string; body?: string; href?: string; /** Only for the owner, never for a partner. */ personal?: boolean; /** The bell and the phone only. For news that came by email in the first place. */ noEmail?: boolean };
 /** Never throws: a notification that fails must not undo the work it is about. */
 export async function notify(n: New) {
   try {
@@ -27,7 +27,7 @@ async function deliver(id: string, n: New) {
   const s = await getSettings();
   await Promise.all([
     s.notify.push ? push(n).catch((e) => console.error('push failed:', errMsg(e))) : null,
-    s.notify.email[n.kind] ? email(n).then((sent) => (sent ? sql`update notifications set emailed_at = now() where id = ${id}` : null)).catch((e) => console.error('notification email failed:', errMsg(e))) : null,
+    s.notify.email[n.kind] && !n.noEmail ? email(n).then((sent) => (sent ? sql`update notifications set emailed_at = now() where id = ${id}` : null)).catch((e) => console.error('notification email failed:', errMsg(e))) : null,
   ]);
 }
 

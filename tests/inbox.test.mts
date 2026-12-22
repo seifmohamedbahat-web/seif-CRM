@@ -68,3 +68,15 @@ test('a booking from the mail goes into the calendar once, and stops asking', as
   const { bookingsFromMail, addBooking } = await import('../src/lib/inbox'); await sql`insert into inbox (id, sender, subject, kind, summary, event_at) values ('m1', 'x', 'y', 'booking', 'مكالمة مع منى', now() + interval '2 days'), ('m2', 'x', 'y', 'booking', 'قديم', now() - interval '2 days')`;
   assert.deepEqual((await bookingsFromMail()).map((b) => b.id), ['m1']); await addBooking('m1'); await assert.rejects(addBooking('m1')); const made = asked.filter((a) => a.method === 'POST' && a.url.includes('/calendars/primary/events')); assert.equal(made.length, 1); assert.equal(made[0].body.summary, 'مكالمة مع منى'); assert.deepEqual(await bookingsFromMail(), []);
 });
+test('Seifo never sends an email about an email, and never reads its own notes as news', async () => {
+  const { sent } = { sent: () => asked.filter((a) => a.url.includes('/messages/send') || a.url.includes('api.resend.com')) }; process.env.RESEND_API_KEY = 're_test'; await sql`insert into users (email, name, role, status, password_hash) values ('me@test.example', 'Seif', 'owner', 'active', 'x') on conflict do nothing`;
+  try {
+    box = { a1: box.a1, n1: { from: 'Seifo CRM <onboarding@resend.dev>', subject: 'A booking in your email', text: 'x' }, n2: { from: 'Seif <me@test>', subject: 'An email from a client', text: 'x' } };
+    ai = ['a1', 'n1', 'n2'].map((id) => ({ id, kind: 'booking', summary: `حجز ${id}` })); assert.equal(await watchInbox(), 1); await new Promise((r) => setTimeout(r, 300));
+    assert.equal(sent().length, 0); assert.equal((await sql`select 1 from notifications`).length, 1); assert.ok(!asked.some((a) => a.url.includes('generativelanguage') && JSON.stringify(a.body).includes('n1')));
+  } finally { delete process.env.RESEND_API_KEY; }
+});
+test('many new emails at once are one notification', async () => {
+  box = Object.fromEntries([1, 2, 3].map((i) => [`c${i}`, { from: `a${i}@test.example`, subject: `Project ${i}`, text: 'Need a website' }])); ai = [1, 2, 3].map((i) => ({ id: `c${i}`, kind: 'client', summary: `عميل ${i}` }));
+  assert.equal(await watchInbox(), 3); const n = await sql`select title, body from notifications`; assert.equal(n.length, 1); assert.match(n[0].title, /3/); for (const i of [1, 2, 3]) assert.match(n[0].body, new RegExp(`عميل ${i}`));
+});

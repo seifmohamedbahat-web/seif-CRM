@@ -1,6 +1,7 @@
 // The cold email agent: who it writes from, when it stops, and what it never does twice. Private database, a fake Gmail, nothing leaves this computer.
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { bodyOf } from './unpack';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 
@@ -220,7 +221,7 @@ test('a public address that is another website is refused, because every demo li
   globalThis.fetch = old;
 });
 
-test('the online copy uses its own address in links, whatever was typed in Connections', () => {
+test('the online copy uses its own address in links, whatever was typed in Connectors', () => {
   const was = { ...process.env };
   delete process.env.APP_URL;
   Object.assign(process.env, { VERCEL: '1', VERCEL_PROJECT_PRODUCTION_URL: 'crm.example.test', PUBLIC_URL: 'https://portfolio.example.test' });
@@ -250,7 +251,7 @@ test('Egyptian messages are written with the style guide of the CRM, English one
   const { generateCaptions } = await import('../src/lib/agents/content');
   const old = globalThis.fetch, prompts: string[] = [];
   process.env.GEMINI_API_KEY = 'g';
-  globalThis.fetch = (async (_: string, init: RequestInit) => { prompts.push(JSON.parse(String(init.body)).messages[0].content); return Response.json({ choices: [{ message: { content: JSON.stringify({ subject: 's', body: 'see https://crm.example.test/demo/a', captions: { x: 'c' } }) } }] }); }) as typeof fetch;
+  globalThis.fetch = (async (_: string, init: RequestInit) => { prompts.push(JSON.parse(bodyOf(init)).messages[0].content); return Response.json({ choices: [{ message: { content: JSON.stringify({ subject: 's', body: 'see https://crm.example.test/demo/a', captions: { x: 'c' } }) } }] }); }) as typeof fetch;
   const lead = { name: 'Nile', source: 'google_maps', channel: 'email', step: 0, demoUrl: 'https://crm.example.test/demo/a' } as const;
   await draftMessage({ ...lead, language: 'ar-eg' }); await draftMessage({ ...lead, language: 'en' }); await draftReply({ lang: 'ar-eg', name: 'Nile', theirMessage: 'بكام؟', bookingUrl: '' }); await generateCaptions('idea', 'post', ['x'], 'ar-eg');
   globalThis.fetch = old; delete process.env.GEMINI_API_KEY;

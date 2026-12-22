@@ -3,6 +3,7 @@ import { logActivity, agentActor, type Actor } from '../activity';
 import * as apify from '../integrations/apify';
 import { siteEmails } from '../site-emails';
 import { decisionMakers } from '../integrations/apollo';
+import { companyEmails } from '../integrations/tomba';
 import { has } from '../env';
 import { errMsg, extractEmails, extractPhone, isRealWebsite } from '../util';
 import type { LeadMode } from '../settings';
@@ -246,14 +247,18 @@ export async function syncAllRunning() {
   return out;
 }
 
-/** Emails for a lead that has a website: what the website itself shows, for free. When it shows none, the people who decide, from Apollo. */
+/** Emails for a lead that has a website: what the website itself shows, without a limit. When it shows none, the people who decide from Apollo, and then Tomba. Both have a few free credits a month. */
 export async function findEmails(companyId: string): Promise<number> {
   const [c] = await sql`select website from companies where id = ${companyId}`;
   if (!c?.website || !isRealWebsite(c.website)) throw new Error('This lead has no website of its own, so there is nowhere to look');
   const site = /^https?:\/\//i.test(c.website) ? c.website : `https://${c.website}`;
   let found: { name?: string | null; email: string; position?: string | null; verified?: boolean }[] = [], problem: unknown;
   try { found = (await siteEmails(site)).map((email) => ({ email })); } catch (e) { problem = e; }
-  if (!found.length && has('APOLLO_API_KEY')) { problem = null; found = await decisionMakers(new URL(site).hostname.replace(/^www\./, '')); }
+  const domain = new URL(site).hostname.replace(/^www\./, '');
+  for (const look of [has('APOLLO_API_KEY') && decisionMakers, has('TOMBA_API_KEY') && companyEmails]) {
+    if (found.length || !look) continue;
+    try { found = await look(domain); problem = null; } catch (e) { problem = e; }
+  }
   if (!found.length && problem) throw problem;
   let added = 0;
   for (const f of found) added += (await sql`insert into contacts (company_id, name, email, role, email_status, is_primary)

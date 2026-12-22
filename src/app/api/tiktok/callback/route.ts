@@ -10,7 +10,7 @@ import { errMsg } from '@/lib/util';
 export async function GET(req: NextRequest) {
   const u = await getUser();
   const q = req.nextUrl.searchParams;
-  const back = (m: string) => { const r = NextResponse.redirect(`${appUrl()}/settings/connections?${m}`); r.cookies.delete({ name: 'tt_verifier', path: '/api/tiktok' }); return r; };
+  const back = (m: string) => { const r = NextResponse.redirect(`${appUrl()}/settings/connectors?${m}`); r.cookies.delete({ name: 'tt_verifier', path: '/api/tiktok' }); return r; };
   if (!u || !can(u.role, 'team', 'full')) return NextResponse.redirect(`${appUrl()}/login`);
   const [id, sig] = (q.get('state') ?? '').split('.');
   if (id !== u.id || !safeEqual(sig ?? '', sign('tiktok:' + u.id))) return back('error=state');

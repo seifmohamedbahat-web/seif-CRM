@@ -35,7 +35,7 @@ async function templateReply(u: ToolUser, text: string): Promise<{ reply: string
   const t = text.toLowerCase();
   const steps: Step[] = [];
   const call = async (name: string, args: Record<string, unknown> = {}) => { const r = await runTool(name, args, u); steps.push({ tool: name, args, ok: r.ok, result: r.result }); return r; };
-  const hint = '\n\n(No AI is connected. Paste your free Gemini key in Settings → Connections, and I can talk and do everything.)';
+  const hint = '\n\n(No AI is connected. Paste your free Gemini key in Settings → Connectors, and I can talk and do everything.)';
   if (/overview|stats|status|funnel|ملخص|احصائ|إحصائ|عامل|الحالة/.test(t)) {
     const r = await call('crm_overview');
     const o = r.result as { funnel: Record<string, number>; pending_approvals: number };

@@ -1,7 +1,7 @@
 /** The CRM's icon is Seif's own photo (same one as the portfolio). */
 export function LogoMark({ size = 36 }: { size?: number }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src="/seif.webp" alt="" width={size} height={size} className="shrink-0 rounded-full border border-white/10 object-cover" style={{ width: size, height: size }} />;
+  return <img src="/seif.webp" alt="" width={size} height={size} className="shrink-0 rounded-full border border-line object-cover" style={{ width: size, height: size }} />;
 }
 export function Wordmark() {
   return (

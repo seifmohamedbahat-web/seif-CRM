@@ -35,7 +35,7 @@ export default async function DemoPage({ params, searchParams }: { params: Promi
   const ig = c.contact.instagram ? `https://instagram.com/${c.contact.instagram}` : undefined;
 
   const ribbon = (
-    <div dir="ltr" className="flex shrink-0 items-center justify-center bg-[#0b0b0c] px-4 py-2 text-center text-xs text-white/80">
+    <div dir="ltr" className="flex shrink-0 items-center justify-center bg-[#0b0b0b] px-4 py-2 text-center text-xs text-white/80">
       <span>Free sample website built for {c.brand.name} by <a href={s.brand.website} className="font-semibold text-white underline underline-offset-2">{s.brand.name}</a></span>
     </div>
   );
@@ -123,7 +123,7 @@ export default async function DemoPage({ params, searchParams }: { params: Promi
       <footer className="border-t border-black/5 py-8 text-center text-xs text-black/40">© {c.brand.name}</footer>
 
       {/* pitch bar */}
-      <div dir="ltr" className="sticky bottom-0 z-30 border-t border-white/10 bg-[#0b0b0c]/95 px-4 py-3 backdrop-blur">
+      <div dir="ltr" className="sticky bottom-0 z-30 border-t border-white/10 bg-[#0b0b0b]/95 px-4 py-3 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <div className="text-sm text-white/80"><span className="font-bold text-white">Like it?</span> I&apos;ll launch this under your own name &amp; domain.</div>
           <div className="flex gap-2">

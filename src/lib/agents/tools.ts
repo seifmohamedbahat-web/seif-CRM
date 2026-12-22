@@ -6,7 +6,7 @@ import { dealsFor, DEAL_STATUS, saveDeal, type DealStatus } from '../deals';
 import { consultationStats } from '../consultations';
 import { rangeOf, RANGES } from '../range';
 import * as stats from '../stats';
-import { bySource, isMoneyFrom, MONEY_FROM, recordPayment, type MoneyFrom } from '../income';
+import { isMoneyFrom, MONEY_FROM, recordPayment, type MoneyFrom } from '../income';
 import * as impact from '../integrations/impact';
 import { sql } from '../db';
 import { can, type Level, type Resource, type Role } from '../rbac';
@@ -297,7 +297,7 @@ export const TOOLS: Tool[] = [
       const c = str(a.lead) ? await findLead(u, a.lead) : null;
       const rows = await sql`select m.title, to_char(m.starts_at at time zone ${TZ}, 'YYYY-MM-DD HH24:MI') cairo_time, coalesce(c.name, m.guest_name, m.attendee_email) with_whom, m.ai_notes notes, case when ${a.words === true} then left(m.transcript, 24000) end said
         from meetings m left join companies c on c.id = m.company_id where (m.ai_notes is not null or m.transcript is not null) and (${c?.id ?? null}::uuid is null or m.company_id = ${c?.id ?? null}) order by m.starts_at desc limit ${a.words === true ? 2 : 6}`;
-      return rows.length ? rows : 'No meeting has been recorded yet. The Record button on the Meetings page or Fathom (Connections) takes notes.';
+      return rows.length ? rows : 'No meeting has been recorded yet. The Record button on the Meetings page or Fathom (Connectors) takes notes.';
     },
   },
   {

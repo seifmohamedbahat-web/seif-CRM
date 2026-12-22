@@ -1,4 +1,5 @@
 // The ears and the mouth of Seifo in the browser. Only client components use this.
+import { helloFile, type Lang } from './hello';
 import { spokenParts } from './spoken';
 
 // ───── Who has the microphone. The "Hey Seif" listener lets go of it while somebody else needs it. ─────
@@ -16,7 +17,7 @@ async function clip(text: string, keep: boolean, signal: AbortSignal): Promise<B
   const old = await box?.match(at);
   const r = old ?? await fetch('/api/voice', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }), signal }).catch(() => null);
   if (r?.status !== 200) return null;
-  const b = await r.blob();
+  const b = new Blob([await r.arrayBuffer()], { type: r.headers.get('x-sound') ?? r.headers.get('content-type') ?? '' });
   if (keep) { kept.set(text, b); if (!old) void box?.put(at, new Response(b, { headers: { 'content-type': b.type } })).catch(() => {}); }
   return b;
 }
@@ -25,6 +26,19 @@ const play = (b: Blob, signal: AbortSignal) => new Promise<void>((ok, no) => {
   a.onended = end; a.onerror = end; signal.addEventListener('abort', end, { once: true });
   a.play().catch(no);
 });
+const greetings = new Map<string, Promise<Record<Lang, string[]> | null>>();
+/** The recorded greetings of a voice. They stay in memory once they were asked for. */
+export function loadHello(voice: string) {
+  let g = greetings.get(voice);
+  if (!g) { g = fetch(helloFile(voice)).then((r) => (r.ok ? r.json() : null)).catch(() => null); greetings.set(voice, g); void g.then((x) => { if (!x) greetings.delete(voice); }); }
+  return g;
+}
+/** Plays one. The answer is empty, or why it could not be heard, or null when there is no such recording. */
+export async function playHello(voice: string, lang: Lang, n: number, signal: AbortSignal): Promise<string | null> {
+  const sound = (await loadHello(voice))?.[lang]?.[n];
+  if (!sound || signal.aborted) return sound ? '' : null;
+  try { await play(new Blob([Uint8Array.from(atob(sound), (c) => c.charCodeAt(0))], { type: 'audio/mpeg' }), signal); return ''; } catch (e) { return (e as Error).name === 'NotAllowedError' ? CLICK : null; }
+}
 /** The best voice of the browser for a language. Edge has natural Egyptian voices; the list loads a moment after the page. */
 async function browserVoice(lang: string) {
   for (let i = 0; i < 10 && !speechSynthesis.getVoices().length; i++) await new Promise((r) => setTimeout(r, 100));
@@ -94,6 +108,10 @@ export async function hearOnce(signal: AbortSignal, onHeard?: () => void, wait =
   const sound = await record(signal, wait, 45_000);
   if (!sound) return '';
   onHeard?.();
+  return writeDown(sound, signal);
+}
+/** A recording as text. */
+export async function writeDown(sound: Blob, signal: AbortSignal): Promise<string> {
   const r = await fetch('/api/voice/hear', { method: 'POST', body: sound, headers: { 'content-type': sound.type || 'audio/webm' }, signal }), j = await r.json().catch(() => ({})) as { text?: string; error?: string };
   if (!r.ok) throw new Error(j.error ?? 'I could not hear that');
   return (j.text ?? '').trim();

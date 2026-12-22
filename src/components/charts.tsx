@@ -29,10 +29,10 @@ const Legend = ({ series, line }: { series: Series[]; line?: boolean }) => serie
 function Tip({ at, n, title, rows, total }: { at: number; n: number; title: string; rows: { name: string; color?: string; text: string }[]; total?: string }) {
   const x = ((at + 0.5) / n) * 100;
   return (
-    <div className="pointer-events-none absolute top-0 z-10 min-w-28 rounded-lg border border-white/10 bg-[#111] px-3 py-2 text-xs shadow-xl" style={x < 30 ? { left: `${x}%` } : x > 70 ? { right: `${100 - x}%` } : { left: `${x}%`, transform: 'translateX(-50%)' }}>
+    <div className="pointer-events-none absolute top-0 z-10 min-w-28 rounded-lg border border-line bg-[#111] px-3 py-2 text-xs shadow-xl" style={x < 30 ? { left: `${x}%` } : x > 70 ? { right: `${100 - x}%` } : { left: `${x}%`, transform: 'translateX(-50%)' }}>
       <div className="mb-1 whitespace-nowrap text-white/60">{title}</div>
       {rows.map((r) => <div key={r.name} className="flex items-center gap-2 whitespace-nowrap">{r.color && <span className="h-0.5 w-3 rounded" style={{ background: r.color }} />}<b className="font-semibold tabular-nums">{r.text}</b><span className="text-white/60">{r.name}</span></div>)}
-      {total && <div className="mt-1 border-t border-white/10 pt-1 font-semibold tabular-nums">{total}</div>}
+      {total && <div className="mt-1 border-t border-line pt-1 font-semibold tabular-nums">{total}</div>}
     </div>
   );
 }
@@ -41,10 +41,10 @@ const Numbers = ({ points, series, format }: { points: Point[]; series: Series[]
   <details className="mt-3 text-xs text-white/60">
     <summary className="cursor-pointer select-none hover:text-white">Numbers</summary>
     <div className="mt-2 max-h-56 overflow-auto"><table className="w-full"><thead><tr><th className="py-1 pr-3 text-left font-medium">Date</th>{series.map((s) => <th key={s.key} className="py-1 pl-3 text-right font-medium">{s.name}</th>)}</tr></thead>
-      <tbody>{points.map((p) => <tr key={p.key} className="border-t border-white/[0.05]"><td className="whitespace-nowrap py-1 pr-3">{p.label}</td>{series.map((s) => <td key={s.key} className="py-1 pl-3 text-right tabular-nums text-white/80">{show(p.values[s.key] ?? 0, format)}</td>)}</tr>)}</tbody></table></div>
+      <tbody>{points.map((p) => <tr key={p.key} className="border-t border-line"><td className="whitespace-nowrap py-1 pr-3">{p.label}</td>{series.map((s) => <td key={s.key} className="py-1 pl-3 text-right tabular-nums text-white/80">{show(p.values[s.key] ?? 0, format)}</td>)}</tr>)}</tbody></table></div>
   </details>
 );
-const Axis = ({ list, top }: { list: number[]; top: number }) => <>{list.map((t) => <div key={t} className="absolute inset-x-0 border-t border-white/[0.07]" style={{ bottom: `${(t / top) * 100}%` }}><span className="absolute -left-2 -translate-x-full -translate-y-1/2 text-[11px] tabular-nums text-white/45">{short(t)}</span></div>)}</>;
+const Axis = ({ list, top }: { list: number[]; top: number }) => <>{list.map((t) => <div key={t} className="absolute inset-x-0 border-t border-line" style={{ bottom: `${(t / top) * 100}%` }}><span className="absolute -left-2 -translate-x-full -translate-y-1/2 text-[11px] tabular-nums text-white/45">{short(t)}</span></div>)}</>;
 /** A few dates under the chart. Phones show every other one. */
 function Dates({ labels }: { labels: string[] }) {
   const n = labels.length, step = Math.max(1, Math.ceil(n / 6)), shown = labels.map((l, i) => ({ l, i })).filter(({ i }) => i % step === 0 && (i === 0 || n - i > step / 2));
@@ -89,12 +89,12 @@ export function Lines({ points, series, label }: { points: Point[]; series: Seri
       <Legend series={series} line />
       <div className="pl-11">
         <div className="relative h-40 cursor-crosshair touch-pan-y outline-offset-4" {...box}>
-          {[min, Math.round((min + max) / 2), max].map((t) => <div key={t} className="absolute inset-x-0 border-t border-white/[0.07]" style={{ top: `${Y(t)}%` }}><span className="absolute -left-2 -translate-x-full -translate-y-1/2 text-[11px] tabular-nums text-white/45">{short(t)}</span></div>)}
+          {[min, Math.round((min + max) / 2), max].map((t) => <div key={t} className="absolute inset-x-0 border-t border-line" style={{ top: `${Y(t)}%` }}><span className="absolute -left-2 -translate-x-full -translate-y-1/2 text-[11px] tabular-nums text-white/45">{short(t)}</span></div>)}
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden>
             {series.map((s, j) => <polyline key={s.key} fill="none" stroke={color(s, j)} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" points={points.flatMap((p, k) => (p.values[s.key] === undefined ? [] : [`${X(k)},${Y(p.values[s.key]!)}`])).join(' ')} />)}
           </svg>
           {i !== null && <div className="absolute inset-y-0 w-px bg-white/25" style={{ left: `${X(i)}%` }} />}
-          {series.map((s, j) => points.map((p, k) => (p.values[s.key] !== undefined && (k === i || points.length === 1) ? <span key={`${s.key}${k}`} className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[#0b0b0c]" style={{ left: `${X(k)}%`, top: `${Y(p.values[s.key]!)}%`, background: color(s, j) }} /> : null)))}
+          {series.map((s, j) => points.map((p, k) => (p.values[s.key] !== undefined && (k === i || points.length === 1) ? <span key={`${s.key}${k}`} className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface" style={{ left: `${X(k)}%`, top: `${Y(p.values[s.key]!)}%`, background: color(s, j) }} /> : null)))}
           {i !== null && <Tip at={i} n={points.length} title={points[i].label} rows={series.filter((s) => points[i].values[s.key] !== undefined).map((s) => ({ name: s.name, color: color(s, series.indexOf(s)), text: show(points[i].values[s.key]!) }))} />}
         </div>
         <Dates labels={points.map((p) => p.label)} />
@@ -111,8 +111,8 @@ export function Rows({ rows, format = 'number', max, empty = 'Nothing in these d
   return (
     <ul className="space-y-3">{rows.map((r) => (
       <li key={r.name} title={r.note} className="text-xs">
-        <div className="mb-1.5 flex items-baseline justify-between gap-3"><span dir="auto" className="min-w-0 truncate text-white/75">{r.href ? <Link href={r.href} className="hover:text-blue-300">{r.name}</Link> : r.name}</span><span className="shrink-0 font-semibold tabular-nums">{show(r.value, format)}</span></div>
-        <div className="h-2 rounded-r bg-white/[0.05]"><div className="h-full rounded-r" style={{ background: SERIES[0], width: `${Math.max(r.value > 0 ? 1 : 0, (Math.max(r.value, 0) / top) * 100)}%` }} /></div>
+        <div className="mb-1.5 flex items-baseline justify-between gap-3"><span dir="auto" className="min-w-0 truncate text-white/75">{r.href ? <Link href={r.href} className="hover:text-brand-400">{r.name}</Link> : r.name}</span><span className="shrink-0 font-semibold tabular-nums">{show(r.value, format)}</span></div>
+        <div className="h-2 rounded-r bg-tint"><div className="h-full rounded-r" style={{ background: SERIES[0], width: `${Math.max(r.value > 0 ? 1 : 0, (Math.max(r.value, 0) / top) * 100)}%` }} /></div>
       </li>
     ))}</ul>
   );
@@ -121,7 +121,7 @@ export function Rows({ rows, format = 'number', max, empty = 'Nothing in these d
 /** How one amount splits, above a list that names the parts. */
 export function Split({ parts, label }: { parts: { name: string; value: number; color: string }[]; label: string }) {
   const on = parts.filter((p) => p.value > 0), all = on.reduce((n, p) => n + p.value, 0);
-  return <div role="img" aria-label={`${label}: ${on.map((p) => `${p.name} ${Math.round((p.value / all) * 100)}%`).join(', ') || 'nothing yet'}`} className="flex h-2 gap-[2px] overflow-hidden rounded-full bg-white/[0.05]">{on.map((p) => <div key={p.name} title={`${p.name}: ${Math.round((p.value / all) * 100)}%`} className="min-w-1" style={{ background: p.color, flexGrow: p.value, flexBasis: 0 }} />)}</div>;
+  return <div role="img" aria-label={`${label}: ${on.map((p) => `${p.name} ${Math.round((p.value / all) * 100)}%`).join(', ') || 'nothing yet'}`} className="flex h-2 gap-[2px] overflow-hidden rounded-full bg-tint">{on.map((p) => <div key={p.name} title={`${p.name}: ${Math.round((p.value / all) * 100)}%`} className="min-w-1" style={{ background: p.color, flexGrow: p.value, flexBasis: 0 }} />)}</div>;
 }
 
 /** Each step with how many got there, and which share that is: of the step before, or of the first one. */
@@ -134,7 +134,7 @@ export function Funnel({ stages, of = 'before' }: { stages: { label: string; val
         return (
           <li key={s.label} className="grid grid-cols-[92px_1fr_auto] items-center gap-3 text-xs sm:grid-cols-[110px_1fr_auto]">
             <span className="text-white/70">{s.label}</span>
-            <span className="h-3 rounded-r bg-white/[0.05]"><span className="block h-full rounded-r" style={{ background: SERIES[0], width: `${Math.max(s.value ? 2 : 0, (s.value / max) * 100)}%` }} /></span>
+            <span className="h-3 rounded-r bg-tint"><span className="block h-full rounded-r" style={{ background: SERIES[0], width: `${Math.max(s.value ? 2 : 0, (s.value / max) * 100)}%` }} /></span>
             <span className="min-w-[76px] text-right tabular-nums"><span className="font-semibold text-white">{s.value.toLocaleString('en-US')}</span><span className="ml-1.5 inline-block w-9 text-white/60" title={i ? `Of ${base.label.toLowerCase()}` : undefined}>{before ? `${Math.round((s.value / before) * 100)}%` : ''}</span></span>
           </li>
         );

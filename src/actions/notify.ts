@@ -28,7 +28,7 @@ export async function testNotificationAction() {
 export async function testEmailAction() {
   return safe(async () => {
     await requireAccess('team', 'full');
-    if (!(await noteSender())) throw new Error('Nothing can send email yet. Connect Google, or add a Resend key in Connections.');
+    if (!(await noteSender())) throw new Error('Nothing can send email yet. Connect Google, or add a Resend key in Connectors.');
     await email({ title: 'Seifo CRM: test email', body: 'Email notifications work.' });
     return ownerEmail();
   }, 'Email sent. Check your inbox');

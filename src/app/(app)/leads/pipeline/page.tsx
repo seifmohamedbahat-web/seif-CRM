@@ -31,9 +31,9 @@ export default async function Pipeline() {
                   <span className="font-mono text-xs text-white/60">{items.length}</span>
                 </div>
                 <p className="mb-2 min-h-[2.5em] px-1 text-xs leading-snug text-white/55">{MEANS[c]}</p>
-                <div className="space-y-2 rounded-xl border border-white/[0.06] bg-white/[0.015] p-2">
+                <div className="space-y-2 rounded-xl border border-line bg-tint p-2">
                   {items.slice(0, 25).map((l) => (
-                    <Link key={l.id} href={`/leads/${l.id}`} className="block rounded-xl border border-white/[0.08] bg-[#0b0b0c] p-3 transition hover:border-blue-500/40">
+                    <Link key={l.id} href={`/leads/${l.id}`} className="block rounded-xl border border-line bg-surface p-3 transition hover:border-blue-500/40">
                       <div className="truncate text-[13px] font-semibold">{l.name}</div>
                       <div className="mt-1 truncate text-xs text-white/60">{[l.industry, l.city].filter(Boolean).join(' · ') || '—'}</div>
                     </Link>

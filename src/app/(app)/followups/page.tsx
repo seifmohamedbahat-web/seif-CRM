@@ -27,7 +27,7 @@ export default async function Followups() {
         <div dir="auto" className="text-sm font-medium">{f.title}</div>
         <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-white/60">
           <Tag tone={f.bucket === 'late' ? 'red' : f.bucket === 'today' ? 'amber' : 'gray'}>{fmtDate(f.due_at)}</Tag><span className="capitalize">{f.channel}</span>
-          {f.company_id && <Link href={`/leads/${f.company_id}`} className="text-blue-300 hover:underline">{f.company}</Link>}
+          {f.company_id && <Link href={`/leads/${f.company_id}`} className="text-brand-400 hover:underline">{f.company}</Link>}
           {f.phone && <a href={`tel:${f.phone}`} dir="ltr" className="hover:text-white">{f.phone}</a>}
         </div>
         {f.note && <p dir="auto" className="mt-1 text-xs text-white/60">{f.note}</p>}
@@ -45,8 +45,8 @@ export default async function Followups() {
       </Stats>
       <div className="space-y-4">
         {groups.length === 0 && <Card><Empty title="Nothing to follow up on" sub="Add one here, or from any lead or client page." /></Card>}
-        {groups.map(([t, l]) => <Card key={t}><CardHead title={`${t} (${l.length})`} /><ul className="divide-y divide-white/[0.06]">{l.map(row)}</ul></Card>)}
-        {done.length > 0 && <Card><CardHead title="Done" /><ul className="divide-y divide-white/[0.06]">{done.map((f) => <li key={f.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span className="min-w-0 truncate text-white/65">{f.title}{f.company && ` (${f.company})`}</span><ActionButton run={followupDoneAction.bind(null, f.id, false)}>Reopen</ActionButton></li>)}</ul></Card>}
+        {groups.map(([t, l]) => <Card key={t}><CardHead title={`${t} (${l.length})`} /><ul className="divide-y divide-line">{l.map(row)}</ul></Card>)}
+        {done.length > 0 && <Card><CardHead title="Done" /><ul className="divide-y divide-line">{done.map((f) => <li key={f.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span className="min-w-0 truncate text-white/65">{f.title}{f.company && ` (${f.company})`}</span><ActionButton run={followupDoneAction.bind(null, f.id, false)}>Reopen</ActionButton></li>)}</ul></Card>}
       </div>
     </>
   );

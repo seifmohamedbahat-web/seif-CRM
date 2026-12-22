@@ -48,17 +48,17 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
           <div className="space-y-5 p-5">
             {p.total && p.each.length > 1 && <Profit s={p.total} title="Everything in EGP" />}
             {p.each.map((s) => <Profit key={s.currency} s={s} title={p.each.length > 1 ? `Only ${s.currency}` : undefined} />)}
-            {!!foreign.length && <div className="border-t border-white/[0.07] pt-4"><p className="mb-3 text-xs text-white/60">{p.date ? `The rates of ${nice(p.date)} are used by themselves. Type your own to use that instead, or empty the box to go back.` : 'Type today’s rate to see everything as one number in EGP'}</p><RatesForm currencies={foreign} own={Object.fromEntries(p.own.map((c) => [c, p.rates[c]]))} auto={p.rates} /></div>}
+            {!!foreign.length && <div className="border-t border-line pt-4"><p className="mb-3 text-xs text-white/60">{p.date ? `The rates of ${nice(p.date)} are used by themselves. Type your own to use that instead, or empty the box to go back.` : 'Type today’s rate to see everything as one number in EGP'}</p><RatesForm currencies={foreign} own={Object.fromEntries(p.own.map((c) => [c, p.rates[c]]))} auto={p.rates} /></div>}
           </div>
         )}
       </Card>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
         <Card><CardHead title="Add an expense" /><div className="p-5"><ActionForm action={addExpenseAction} className="grid gap-4 sm:grid-cols-2"><ExpenseFields mine={names} /><button className="btn-primary sm:col-span-2">Add expense</button></ActionForm></div></Card>
         <div className="space-y-4">
-          {by.size > 0 && <Card><CardHead title="Where it went" /><ul className="divide-y divide-white/[0.06]">{[...by].sort((a, b) => worth(b[1]) - worth(a[1])).map(([k, v]) => <li key={k} className="flex justify-between gap-3 px-5 py-2.5 text-sm"><span dir="auto" className="min-w-0 truncate">{k}</span><span className="shrink-0 tabular-nums">{sums(v)}</span></li>)}</ul></Card>}
+          {by.size > 0 && <Card><CardHead title="Where it went" /><ul className="divide-y divide-line">{[...by].sort((a, b) => worth(b[1]) - worth(a[1])).map(([k, v]) => <li key={k} className="flex justify-between gap-3 px-5 py-2.5 text-sm"><span dir="auto" className="min-w-0 truncate">{k}</span><span className="shrink-0 tabular-nums">{sums(v)}</span></li>)}</ul></Card>}
           <Card>
             <CardHead title="Expenses" sub={range.label} />
-            {list.length ? <ul className="divide-y divide-white/[0.06]">{list.map((e) => <ExpenseRow key={e.id} e={e} amount={money(e.amount, e.currency)} mine={names} />)}</ul> : <Empty title={`No expenses: ${label}`} />}
+            {list.length ? <ul className="divide-y divide-line">{list.map((e) => <ExpenseRow key={e.id} e={e} amount={money(e.amount, e.currency)} mine={names} />)}</ul> : <Empty title={`No expenses: ${label}`} />}
           </Card>
         </div>
       </div>
@@ -68,7 +68,7 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
 
 function Profit({ s, title }: { s: Statement; title?: string }) {
   const row = (name: string, n: number, o: { bold?: boolean; minus?: boolean; margin?: number | null } = {}) => (
-    <div className={`flex items-baseline justify-between gap-4 py-2 ${o.bold ? 'border-t border-white/15 font-semibold' : 'text-white/75'}`}>
+    <div className={`flex items-baseline justify-between gap-4 py-2 ${o.bold ? 'border-t border-line2 font-semibold' : 'text-white/75'}`}>
       <dt>{name}{o.margin != null && <span className="ml-2 text-xs font-normal text-white/55">{o.margin}% of money in</span>}</dt>
       <dd className={`tabular-nums ${o.bold ? (n < 0 ? 'text-red-300' : 'text-emerald-300') : ''}`}>{o.minus && n > 0 ? '−' : ''}{money(n, s.currency)}</dd>
     </div>

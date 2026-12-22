@@ -1,6 +1,7 @@
 // Lead search, study, computer control, the wake words and LinkedIn. Private database, fake services, nothing leaves this computer.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { bodyOf } from './unpack';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 
@@ -29,7 +30,7 @@ before(async () => {
   await applySchema(sql, process.env.DATABASE_URL!);
   await applySchema(sql, process.env.DATABASE_URL!);
   globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
-    const u = String(url), body = init.body ? JSON.parse(String(init.body)) : null;
+    const u = String(url), body = init.body ? JSON.parse(bodyOf(init)) : null;
     calls.push({ url: u, body });
     const start = u.match(/\/acts\/(.+?)\/runs/);
     if (start) { const id = `run${++runNo}`; return Response.json({ data: { id, defaultDatasetId: start[1] } }); }
@@ -116,7 +117,7 @@ test('LinkedIn: the sign-in is stored encrypted, posts wait for Confirm, and an 
     const u = String(url);
     if (u.endsWith('/accessToken')) return Response.json({ access_token: 'secret-token', expires_in: 5184000 });
     if (u.endsWith('/userinfo')) { assert.equal(new Headers(init.headers).get('authorization'), 'Bearer secret-token'); return Response.json({ sub: 'abc', name: 'Test Person' }); }
-    if (u.endsWith('/ugcPosts')) { assert.equal(JSON.parse(String(init.body)).author, 'urn:li:person:abc'); return Response.json({ id: 'urn:li:share:1' }, { status: 201 }); }
+    if (u.endsWith('/ugcPosts')) { assert.equal(JSON.parse(bodyOf(init)).author, 'urn:li:person:abc'); return Response.json({ id: 'urn:li:share:1' }, { status: 201 }); }
     throw new Error('unexpected ' + u);
   }) as typeof fetch;
   assert.equal(await li.exchangeCode('c'), 'Test Person');

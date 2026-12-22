@@ -8,7 +8,8 @@ import { errMsg } from '@/lib/util';
 
 /** Until when ElevenLabs is left alone, because its free credits of the month are used up or it did not answer. */
 let quiet = 0;
-const sound = (body: BodyInit, type: string) => new Response(body, { headers: { 'content-type': type, 'cache-control': 'no-store' } });
+/** The kind of sound is in a header of its own: download managers such as IDM look for audio/mpeg, and take it away from the page. */
+const sound = (body: BodyInit, type: string) => new Response(body, { headers: { 'content-type': 'application/x-seifo', 'x-sound': type, 'cache-control': 'no-store' } });
 
 /** Speech for an answer. ElevenLabs first, then Gemini. 204 = neither is connected, so the browser uses its own voice. */
 export async function POST(req: Request) {

@@ -79,7 +79,7 @@ export function Recorder() {
   if (!on && !busy) return null;
   const s = on ? Math.max(0, Math.floor((now - on.since) / 1000)) : 0;
   return (
-    <div role="status" className="fixed left-1/2 top-3 z-[90] flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-white/15 bg-[#0f0f10] py-2 pl-4 pr-2 text-sm shadow-lg">
+    <div role="status" className="fixed left-1/2 top-3 z-[90] flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-line2 bg-bg py-2 pl-4 pr-2 text-sm shadow-lg">
       {on ? <><span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-red-500" /><span className="min-w-0 truncate"><bdi>{on.title}</bdi></span><span className="tabular-nums text-white/60">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span><button className="btn-primary btn-sm" onClick={() => stop.current?.()}>Stop and write notes</button></> : <span className="py-1 pr-2">Writing the notes…</span>}
     </div>
   );

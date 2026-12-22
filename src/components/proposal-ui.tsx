@@ -24,7 +24,7 @@ export function ProposalCard({ p }: { p: Prop }) {
   return (
     <li className="space-y-3 px-5 py-5">
       <div className="flex flex-wrap items-center gap-2"><span dir="auto" className="text-sm font-semibold">{p.job_title || 'Proposal'}</span><Tag tone="blue">{p.platform}</Tag><Tag tone={p.status === 'won' ? 'green' : p.status === 'lost' ? 'red' : p.status === 'sent' || p.status === 'replied' ? 'amber' : 'gray'}>{p.status}</Tag></div>
-      <div className="rounded-xl border border-white/[0.07] bg-black/30 p-4"><p dir="auto" className="whitespace-pre-wrap text-sm leading-relaxed text-white/75">{p.proposal}</p></div>
+      <div className="rounded-xl border border-line bg-black/30 p-4"><p dir="auto" className="whitespace-pre-wrap text-sm leading-relaxed text-white/75">{p.proposal}</p></div>
       {p.fiverr_version && <details className="text-xs"><summary className="cursor-pointer font-semibold text-white/60">Short version (Fiverr)</summary><p dir="auto" className="mt-2 whitespace-pre-wrap leading-relaxed text-white/60">{p.fiverr_version}</p></details>}
       {p.screening_answers && <details className="text-xs"><summary className="cursor-pointer font-semibold text-white/60">Screening answers</summary><p dir="auto" className="mt-2 whitespace-pre-wrap leading-relaxed text-white/60">{p.screening_answers}</p></details>}
       <div className="flex flex-wrap gap-2">

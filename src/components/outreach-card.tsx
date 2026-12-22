@@ -21,7 +21,7 @@ export function OutreachCard({ m, canEdit, price }: { m: QMsg; canEdit: boolean;
   return (
     <li className="space-y-3 px-5 py-4">
       <div className="flex flex-wrap items-center gap-2">
-        <a href={`/leads/${m.company_id}`} className="text-sm font-semibold hover:text-blue-300">{m.name}</a>
+        <a href={`/leads/${m.company_id}`} className="text-sm font-semibold hover:text-brand-400">{m.name}</a>
         <Tag tone="blue">{m.channel}{isReply ? ' · reply' : ` · step ${m.step + 1}`}</Tag>
         {m.status === 'approved' && <Tag tone="green">approved{m.scheduled_at && new Date(m.scheduled_at) > new Date() ? ` · due ${new Date(m.scheduled_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}</Tag>}
         {m.status === 'failed' && <Tag tone="red">failed</Tag>}
@@ -36,7 +36,7 @@ export function OutreachCard({ m, canEdit, price }: { m: QMsg; canEdit: boolean;
           <div className="flex gap-2"><ActionButton className="btn-primary btn-sm" run={() => editMessageAction(m.id, manual ? null : subject, body)} onDone={(r) => r.ok && setEdit(false)}><Check className="h-3.5 w-3.5" />Save</ActionButton><button className="btn-ghost btn-sm" onClick={() => setEdit(false)}>Cancel</button></div>
         </div>
       ) : (
-        <div className="rounded-xl border border-white/[0.07] bg-black/30 p-4">
+        <div className="rounded-xl border border-line bg-black/30 p-4">
           {m.subject && <div dir="auto" className="mb-2 text-sm font-semibold">{m.subject}</div>}
           <p dir="auto" className="whitespace-pre-wrap text-sm leading-relaxed text-white/75">{m.body}</p>
         </div>

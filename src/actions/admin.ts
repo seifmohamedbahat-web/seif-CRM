@@ -5,10 +5,10 @@ import { checkPassword, hashPassword, requireAccess, requireUser } from '@/lib/a
 import { logActivity, userActor } from '@/lib/activity';
 import { ROLES, type Role } from '@/lib/rbac';
 import { randomToken } from '@/lib/crypto';
-import { appUrl, env, fromEnv, has, signedIn, signins, storedKeys, vercelReady } from '@/lib/env';
+import { appUrl, env, has, signedIn, storedKeys } from '@/lib/env';
 import { getSettings, saveSetting, type Settings } from '@/lib/settings';
 import { safe } from './safe';
-import { aiNote, chat, MODEL, SPARE, wakeAll } from '@/lib/llm';
+import { aiNote, chat, wakeAll } from '@/lib/llm';
 import { jfetch } from '@/lib/integrations/http';
 import { listVoices } from '@/lib/integrations/elevenlabs';
 import { transactions } from '@/lib/integrations/shopify';
@@ -23,19 +23,20 @@ import { fathomCheck } from '@/lib/meeting-notes';
 import * as gh from '@/lib/integrations/github';
 import * as vercel from '@/lib/integrations/vercel';
 import * as meta from '@/lib/integrations/meta';
-import { creds as metaCredsFn } from '@/lib/integrations/meta';
 import { listProjects } from '@/lib/integrations/supabase';
 import { readKeys } from '@/lib/key-kinds';
-import { domainNames, isDomain, listDomains, namecheapConfigured } from '@/lib/integrations/namecheap';
+import { domainNames, isDomain, listDomains } from '@/lib/integrations/namecheap';
 import { selfProvider } from '@/lib/integrations/email';
 import { fmtDate, plainError } from '@/lib/util';
 import * as metricool from '@/lib/integrations/metricool';
-import { endedSignins, isService, SERVICES, signinToken, signOut, type ServiceId } from '@/lib/integrations/signin';
+import { isService, SERVICES, signinToken, signOut } from '@/lib/integrations/signin';
 import { googleCheck, googleStatus, readGoogleFile } from '@/lib/integrations/google';
-import { checkCrmAddress, isLocal, linksArePublic, publicUrl } from '@/lib/local';
-import { linkedinConfigured, linkedinStatus } from '@/lib/integrations/linkedin';
+import { checkCrmAddress, isLocal } from '@/lib/local';
+import { linkedinStatus } from '@/lib/integrations/linkedin';
 import * as impact from '@/lib/integrations/impact';
-import { tiktokConfigured, tiktokStats, tiktokStatus } from '@/lib/integrations/tiktok';
+import { tiktokStats } from '@/lib/integrations/tiktok';
+import * as tomba from '@/lib/integrations/tomba';
+import { connectorRows } from '@/lib/connectors';
 import { confirmLabel, runTool } from '@/lib/agents/tools';
 
 const rv = (...p: string[]) => p.forEach((x) => revalidatePath(x));
@@ -118,48 +119,8 @@ export async function saveSettingsAction<K extends keyof Settings>(key: K, value
   }, 'Saved');
 }
 
-// ───── Connections ─────
-export type Conn = { id: string; name: string; group: string; configured: boolean; detail: string; env: string[]; docs?: string; free?: string; /** Keys this row accepts in the Connect form. */ keys?: { name: string; secret: boolean; set: 'env' | 'saved' | null }[]; /** Connects with a sign-in instead of a key. */ signin?: { id: string; on: boolean; ended: boolean }; /** It was connected, but the service ended the sign-in. */ ended?: boolean };
-
-export async function connectionList(): Promise<Conn[]> {
-  const g = await googleStatus().catch((): Awaited<ReturnType<typeof googleStatus>> => ({ connected: false }));
-  const li = await linkedinStatus().catch(() => ({ connected: false } as Awaited<ReturnType<typeof linkedinStatus>>));
-  const tt = await tiktokStatus().catch(() => ({ connected: false } as Awaited<ReturnType<typeof tiktokStatus>>));
-  const metaCreds = await metaCredsFn().catch(() => null);
-  const ended = await endedSignins();
-  const wallets = (await getSettings()).payments.methods.filter((m) => m.type === 'crypto');
-  const list: Conn[] = [
-    { id: 'db', name: 'Database (Supabase / Postgres)', group: 'Core', configured: has('DATABASE_URL'), detail: 'Leads, messages, payments, team', env: ['DATABASE_URL'], free: 'Supabase free tier' },
-    { id: 'public', name: 'Public address', group: 'Core', configured: linksArePublic(), detail: linksArePublic() ? `Clients open demos and payment links at ${publicUrl()}` : 'Demo, payment and unsubscribe links only open on this computer. Put the CRM on Vercel with the same database and AUTH_SECRET, then paste its https address', env: ['PUBLIC_URL'] },
-    { id: 'llm', name: 'Gemini (the AI of everything)', group: 'Core', configured: has('GEMINI_API_KEY'), detail: aiNote() ?? `One model for the chat, the voice and every agent: ${MODEL}. 500 free answers a day, and its spare, ${SPARE}, gives 500 more`, env: ['GEMINI_API_KEY'], free: 'Free', docs: 'https://aistudio.google.com/apikey' },
-    { id: 'ai_backup', name: 'OpenRouter (spare AI)', group: 'Core', configured: has('OPENROUTER_API_KEY'), detail: 'Its free models answer when Google does not. It works by itself, there is nothing to choose', env: ['OPENROUTER_API_KEY'], free: 'Free models', docs: 'https://openrouter.ai/keys' },
-    { id: 'apify', name: 'Apify (lead scraping)', group: 'Leads', configured: has('APIFY_TOKEN'), detail: 'Google Business, Instagram and LinkedIn lead agents, plus emails from Facebook pages', env: ['APIFY_TOKEN'], free: '$5/month free credit', docs: 'https://console.apify.com/settings/integrations' },
-    { id: 'apollo', name: 'Apollo (decision makers)', group: 'Leads', configured: has('APOLLO_API_KEY'), detail: 'Finds the owner or manager of a lead and their work email, one Apollo credit per email. Press Find emails on a lead that has a website', env: ['APOLLO_API_KEY'], docs: 'https://app.apollo.io/#/settings/integrations/api' },
-    { id: 'email', name: 'Email sending', group: 'Outreach', configured: !!selfProvider(), detail: selfProvider() ? 'Emails you about leads, clients and payments. Cold emails to leads go out from your own Gmail instead, because Resend does not allow them' : 'Sign in to Resend, or connect Google and the CRM uses your Gmail', env: ['RESEND_API_KEY', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS'], free: 'Resend 100/day free', docs: 'https://resend.com/api-keys' },
-    { id: 'reply', name: 'Reply webhook', group: 'Outreach', configured: has('REPLY_WEBHOOK_SECRET'), detail: 'POST /api/webhooks/reply with x-webhook-secret', env: ['REPLY_WEBHOOK_SECRET'] },
-    { id: 'fathom', name: 'Fathom (joins your meetings)', group: 'Meetings', configured: has('FATHOM_API_KEY'), detail: has('FATHOM_API_KEY') ? 'Its note taker joins your calls by itself. The notes, the tasks and what was said come into the CRM after each call' : 'A note taker that joins your Google Meet, Zoom and Teams calls by itself. Make a free account with your Google account, set Auto-capture to All Meetings, then make a key in Settings, API Access. For a call in Egyptian Arabic use the Record button on the Meetings page as well', env: ['FATHOM_API_KEY'], free: 'Free plan', docs: 'https://fathom.video/customize#api-access-header' },
-    { id: 'cal', name: 'Cal.com (consultations)', group: 'Meetings', configured: has('CAL_WEBHOOK_SECRET') || has('CAL_API_KEY'), detail: has('CAL_API_KEY') ? 'Bookings come by themselves, and older ones are read with your key. They are in Consultations' : 'New bookings come by themselves and are in Consultations. To also read the older ones, paste an API key (Cal.com, Settings, Developer, API keys)', env: ['CAL_API_KEY', 'CAL_WEBHOOK_SECRET', 'CAL_BOOKING_URL'], free: 'Free plan', docs: 'https://app.cal.com/settings/developer/api-keys' },
-    { id: 'shopify', name: 'Shopify Partner', group: 'Workspace', configured: has('SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN'), detail: 'Your Partner earnings in My accounts. The ID is the number in your partners.shopify.com address; the token comes from Dev Dashboard → Organization settings → Users → Security → Partner API clients', env: ['SHOPIFY_PARTNER_ID', 'SHOPIFY_PARTNER_TOKEN'], docs: 'https://dev.shopify.com/dashboard/' },
-    { id: 'impact', name: 'impact.com (affiliate)', group: 'Workspace', configured: has('IMPACT_ACCOUNT_SID', 'IMPACT_AUTH_TOKEN'), detail: 'Your programs, commissions and affiliate links. In impact.com: your profile → Settings → Technical → API → Create Access Token, with read access to Actions and Programs, and write access to Tracking Links', env: ['IMPACT_ACCOUNT_SID', 'IMPACT_AUTH_TOKEN'], docs: 'https://app.impact.com' },
-    { id: 'google', name: 'Google (Calendar, Meet, Gmail, Drive, Sheets, Docs, YouTube)', group: 'Workspace', configured: g.connected, ended: g.ended, detail: g.connected ? `Connected as ${g.email}. Cold emails go out from this Gmail, and answers are read from it` : g.ended ? 'Google ended the sign-in. Press Sign in again. It happens every 7 days until you press Publish app in Google' : has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Ready. Press Connect Google' : 'Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET', env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'], free: 'Free', docs: 'https://console.cloud.google.com/apis/credentials' },
-    { id: 'supabase', name: 'Supabase (all your projects)', group: 'Workspace', configured: has('SUPABASE_ACCESS_TOKEN'), detail: 'Shows your Supabase projects and their state in My accounts', env: ['SUPABASE_ACCESS_TOKEN'], docs: 'https://supabase.com/dashboard/account/tokens' },
-    { id: 'namecheap', name: 'Namecheap (domains)', group: 'Workspace', configured: namecheapConfigured(), detail: 'Your domains and their renewal dates in My accounts. Type your domain names in the first box, with commas; no key is needed. The other three are for accounts where Namecheap allows its API', env: ['NAMECHEAP_DOMAINS', 'NAMECHEAP_API_USER', 'NAMECHEAP_API_KEY', 'NAMECHEAP_CLIENT_IP'], docs: 'https://ap.www.namecheap.com/settings/tools/apiaccess/' },
-    { id: 'github_hq', name: 'GitHub (your repos)', group: 'Workspace', configured: has('GITHUB_TOKEN_HQ'), detail: signins().github ? 'Uses the GitHub sign-in of this computer. Your repositories are in My accounts' : 'Shows your repositories in My accounts. The CRM only reads them', env: ['GITHUB_TOKEN_HQ'], free: 'Free', docs: 'https://github.com/settings/personal-access-tokens/new' },
-    { id: 'vercel', name: 'Vercel (your sites)', group: 'Workspace', configured: vercelReady(), detail: `${signins().vercel && !has('VERCEL_TOKEN') ? 'Uses the Vercel sign-in of this computer. ' : ''}Shows your sites and whether they are live in My accounts`, env: ['VERCEL_TOKEN', 'VERCEL_TEAM_ID'], docs: 'https://vercel.com/account/tokens' },
-    { id: 'meta', name: 'Meta (Instagram + Facebook)', group: 'Social', configured: metaCreds ? true : false, detail: metaCreds ? `Connected: ${metaCreds.pageName ?? 'Page'}${metaCreds.igUsername ? ' · @' + metaCreds.igUsername : ''} (${metaCreds.source})` : 'Publish posts, read follower stats. Use the Connect wizard below', env: ['META_ACCESS_TOKEN', 'META_IG_USER_ID', 'META_PAGE_ID'], free: 'Free', docs: 'https://developers.facebook.com/docs/instagram-platform' },
-    { id: 'tiktok', name: 'TikTok (your account)', group: 'Social', configured: tt.connected, detail: tt.connected ? `Connected as ${tt.username ? '@' + tt.username : tt.name}. Reads your videos and sends new ones to your TikTok inbox` : tiktokConfigured() ? 'Ready. Press Connect TikTok' : `Create an app on TikTok for Developers with Login Kit (${isLocal() ? 'Desktop' : 'Web'}), Display API and Content Posting API, add the redirect address shown below, then paste its key and secret`, env: ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'], free: 'Free', docs: 'https://developers.tiktok.com/apps' },
-    { id: 'linkedin', name: 'LinkedIn (your account)', group: 'Social', configured: li.connected, ended: li.expired, detail: li.connected ? `Connected as ${li.name} until ${li.expires?.slice(0, 10)}. Posts to your profile from Content or by asking Seifo` : li.expired ? 'The sign-in expired (LinkedIn allows 60 days). Press Sign in again' : linkedinConfigured() ? 'Ready. Press Connect LinkedIn' : 'Create an app on LinkedIn, add the products "Sign In with LinkedIn using OpenID Connect" and "Share on LinkedIn", then paste its Client ID and Secret', env: ['LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET'], free: 'Free', docs: 'https://www.linkedin.com/developers/apps' },
-    { id: 'metricool', name: 'Metricool (post on every network)', group: 'Social', configured: has('METRICOOL'), detail: 'Publishes your posts on the networks you connected in Metricool: Instagram, Facebook, YouTube, TikTok and more. No developer app is needed', env: [], free: 'Free plan', docs: 'https://app.metricool.com' },
-    { id: 'money', name: 'Money messages from your phone', group: 'Money', configured: linksArePublic(), detail: linksArePublic() ? 'Vodafone Cash, InstaPay, Telda and bank messages. Your phone sends them to the address in Finances' : 'Vodafone Cash, InstaPay and Telda have no sign-in for other apps. When the CRM is online, your phone can forward their messages. Steps are in Finances', env: [] },
-    { id: 'wallet', name: 'Trust Wallet', group: 'Money', configured: wallets.length > 0, detail: wallets.length ? `Watches ${wallets.map((w) => `${w.label} (${w.value.slice(0, 6)}…${w.value.slice(-4)})`).join(', ')}. What arrives shows in Finances` : 'Paste your public wallet address, nothing else. The CRM reads the public blockchain for free and shows what arrives. It can never move money', env: [], free: 'Free' },
-    { id: 'elevenlabs', name: 'ElevenLabs (Seifo\'s voice)', group: 'Voice', configured: has('ELEVENLABS_API_KEY'), detail: 'Natural Arabic and English speech. Without it Seifo uses the browser voice. Choose the voice in AI and voice', env: ['ELEVENLABS_API_KEY'], docs: 'https://elevenlabs.io/app/settings/api-keys' },
-  ];
-  const plainText = ['PUBLIC_URL', 'NAMECHEAP_DOMAINS', 'NAMECHEAP_API_USER', 'NAMECHEAP_CLIENT_IP', 'OUTREACH_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'CAL_BOOKING_URL', 'VERCEL_TEAM_ID', 'SHOPIFY_PARTNER_ID', 'IMPACT_ACCOUNT_SID', 'GOOGLE_CLIENT_ID', 'LINKEDIN_CLIENT_ID', 'TIKTOK_CLIENT_KEY'];
-  const bySignin: Record<string, ServiceId> = { elevenlabs: 'elevenlabs', apify: 'apify', apollo: 'apollo', email: 'resend', metricool: 'metricool', supabase: 'supabase', ai_backup: 'openrouter' };
-  return list.map((c) => ({ ...c, signin: bySignin[c.id] ? { id: bySignin[c.id], on: signedIn().has(SERVICES[bySignin[c.id]].key), ended: ended.has(bySignin[c.id]) } : undefined, keys: c.env.filter(isStorable).map((name) => ({ name, secret: !plainText.includes(name), set: fromEnv(name) ? 'env' as const : isStored(name) ? 'saved' as const : null })) }));
-}
-
-/** Saves keys pasted in a Connections row (owner only). */
+// ───── Connectors ─────
+/** Saves keys pasted in a Connectors row (owner only). */
 export async function saveKeysAction(fd: FormData) {
   return safe(async () => {
     const me = await requireAccess('team', 'full');
@@ -187,7 +148,7 @@ async function tryKeys(id: string, values: Record<string, string>): Promise<Trie
   for (const [k, v] of Object.entries(values)) form.set(k, v);
   const saved = await saveKeysAction(form);
   if (!saved.ok) return { ok: false, text: saved.error };
-  if (!(await connectionList()).find((c) => c.id === id)?.configured) return { ok: true, text: `Saved. ${id === 'google' && has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Now press Connect Google on its row' : 'It needs one more value, on its row'}` };
+  if (!(await connectorRows()).find((c) => c.id === id)?.configured) return { ok: true, text: `Saved. ${id === 'google' && has('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') ? 'Now press Connect Google on its row' : 'It needs one more value, on its row'}` };
   const t = await testConnectionAction(id);
   if (t.ok) return { ok: true, text: `Connected. ${t.data ?? ''}`.trim() };
   if (!/\b40[013]\b|invalid|unauthori|rejected|not valid/i.test(t.error)) return { ok: false, text: `Saved, but it did not answer. ${plainError(t.error)}` };
@@ -203,7 +164,7 @@ export async function pasteKeyAction(fd: FormData) {
     await requireAccess('team', 'full');
     const found = readKeys(String(fd.get('key') ?? ''), String(fd.get('service') ?? ''));
     const out: (Tried & { name: string })[] = [];
-    for (const c of await connectionList()) {
+    for (const c of await connectorRows()) {
       const mine = Object.fromEntries(c.env.filter((e) => e in found).map((e) => [e, found[e]]));
       if (Object.keys(mine).length) out.push({ name: c.name, ...(await tryKeys(c.id, mine)) });
     }
@@ -262,6 +223,7 @@ export async function testConnectionAction(id: string) {
       }
       case 'ai_backup': { await jfetch('https://openrouter.ai/api/v1/key', { headers: { authorization: `Bearer ${env('OPENROUTER_API_KEY')}` } }); return 'OpenRouter accepts the key'; }
       case 'apollo': return apollo.health();
+      case 'tomba': return tomba.health();
       case 'metricool': { const b = await metricool.brand(); return `Metricool: ${b.label}, ${b.networks.join(', ') || 'no networks yet'}`; }
       case 'money': { const r = await syncWallets(true); if (r.problems.length) throw new Error(r.problems.join(' · ')); return 'Ready for messages. Crypto addresses checked'; }
       case 'wallet': { const r = await syncWallets(true); if (r.problems.length) throw new Error(r.problems.join(' · ')); return `Blockchain read. ${r.added ? `${r.added} new, see Finances` : 'Nothing new'}`; }
@@ -294,7 +256,7 @@ export async function testConnectionAction(id: string) {
 export async function checkAllAction() {
   return safe(async () => {
     await requireAccess('team', 'full');
-    const on = (await connectionList()).filter((c) => c.configured);
+    const on = (await connectorRows()).filter((c) => c.configured);
     return Promise.all(on.map(async (c) => { const r = await testConnectionAction(c.id); return { id: c.id, name: c.name, ok: r.ok, text: r.ok ? String(r.data ?? 'OK') : r.error }; }));
   });
 }
@@ -326,10 +288,10 @@ export async function connectMetaAction(fd: FormData) {
     if (!appId || !appSecret || !token) throw new Error('Fill App ID, App Secret and the token');
     const r = await meta.connectWizard(appId, appSecret, token);
     await logActivity(userActor(me), `connected Meta (${r.pageName}${r.igUsername ? ' / @' + r.igUsername : ''})`, 'integration');
-    rv('/settings/connections', '/analytics', '/content');
+    rv('/settings/connectors', '/analytics', '/content');
     return r;
   }, 'Meta connected');
 }
 export async function disconnectMetaAction() {
-  return safe(async () => { const me = await requireAccess('team', 'full'); await meta.disconnect(); await logActivity(userActor(me), 'disconnected Meta', 'integration'); rv('/settings/connections'); }, 'Meta disconnected');
+  return safe(async () => { const me = await requireAccess('team', 'full'); await meta.disconnect(); await logActivity(userActor(me), 'disconnected Meta', 'integration'); rv('/settings/connectors'); }, 'Meta disconnected');
 }

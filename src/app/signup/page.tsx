@@ -19,7 +19,7 @@ export default async function Signup() {
     <AuthShell title="Create an account" sub="The owner approves new accounts before they can open the CRM.">
       <AuthForm action={signupAction} submit="Create account"
         fields={[{ name: 'name', label: 'Your name', autoComplete: 'name' }, { name: 'email', label: 'Email', type: 'email', autoComplete: 'email' }, { name: 'password', label: 'Password (10+ characters)', type: 'password', autoComplete: 'new-password' }]} />
-      <p className="mt-5 text-center text-sm text-muted">Already have an account? <Link href="/login" className="text-blue-300 hover:underline">Log in</Link></p>
+      <p className="mt-5 text-center text-sm text-muted">Already have an account? <Link href="/login" className="text-brand-400 hover:underline">Log in</Link></p>
     </AuthShell>
   );
 }

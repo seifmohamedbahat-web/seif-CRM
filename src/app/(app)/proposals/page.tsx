@@ -23,7 +23,7 @@ export default async function Proposals({ searchParams }: { searchParams: Promis
       </Stats>
       <div className="grid gap-4 xl:grid-cols-[400px_1fr]">
         <Card className="h-fit"><CardHead title="New proposal" /><ProposalForm /></Card>
-        <Card><CardHead title="History" />{rows.length ? <ul className="divide-y divide-white/[0.06]">{rows.map((p) => <ProposalCard key={p.id} p={p} />)}</ul> : <Empty title="No proposals yet" sub="Paste your first job post on the left." />}</Card>
+        <Card><CardHead title="History" />{rows.length ? <ul className="divide-y divide-line">{rows.map((p) => <ProposalCard key={p.id} p={p} />)}</ul> : <Empty title="No proposals yet" sub="Paste your first job post on the left." />}</Card>
       </div>
     </>
   );

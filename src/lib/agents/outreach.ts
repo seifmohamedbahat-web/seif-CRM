@@ -20,8 +20,8 @@ export function parseUnsubscribeToken(t: string): string | null {
 }
 /** What still keeps emails from going out, in words for the owner. Null when everything is ready. */
 export async function cannotSend(): Promise<{ why: string; needs: string } | null> {
-  if (!linksArePublic()) return { needs: 'the CRM to be online', why: 'Emails are held: the demo and unsubscribe links point at your own computer, so nobody else can open them. Put the CRM online and set its address in Connections → Public address.' };
-  if (!(await leadSender())) return { needs: 'Google to be connected', why: 'Emails are held: there is no mailbox to write from yet. Press Connect Google in Connections, and they go out from your own Gmail.' };
+  if (!linksArePublic()) return { needs: 'the CRM to be online', why: 'Emails are held: the demo and unsubscribe links point at your own computer, so nobody else can open them. Put the CRM online and set its address in Connectors → Public address.' };
+  if (!(await leadSender())) return { needs: 'Google to be connected', why: 'Emails are held: there is no mailbox to write from yet. Press Connect Google in Connectors, and they go out from your own Gmail.' };
   return null;
 }
 export const demoUrl = (slug: string) => `${publicUrl()}/demo/${slug}`;

@@ -64,7 +64,7 @@ export async function googleStatus(): Promise<{ connected: boolean; email?: stri
 
 export async function accessToken(): Promise<string> {
   const [r] = await sql`select secret from integrations where provider = 'google' and status = 'connected'`;
-  if (!r?.secret) throw new Error('Google is not connected (Settings → Connections).');
+  if (!r?.secret) throw new Error('Google is not connected (Settings → Connectors).');
   const j = await jfetch<{ access_token: string }>('https://oauth2.googleapis.com/token', {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: env('GOOGLE_CLIENT_ID'), client_secret: env('GOOGLE_CLIENT_SECRET'), refresh_token: decrypt(r.secret), grant_type: 'refresh_token' }),
@@ -72,7 +72,7 @@ export async function accessToken(): Promise<string> {
     // Google ends a sign-in after 7 days while its app is in "Testing", or when you remove the app. Only a new sign-in helps then.
     if (!/invalid_grant/.test(errMsg(e))) throw e;
     await sql`update integrations set status = 'ended', last_error = 'Google ended this sign-in', updated_at = now() where provider = 'google'`;
-    throw new Error('Google ended the sign-in. Press Connect Google again in Connections.');
+    throw new Error('Google ended the sign-in. Press Connect Google again in Connectors.');
   });
   return j.access_token;
 }

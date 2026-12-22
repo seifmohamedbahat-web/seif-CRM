@@ -6,14 +6,21 @@ import { env, has } from '../env';
 import { restingWhy, tired } from '../llm';
 import { getSettings } from '../settings';
 import { plainError } from '../util';
+import { VOICES } from '../hello';
+import { packed } from '../pack';
+import { firstAnswer } from '../race';
 import type { Answer } from '../live-talk';
 import { NOT_YET, system, trim } from './chat';
 import { confirmLabel, runTool, toolsFor, type ToolUser } from './tools';
 
 /** Free on the same Gemini key, and without a daily limit. Tried with Egyptian recordings: the first is the quickest and hears best. */
 const MODELS = ['gemini-3.8-live', 'gemini-4-live', 'gemini-3.1-flash-live-preview'];
-/** Voices of Google that speak Arabic and English in the same sentence. */
-export const VOICES = ['Charon', 'Puck', 'Orus', 'Fenrir', 'Enceladus', 'Kore', 'Aoede', 'Leda'];
+
+/** Words the ear should expect. With them «هاي سيف، عندي كام ليد» is written down as it was said. Without them it came back as English nonsense, or not at all. */
+const EAR = { languageCodes: ['ar-EG', 'en-US'], customVocabulary: ['Seifo', 'Hey Seif', 'سيفو', 'هاي سيف', 'ميتنج', 'ليد', 'ليدز', 'ديمو', 'كلاينت', 'بروبوزال', 'الأوتريتش', 'الداشبورد', 'فولو أب', 'كونسلتيشن', 'شوبيفاي', 'فودافون كاش', 'إنستاباي', 'تيلدا', 'احجزه', 'ابعتها'] };
+
+/** After this long the next voice is asked too. */
+const HURRY = 2000;
 
 const rules = (name: string) => `
 This is a live conversation, by voice. ${name} called you by your name and you already said hello, so never greet again.
@@ -28,27 +35,28 @@ This is a live conversation, by voice. ${name} called you by your name and you a
 export type Line = { token: string; model: string };
 /** A pass for one conversation. The page keeps one ready, so the line opens the moment the name is said. `failed` is the model that hung up on the page, with the reason it gave. */
 export async function openLine(u: ToolUser, o: { failed?: string; why?: string }): Promise<Line> {
-  if (!has('GEMINI_API_KEY')) throw new Error('Paste your free Gemini key in Connections, then Seifo can talk');
-  if (o.failed && MODELS.includes(o.failed)) tired(o.failed, /quota|exhaust|limit/i.test(o.why ?? '') ? { status: 429, detail: 'PerDay' } : { status: 503 });
+  if (!has('GEMINI_API_KEY')) throw new Error('Paste your free Gemini key in Connectors, then Seifo can talk');
+  if (o.failed && MODELS.includes(o.failed)) tired(o.failed, { status: /quota|exhaust|limit/i.test(o.why ?? '') ? 429 : 503 }); // "quota" here means three conversations at a time, not the day
   const [prompt, { voice }] = await Promise.all([system(u, true), getSettings()]), at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
   const setup = (model: string) => ({
     model: `models/${model}`,
-    generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES.includes(voice.liveVoice) ? voice.liveVoice : VOICES[0] } } } },
+    generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice.liveVoice in VOICES ? voice.liveVoice : 'Charon' } } } },
     systemInstruction: { parts: [{ text: prompt + rules(u.name.split(/\s+/)[0]) }] },
     tools: [{ functionDeclarations: toolsFor(u.role).map((t) => ({ name: t.def.name, description: t.def.description, parameters: t.def.parameters })) }],
     realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 500 } }, historyConfig: { initialHistoryInClientContent: true },
-    inputAudioTranscription: {}, outputAudioTranscription: {}, contextWindowCompression: { slidingWindow: {} },
+    inputAudioTranscription: EAR, outputAudioTranscription: {}, contextWindowCompression: { slidingWindow: {} },
   });
-  let first: unknown;
-  for (const model of [...MODELS.filter((m) => !restingWhy('gemini', m)), ...MODELS.filter((m) => restingWhy('gemini', m))]) {
+  const ask = async (model: string): Promise<Line> => {
     try {
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/auth_tokens', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env('GEMINI_API_KEY')! }, body: JSON.stringify({ uses: 1, expireTime: at(60), newSessionExpireTime: at(30), bidiGenerateContentSetup: setup(model) }), signal: AbortSignal.timeout(8000) });
+      const { body, headers } = packed({ uses: 2, expireTime: at(60), newSessionExpireTime: at(30), bidiGenerateContentSetup: setup(model) });
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/auth_tokens', { method: 'POST', headers: { ...headers, 'x-goog-api-key': env('GEMINI_API_KEY')! }, body, signal: AbortSignal.timeout(8000) });
       const text = await r.text();
       if (!r.ok) throw Object.assign(new Error(`${model}: ${r.status} ${text.slice(0, 300)}`), { status: r.status, detail: text });
       return { token: JSON.parse(text).name, model };
-    } catch (e) { first ??= e; tired(model, e); console.error(`live voice, ${model}: ${plainError(e)}`); }
-  }
-  throw new Error(`The live voice is busy. ${plainError(first)}`);
+    } catch (e) { tired(model, e); console.error(`live voice, ${model}: ${plainError(e)}`); throw e; }
+  };
+  const line = [...MODELS.filter((m) => !restingWhy('gemini', m)), ...MODELS.filter((m) => restingWhy('gemini', m))];
+  return firstAnswer(line.map((m) => () => ask(m)), HURRY).catch((e) => { throw new Error(`The live voice is busy. ${plainError(e)}`); });
 }
 
 /** Runs what the voice asked for. A step that needs a yes is only announced here. The page runs it after it heard the yes. */

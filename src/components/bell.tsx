@@ -43,20 +43,20 @@ export function Bell() {
   };
   return (
     <div className="relative" ref={box}>
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} className="relative rounded-lg p-2 text-white/70 hover:bg-white/10 hover:text-white">
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} className="relative rounded-lg p-2 text-white/70 hover:bg-tint2 hover:text-white">
         <BellIcon className="h-5 w-5" />
         {unread > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-red-600 px-1 text-center text-[11px] font-semibold leading-[18px] text-white">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && (
-        <div className="absolute right-0 top-11 z-50 w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-white/10 bg-[#0b0b0c] shadow-xl">
-          <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-3">
+        <div className="absolute right-0 top-11 z-50 w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-line bg-surface shadow-xl">
+          <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <h2 className="text-sm font-semibold">Notifications</h2>
             {unread > 0 && <button className="text-xs text-white/60 hover:text-white" onClick={() => read()}>Mark all as read</button>}
           </div>
-          <ul className="max-h-[min(440px,60dvh)] divide-y divide-white/[0.06] overflow-y-auto">
+          <ul className="max-h-[min(440px,60dvh)] divide-y divide-line overflow-y-auto">
             {items.map((n) => (
               <li key={n.id}>
-                <Link href={n.href || '/dashboard'} onClick={() => { setOpen(false); if (!n.read_at) void read(n.id); }} className="flex gap-3 px-4 py-3 hover:bg-white/[0.04]">
+                <Link href={n.href || '/dashboard'} onClick={() => { setOpen(false); if (!n.read_at) void read(n.id); }} className="flex gap-3 px-4 py-3 hover:bg-tint">
                   <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', n.read_at ? 'bg-transparent' : 'bg-blue-400')} />
                   <span className="min-w-0 flex-1">
                     <span dir="auto" className={cn('block text-sm', n.read_at ? 'text-white/70' : 'font-medium')}>{n.title}</span>
@@ -68,7 +68,7 @@ export function Bell() {
             ))}
             {!items.length && <li className="px-4 py-8 text-center text-sm text-white/55">Nothing yet. New leads, clients, access requests and finished agent work show up here.</li>}
           </ul>
-          <Link href="/settings/notifications" onClick={() => setOpen(false)} className="block border-t border-white/[0.07] px-4 py-3 text-xs text-white/60 hover:text-white">Email, phone and what to be told about</Link>
+          <Link href="/settings/notifications" onClick={() => setOpen(false)} className="block border-t border-line px-4 py-3 text-xs text-white/60 hover:text-white">Email, phone and what to be told about</Link>
         </div>
       )}
     </div>

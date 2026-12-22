@@ -20,7 +20,7 @@ export default async function Team() {
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHead title="People" />
-          <ul className="divide-y divide-white/[0.06]">
+          <ul className="divide-y divide-line">
             {users.map((u) => (
               <li key={u.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="text-sm font-semibold">{u.name || u.email}</span>{u.status !== 'active' && <Tag tone={u.status === 'disabled' ? 'red' : 'amber'}>{u.status === 'pending' ? 'wants access' : u.status}</Tag>}</div><div className="mt-0.5 font-mono text-xs text-white/60" dir="ltr">{u.email} · {u.last_login_at ? `seen ${timeAgo(u.last_login_at)}` : 'never logged in'}</div></div>
@@ -32,8 +32,8 @@ export default async function Team() {
         <Card className="h-fit"><CardHead title="Invite someone" /><InviteForm /></Card>
         <Card className="lg:col-span-3">
           <CardHead title="Permission matrix" sub="A client builder sees only the leads assigned to them, and never your money, settings or computer." />
-          <div className="overflow-x-auto"><table className="w-full min-w-[680px]"><thead><tr className="border-b border-white/[0.07]"><th className="th">Role</th>{RES.map(([, l]) => <th key={l} className="th">{l}</th>)}</tr></thead>
-            <tbody className="divide-y divide-white/[0.05]">{ROLES.map((r) => <tr key={r}><td className="td font-semibold">{ROLE_LABEL[r]}</td>{RES.map(([k]) => { const l = levelOf(r, k); return <td key={k} className="td"><Tag tone={l === 'full' ? 'green' : l === 'edit' ? 'blue' : l === 'view' ? 'gray' : 'red'} className={l === 'none' ? 'opacity-40' : ''}>{LVL[l]}</Tag></td>; })}</tr>)}</tbody></table></div>
+          <div className="overflow-x-auto"><table className="w-full min-w-[680px]"><thead><tr className="border-b border-line"><th className="th">Role</th>{RES.map(([, l]) => <th key={l} className="th">{l}</th>)}</tr></thead>
+            <tbody className="divide-y divide-line">{ROLES.map((r) => <tr key={r}><td className="td font-semibold">{ROLE_LABEL[r]}</td>{RES.map(([k]) => { const l = levelOf(r, k); return <td key={k} className="td"><Tag tone={l === 'full' ? 'green' : l === 'edit' ? 'blue' : l === 'view' ? 'gray' : 'red'} className={l === 'none' ? 'opacity-40' : ''}>{LVL[l]}</Tag></td>; })}</tr>)}</tbody></table></div>
         </Card>
       </div>
     </>

@@ -122,8 +122,9 @@ async function waitingRoom(building: boolean) {
 }
 
 const pf = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean) as string[];
-const browser = ['Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe'].flatMap((p) => pf.map((d) => join(d, p))).find((p) => existsSync(p));
-const profile = resolve('.data/window');
+/** Chrome first: it hears "Hey Seif" on the computer itself. Edge opens the CRM too, but there Seifo only listens after a press. */
+const browser = ['Google\\Chrome\\Application\\chrome.exe', 'Microsoft\\Edge\\Application\\msedge.exe'].flatMap((p) => pf.map((d) => join(d, p))).find((p) => existsSync(p));
+const profile = resolve(browser?.endsWith('chrome.exe') ? '.data/window-chrome' : '.data/window');
 /** This window belongs to the CRM alone, so its notifications are allowed from the start. An answer given later in the window itself is kept. */
 function allowNotifications() {
   const file = join(profile, 'Default', 'Preferences');

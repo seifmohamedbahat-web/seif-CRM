@@ -35,13 +35,13 @@ export default async function Deals({ searchParams }: { searchParams: Promise<Ra
           </Stats>
         </>
       )}
-      <div className="mb-4 mt-5 flex flex-wrap gap-x-5 gap-y-2 border-b border-white/10 text-sm" aria-label="Filter by status">
+      <div className="mb-4 mt-5 flex flex-wrap gap-x-5 gap-y-2 border-b border-line text-sm" aria-label="Filter by status">
         {[null, ...(Object.keys(DEAL_STATUS) as DealStatus[])].map((k) => { const n = k ? all.filter((d) => d.status === k).length : all.length; return (!k || n > 0) && <Link key={k ?? 'all'} href={qs(k)} className={cn('-mb-px border-b-2 pb-2', status === k ? 'border-brand-500 text-white' : 'border-transparent text-white/60 hover:text-white')}>{k ? DEAL_STATUS[k] : 'All'} <span className="ml-1 tabular-nums text-white/60">{n}</span></Link>; })}
       </div>
       {rows.length === 0 ? <Card><Empty title="No deals here yet" sub="Add what you agreed with a client: the price, the deposit, the delivery date and the site." action={can(u.role, 'demos', 'full') && <QuickAdd kinds={['deal']} label="Add a deal" />} /></Card> : (
         <div className="grid items-start gap-4 md:grid-cols-2">{rows.map((d) => (
           <Card key={d.id} className="p-5">
-            {d.company_id && <Link href={`/leads/${d.company_id}`} className="mb-2 block text-xs text-white/60 hover:text-blue-300"><bdi>{d.company}</bdi></Link>}
+            {d.company_id && <Link href={`/leads/${d.company_id}`} className="mb-2 block text-xs text-white/60 hover:text-brand-400"><bdi>{d.company}</bdi></Link>}
             <DealView d={d} full={full} edit={edit} pay={d.company_id && can(u.role, 'money', 'edit') && d.status !== 'lost' && (d.left ?? 1) > 0 ? <QuickAdd kinds={['payment']} companyId={d.company_id} label="Add payment" className="btn-ghost btn-sm" /> : undefined} />
           </Card>
         ))}</div>

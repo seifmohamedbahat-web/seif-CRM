@@ -1,0 +1,38 @@
+// The list of connectors: every one is free or has free credits every day or month, every one has its logo, and the old address still works.
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+
+const PORT = 54414;
+for (const k of Object.keys(process.env)) if (/_(KEY|TOKEN|SECRET|SID)$|^(VERCEL|GOOGLE|PUBLIC_URL)/.test(k)) delete process.env[k];
+Object.assign(process.env, { DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${PORT}/postgres`, DATABASE_POOL_MAX: '1', APP_URL: 'http://localhost:3000', AUTH_SECRET: 'x'.repeat(40) });
+const { sql } = await import('../src/lib/db');
+const { applySchema } = await import('../src/lib/apply-schema');
+const { connectorRows } = await import('../src/lib/connectors');
+const { LOGOS } = await import('../src/lib/logos');
+const { SERVICES } = await import('../src/lib/integrations/services');
+let db: PGlite, server: PGLiteSocketServer;
+before(async () => { db = await PGlite.create(); server = new PGLiteSocketServer({ db, port: PORT, host: '127.0.0.1', maxConnections: 5 }); await server.start(); await applySchema(sql, process.env.DATABASE_URL!); });
+after(async () => { await sql.end(); await server.stop(); await db.close(); });
+
+test('every connector says how it is free', async () => {
+  for (const c of await connectorRows()) assert.match(c.free, /^Free( |$)/, `${c.name}: ${c.free}`);
+});
+test('nothing that costs money, or was only a trial, is left in the CRM', async () => {
+  const gone = /hunter|postiz|windsor|bland|etherscan|anthropic|claude code|chatgpt|openai key|instantly|zapier/i, names = (await connectorRows()).map((c) => `${c.id} ${c.name} ${c.detail} ${c.env}`).join('\n');
+  assert.ok(!gone.test(names.replace(/In the place of Hunter/, '')), names.match(gone)?.[0]); assert.ok(!gone.test(Object.keys(SERVICES).join()));
+});
+test('every connector has a logo, and every logo is there', async () => {
+  for (const c of await connectorRows()) assert.ok(LOGOS[c.id], `${c.id} has no logo`);
+  for (const [id, file] of Object.entries(LOGOS)) if (file.includes('.')) assert.ok(existsSync(`public/logos/${file}`), `${id}: ${file}`);
+});
+test('Hunter has a free replacement that needs only a sign-in', async () => {
+  const c = (await connectorRows()).find((x) => x.id === 'tomba')!; assert.match(c.free, /every month/); assert.equal(c.signin?.id, 'tomba'); assert.deepEqual(c.keys, []);
+});
+test('the section is called Connectors everywhere, and links to the old address still work', async () => {
+  const files = (readdirSync('src', { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)), bad = files.filter((f) => /\bConnections\b|settings\/connections/.test(readFileSync(`src/${f}`, 'utf8')));
+  assert.deepEqual(bad, []); assert.ok(existsSync('src/app/(app)/settings/connectors/page.tsx'));
+  const { default: config } = await import('../next.config.mjs'); assert.ok((await config.redirects()).some((r: { source: string; destination: string }) => r.source === '/settings/connections' && r.destination === '/settings/connectors'));
+});

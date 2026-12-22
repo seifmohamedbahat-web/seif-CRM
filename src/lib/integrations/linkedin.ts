@@ -35,9 +35,9 @@ export async function linkedinStatus(): Promise<{ connected: boolean; expired?: 
 /** Public text post on your profile. A link in the text becomes a normal clickable link. */
 export async function publishLinkedIn(text: string) {
   const [r] = await sql`select secret, meta from integrations where provider = 'linkedin' and status = 'connected'`;
-  if (!r?.secret) throw new Error('LinkedIn is not connected (Settings → Connections).');
+  if (!r?.secret) throw new Error('LinkedIn is not connected (Settings → Connectors).');
   const m = r.meta as Meta;
-  if (new Date(m.expires) < new Date()) throw new Error('The LinkedIn sign-in expired. Press Reconnect in Settings → Connections.');
+  if (new Date(m.expires) < new Date()) throw new Error('The LinkedIn sign-in expired. Press Reconnect in Settings → Connectors.');
   if (!text.trim()) throw new Error('The post is empty');
   const j = await jfetch<{ id: string }>('https://api.linkedin.com/v2/ugcPosts', {
     method: 'POST', headers: { authorization: `Bearer ${decrypt(r.secret)}`, 'content-type': 'application/json', 'x-restli-protocol-version': '2.0.0' },

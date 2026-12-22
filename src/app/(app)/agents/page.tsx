@@ -52,13 +52,13 @@ export default async function Agents() {
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {edit && <Card><CardHead title="Scrape leads" sub="Results come in by themselves when the search ends" /><div className="p-5"><ScrapeForm ready={has('APIFY_TOKEN')} /></div></Card>}
-        {full && <Card><CardHead title="Daily pipeline" sub="Research → ingest → demos → drafts → send → brief" /><StageButtons /><div className="border-t border-white/[0.07] px-5 py-3 font-mono text-xs text-white/60">{none ? 'No AI key yet' : `Every agent: ${aiNow()?.model}`}{aiNote() && <p className="mt-1.5 font-sans text-amber-200">{aiNote()}</p>}</div></Card>}
+        {full && <Card><CardHead title="Daily pipeline" sub="Research → ingest → demos → drafts → send → brief" /><StageButtons /><div className="border-t border-line px-5 py-3 font-mono text-xs text-white/60">{none ? 'No AI key yet' : `Every agent: ${aiNow()?.model}`}{aiNote() && <p className="mt-1.5 font-sans text-amber-200">{aiNote()}</p>}</div></Card>}
         {full && <Card className="lg:col-span-2"><CardHead title="Daily automation" sub="Searches the agents run every day without you" /><AutomationForm initial={s.research} /></Card>}
         <Card className="lg:col-span-2">
           <CardHead title="Recent runs" right={edit && <ActionButton run={syncRunAction.bind(null, undefined)}>Check now</ActionButton>} />
           {runs.length === 0 ? <Empty title="No runs yet" sub="Start a research run above." /> : (
-            <div className="overflow-x-auto"><table className="w-full min-w-[640px]"><thead><tr className="border-b border-white/[0.07]"><th className="th">Agent</th><th className="th">Input</th><th className="th">Result</th><th className="th">Status</th><th className="th">Started</th></tr></thead>
-              <tbody className="divide-y divide-white/[0.05]">{runs.map((r) => {
+            <div className="overflow-x-auto"><table className="w-full min-w-[640px]"><thead><tr className="border-b border-line"><th className="th">Agent</th><th className="th">Input</th><th className="th">Result</th><th className="th">Status</th><th className="th">Started</th></tr></thead>
+              <tbody className="divide-y divide-line">{runs.map((r) => {
                 const i = (r.input ?? {}) as Record<string, string>; const o = (r.output ?? {}) as Record<string, number>;
                 return <tr key={r.id}><td className="td font-mono text-xs">{r.agent}</td><td className="td text-xs text-white/60">{i.query ? `${i.query}, ${i.location}` : i.leads ? `${i.leads} leads` : i.stage ? `stage: ${i.stage}` : '—'}</td>
                   <td className="td text-xs text-white/60">{r.error ? <span className="text-red-300">{r.error.slice(0, 80)}</span> : o.created !== undefined ? `${o.created} new (${o.with_email ?? 0} with email), ${o.updated} known, ${o.skipped} skipped` : o.emails_found !== undefined ? `${o.emails_found} emails found` : o.studied !== undefined ? `${o.studied} studied and drafted${o.failed ? `, ${o.failed} failed` : ''}` : '—'}</td>

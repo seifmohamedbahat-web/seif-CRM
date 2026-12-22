@@ -13,7 +13,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
     } catch { /* storage may be blocked: the button still works */ }
   }, [error]);
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-[#050505] px-4 text-center">
+    <main className="flex min-h-screen flex-col items-center justify-center bg-bg px-4 text-center">
       <h1 className="mt-3 text-3xl font-semibold tracking-tight">This page hit an error.</h1>
       <p className="mt-3 max-w-md break-words font-mono text-xs text-white/60">{OLD_FILES.test(`${error.name} ${error.message}`) ? 'The CRM was updated while this window was open. Press Try again.' : <>{error.message}{error.digest ? ` · ${error.digest}` : ''}</>}</p>
       <div className="mt-6 flex gap-3">

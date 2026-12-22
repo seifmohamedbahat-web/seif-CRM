@@ -6,7 +6,7 @@ import { env, has } from '../env';
 import { gemini, safeJson } from '../llm';
 import { getSettings } from '../settings';
 import { agentActor, logActivity, type Actor } from '../activity';
-import { checks, measure, MIME, pickVideo, type Check, type Facts } from '../media';
+import { checks, measure, MIME, pickVideo, type Check } from '../media';
 import { jfetch } from '../integrations/http';
 import { later } from '../later';
 import { notify } from '../notify';
@@ -78,7 +78,7 @@ export async function watch(id: string, path: string, name: string) {
     await sql`update videos set facts = ${sql.json(f as never)}, size = ${f.size}, analysis = ${sql.json(out as never)} where id = ${id}`;
     const s = await getSettings(), prompt = ASK(s.brand.name, s.brand.services, await topPosts(5));
     if (has('GEMINI_API_KEY')) { const r = await withGemini(path, prompt); out.ai = readAnalysis(r.text, r.by, true); }
-    else out.note = 'Only the technical check ran. Connect Gemini in Connections: it watches the video, listens to it, and writes the full analysis.';
+    else out.note = 'Only the technical check ran. Connect Gemini in Connectors: it watches the video, listens to it, and writes the full analysis.';
     await sql`update videos set status = 'done', analysis = ${sql.json(out as never)}, updated_at = now() where id = ${id}`;
     await logActivity(agentActor('content'), `analyzed ${name}`, 'video', id);
     await notify({ kind: 'agent', title: `Your video is analyzed: ${name}`, body: out.ai ? `${out.ai.score}/10. ${out.ai.summary}` : out.note, href: '/content' });

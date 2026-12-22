@@ -34,8 +34,8 @@ export function QuickAdd({ kinds, label, companyId, className = 'btn-primary btn
     <div className="relative" ref={box}>
       <button type="button" className={className} aria-expanded={kinds.length > 1 ? menu : undefined} onClick={() => (kinds.length === 1 ? open(kinds[0]) : setMenu((m) => !m))}>{label ?? 'Add'}</button>
       {menu && (
-        <div className="absolute right-0 top-full z-40 mt-2 w-48 rounded-lg border border-white/10 bg-[#0d0d0e] p-1 shadow-xl">
-          {kinds.map((k) => <button key={k} type="button" onClick={() => open(k)} className="block w-full rounded-md px-3 py-2 text-left text-sm text-white/80 hover:bg-white/[0.07] hover:text-white">{LABEL[k]}</button>)}
+        <div className="absolute right-0 top-full z-40 mt-2 w-48 rounded-lg border border-line bg-raised p-1 shadow-xl">
+          {kinds.map((k) => <button key={k} type="button" onClick={() => open(k)} className="block w-full rounded-md px-3 py-2 text-left text-sm text-white/80 hover:bg-tint2 hover:text-white">{LABEL[k]}</button>)}
         </div>
       )}
       {kind && (
@@ -100,7 +100,7 @@ function Fields({ kind, data, companyId }: { kind: AddKind; data: Data | null; c
           <Field label="When (Cairo time)"><input type="datetime-local" name="starts_at" className="field" required defaultValue={tomorrow()} /></Field>
           <Field label="Length"><select name="minutes" className="field" defaultValue="30"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option></select></Field>
           <div className="sm:col-span-2"><Field label="Guest email" hint="Leave empty to use the email saved on the lead"><input name="guest" type="email" className="field" dir="ltr" /></Field></div>
-          <label className="flex items-start gap-2.5 text-sm sm:col-span-2"><input type="checkbox" name="meet" className="mt-1" checked={meet} disabled={!data?.google} onChange={(e) => setMeet(e.target.checked)} /><span>Add to Google Calendar with a Google Meet link{data && !data.google && <span className="block text-xs text-white/50">Google is not connected yet. <Link href="/settings/connections" className="text-blue-300 underline">Connect it</Link></span>}</span></label>
+          <label className="flex items-start gap-2.5 text-sm sm:col-span-2"><input type="checkbox" name="meet" className="mt-1" checked={meet} disabled={!data?.google} onChange={(e) => setMeet(e.target.checked)} /><span>Add to Google Calendar with a Google Meet link{data && !data.google && <span className="block text-xs text-white/50">Google is not connected yet. <Link href="/settings/connectors" className="text-brand-400 underline">Connect it</Link></span>}</span></label>
           {meet ? <label className="flex items-center gap-2.5 text-sm sm:col-span-2"><input type="checkbox" name="invite" />Email the invitation to the guest</label>
             : <div className="sm:col-span-2"><Field label="Meeting link"><input name="link" className="field" dir="ltr" placeholder="https://" /></Field></div>}
         </>

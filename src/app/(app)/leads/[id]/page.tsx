@@ -84,16 +84,16 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               {contacts.map((ct) => (
                 <div key={ct.id}><dt className="text-xs text-white/60">{ct.name || 'Contact'}{ct.role ? ` · ${ct.role}` : ''}</dt><dd className="mt-0.5 break-all" dir="ltr">{ct.email ?? <span className="text-white/60">no email</span>}</dd></div>
               ))}
-              {c.phone && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Phone</span><a href={`tel:${c.phone}`} dir="ltr" className="hover:text-blue-300">{c.phone}</a></div>}
-              {c.instagram && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Instagram</span><a href={`https://instagram.com/${c.instagram}`} target="_blank" rel="noreferrer" className="hover:text-blue-300">@{c.instagram}</a>{c.followers ? <span className="text-xs text-white/60">{c.followers.toLocaleString()} followers</span> : null}</div>}
-              {c.linkedin && /^https:/.test(c.linkedin) && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">LinkedIn</span><a href={c.linkedin} target="_blank" rel="noreferrer" className="hover:text-blue-300">Open page</a></div>}
-              {c.facebook && /^https?:/.test(c.facebook) && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Facebook</span><a href={c.facebook} target="_blank" rel="noreferrer" className="hover:text-blue-300">Open page</a></div>}
-              {c.maps_url && <div className="flex items-center gap-2.5"><span className="w-20 shrink-0 text-white/60">Address</span><a href={c.maps_url} target="_blank" rel="noreferrer" className="truncate hover:text-blue-300">{c.address ?? 'Google Maps'}</a></div>}
+              {c.phone && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Phone</span><a href={`tel:${c.phone}`} dir="ltr" className="hover:text-brand-400">{c.phone}</a></div>}
+              {c.instagram && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Instagram</span><a href={`https://instagram.com/${c.instagram}`} target="_blank" rel="noreferrer" className="hover:text-brand-400">@{c.instagram}</a>{c.followers ? <span className="text-xs text-white/60">{c.followers.toLocaleString()} followers</span> : null}</div>}
+              {c.linkedin && /^https:/.test(c.linkedin) && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">LinkedIn</span><a href={c.linkedin} target="_blank" rel="noreferrer" className="hover:text-brand-400">Open page</a></div>}
+              {c.facebook && /^https?:/.test(c.facebook) && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Facebook</span><a href={c.facebook} target="_blank" rel="noreferrer" className="hover:text-brand-400">Open page</a></div>}
+              {c.maps_url && <div className="flex items-center gap-2.5"><span className="w-20 shrink-0 text-white/60">Address</span><a href={c.maps_url} target="_blank" rel="noreferrer" className="truncate hover:text-brand-400">{c.address ?? 'Google Maps'}</a></div>}
               {c.rating && <div className="flex items-center gap-2.5"><span className="w-20 text-white/60">Rating</span><span>{Number(c.rating).toFixed(1)} <span className="text-white/60">({c.reviews_count ?? 0} reviews)</span></span></div>}
-              <div className="flex items-center gap-2.5"><span className="w-20 shrink-0 text-white/60">Website</span>{c.has_website && c.website ? <a href={/^https?:/i.test(c.website) ? c.website : `https://${c.website}`} target="_blank" rel="noreferrer" dir="ltr" className="truncate hover:text-blue-300">{c.website}</a> : <span className="text-white/60">No website</span>}</div>
+              <div className="flex items-center gap-2.5"><span className="w-20 shrink-0 text-white/60">Website</span>{c.has_website && c.website ? <a href={/^https?:/i.test(c.website) ? c.website : `https://${c.website}`} target="_blank" rel="noreferrer" dir="ltr" className="truncate hover:text-brand-400">{c.website}</a> : <span className="text-white/60">No website</span>}</div>
               {canEdit && c.has_website && <ActionButton run={findEmailsAction.bind(null, id)}>Find emails</ActionButton>}
               <div className="text-xs text-white/60">Language: <span className="text-white/60">{c.language}</span> · Channel: <span className="text-white/60">{c.channel_pref}</span></div>
-              {c.bio && <p dir="auto" className="rounded-lg bg-white/[0.03] p-3 text-xs leading-relaxed text-white/60">{c.bio}</p>}
+              {c.bio && <p dir="auto" className="rounded-lg bg-tint p-3 text-xs leading-relaxed text-white/60">{c.bio}</p>}
             </dl>
           </Card>
           <Card>
@@ -107,7 +107,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               </div>
             ) : <p className="p-5 text-sm text-muted">Not studied yet. It happens by itself before the messages are written.</p>}
           </Card>
-          {meets.some((m) => m.ai_notes || m.heard) && <Card><CardHead title="Notes from meetings" /><div className="divide-y divide-white/[0.06]">{meets.filter((m) => m.ai_notes || m.heard).map((m) => <div key={m.id} className="px-5 py-3.5"><div className="mb-1 flex justify-between gap-3 text-sm"><bdi>{m.title ?? 'Meeting'}</bdi><span className="shrink-0 text-xs text-white/60">{fmtDate(m.starts_at)}</span></div><MeetingNotes m={m as unknown as WithNotes} edit={canMsg} /></div>)}</div></Card>}
+          {meets.some((m) => m.ai_notes || m.heard) && <Card><CardHead title="Notes from meetings" /><div className="divide-y divide-line">{meets.filter((m) => m.ai_notes || m.heard).map((m) => <div key={m.id} className="px-5 py-3.5"><div className="mb-1 flex justify-between gap-3 text-sm"><bdi>{m.title ?? 'Meeting'}</bdi><span className="shrink-0 text-xs text-white/60">{fmtDate(m.starts_at)}</span></div><MeetingNotes m={m as unknown as WithNotes} edit={canMsg} /></div>)}</div></Card>}
           <Card><CardHead title="Notes & ownership" /><div className="p-5"><NotesForm id={id} notes={c.notes ?? ''} assignedTo={c.assigned_to} users={users as never} canAssign={can(u.role, 'team', 'full')} /></div></Card>
         </div>
 
@@ -115,7 +115,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           {(deals.length > 0 || can(u.role, 'demos', 'full')) && (
             <Card>
               <CardHead title={deals.length > 1 ? 'Deals' : 'Deal'} sub={deals.length ? undefined : 'What you agreed: price, deposit, delivery date and the finished site'} right={can(u.role, 'demos', 'full') && <QuickAdd kinds={['deal']} companyId={id} label={deals.length ? 'Another deal' : 'Add the deal'} className={deals.length ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} />} />
-              {deals.length > 0 && <ul className="divide-y divide-white/[0.06]">{deals.map((d) => <li key={d.id} className="p-5"><DealView d={{ ...d, company: null }} full={can(u.role, 'money', 'full')} edit={can(u.role, 'demos', 'edit')} pay={can(u.role, 'money', 'edit') && d.status !== 'lost' && (d.left ?? 1) > 0 && <QuickAdd kinds={['payment']} companyId={id} label="Add payment" className="btn-primary btn-sm" />} /></li>)}</ul>}
+              {deals.length > 0 && <ul className="divide-y divide-line">{deals.map((d) => <li key={d.id} className="p-5"><DealView d={{ ...d, company: null }} full={can(u.role, 'money', 'full')} edit={can(u.role, 'demos', 'edit')} pay={can(u.role, 'money', 'edit') && d.status !== 'lost' && (d.left ?? 1) > 0 && <QuickAdd kinds={['payment']} companyId={id} label="Add payment" className="btn-primary btn-sm" />} /></li>)}</ul>}
             </Card>
           )}
           <Card>
@@ -125,7 +125,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                 <div className="space-y-4">
                   <DemoLink url={demoUrl} previewUrl={demo.url ?? `/demo/${demo.slug}?preview=1`} />
                   {can(u.role, 'demos', 'edit') && <OwnDemo companyId={id} url={demo.url} />}
-                  {!demo.url && <div className="h-[320px] overflow-hidden rounded-xl border border-white/10 bg-white sm:h-[380px]">
+                  {!demo.url && <div className="h-[320px] overflow-hidden rounded-xl border border-line bg-white sm:h-[380px]">
                     <iframe src={`/demo/${demo.slug}?preview=1`} title="Demo preview" className="pointer-events-none h-[760px] w-[200%] origin-top-left scale-50" />
                   </div>}
                   {demo.views >= 3 && <p className="text-xs text-amber-300">Opened {demo.views} times. Call or message them now.</p>}
@@ -137,14 +137,14 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           {todo.length > 0 && (
             <Card>
               <CardHead title="Follow-ups" />
-              <ul className="divide-y divide-white/[0.06]">{todo.map((f) => <li key={f.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div><div dir="auto" className="text-sm">{f.title}</div><div className="mt-0.5 text-xs text-white/60"><Tag tone={f.overdue ? 'red' : 'gray'}>{fmtDate(f.due_at)}</Tag> · {f.channel}</div></div>{canEdit && <FollowupButtons id={f.id} />}</li>)}</ul>
+              <ul className="divide-y divide-line">{todo.map((f) => <li key={f.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div><div dir="auto" className="text-sm">{f.title}</div><div className="mt-0.5 text-xs text-white/60"><Tag tone={f.overdue ? 'red' : 'gray'}>{fmtDate(f.due_at)}</Tag> · {f.channel}</div></div>{canEdit && <FollowupButtons id={f.id} />}</li>)}</ul>
             </Card>
           )}
 
           {drafts.length > 0 && (
             <Card className="border-blue-500/25">
               <CardHead title="Drafts waiting for approval" right={canMsg && <ActionButton className="btn-primary btn-sm" run={approveSequenceAction.bind(null, id)}>Approve all</ActionButton>} />
-              <ul className="divide-y divide-white/[0.06]">
+              <ul className="divide-y divide-line">
                 {drafts.map((m) => (
                   <li key={m.id} className="space-y-2 px-5 py-4">
                     <div className="flex items-center justify-between gap-2"><Tag tone="blue">{m.channel} · step {m.step + 1}</Tag>{canMsg && <div className="flex gap-2"><ActionButton run={approveMessageAction.bind(null, m.id)}>Approve</ActionButton><ActionButton className="btn-danger btn-sm" run={rejectMessageAction.bind(null, m.id)}>Reject</ActionButton></div>}</div>
@@ -161,10 +161,10 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             <div className="space-y-4 p-5">
               <div className="flex flex-wrap gap-2">{canMsg && <LogReply id={id} />}</div>
               {tl.length === 0 ? <p className="text-sm text-muted">Nothing yet.</p> : (
-                <ol className="relative space-y-5 border-l border-white/10 pl-6">
+                <ol className="relative space-y-5 border-l border-line pl-6">
                   {tl.map((t, i) => (
                     <li key={i} className="relative">
-                      <span className={`absolute -left-[29px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-[#0b0b0c] ${t.tone === 'blue' ? 'bg-blue-400' : t.tone === 'amber' ? 'bg-amber-400' : t.tone === 'green' ? 'bg-emerald-400' : t.tone === 'red' ? 'bg-red-400' : 'bg-white/30'}`} />
+                      <span className={`absolute -left-[29px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-surface ${t.tone === 'blue' ? 'bg-blue-400' : t.tone === 'amber' ? 'bg-amber-400' : t.tone === 'green' ? 'bg-emerald-400' : t.tone === 'red' ? 'bg-red-400' : 'bg-white/30'}`} />
                       <div className="flex flex-wrap items-baseline gap-x-3"><span className="text-sm font-semibold">{t.title}</span><span className="font-mono text-xs text-white/60">{fmtDate(t.at)}</span></div>
                       {t.body && <p dir="auto" className="mt-1 line-clamp-4 whitespace-pre-wrap text-xs leading-relaxed text-white/60">{t.body}</p>}
                     </li>

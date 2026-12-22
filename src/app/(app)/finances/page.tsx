@@ -68,7 +68,7 @@ export default async function Finances({ searchParams }: { searchParams: Promise
           <Card className="mb-4">
             <CardHead title="Money that arrived" sub="Seen on your crypto addresses and in messages from your phone. It counts as income after you add it." right={methods.some((m) => m.type === 'crypto') ? <CheckWallets /> : undefined} />
             {arrivals.length === 0 ? <Empty title="Nothing new" sub={methods.length ? undefined : 'Add your crypto address below, and set up the phone messages.'} /> : (
-              <ul className="divide-y divide-white/[0.06]">{arrivals.map((m) => (
+              <ul className="divide-y divide-line">{arrivals.map((m) => (
                 <li key={m.id} className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
                   <div className="min-w-0">
                     <div className="text-sm font-medium tabular-nums">{Number(m.amount)} {m.currency} <span className="font-normal text-white/60">{SOURCES[m.source] ?? m.source}</span></div>
@@ -78,12 +78,12 @@ export default async function Finances({ searchParams }: { searchParams: Promise
                 </li>
               ))}</ul>
             )}
-            <details className="border-t border-white/[0.07] px-5 py-4 text-sm">
+            <details className="border-t border-line px-5 py-4 text-sm">
               <summary className="cursor-pointer text-white/70">Vodafone Cash, InstaPay and Telda: set up your phone once</summary>
               <div className="mt-3 max-w-2xl space-y-3 text-xs leading-relaxed text-white/70">
                 <p>These apps have no sign-in for other programs, so the CRM reads the message they send you when money arrives. Codes, adverts and money going out are thrown away and never saved.</p>
                 {linksArePublic() ? <>
-                  <div className="flex flex-wrap items-center gap-2"><code className="min-w-0 break-all font-mono text-blue-200" dir="ltr">{publicUrl()}/api/webhooks/money</code><CopyButton text={`${publicUrl()}/api/webhooks/money?secret=${moneySecret()}`}>Copy private address</CopyButton></div>
+                  <div className="flex flex-wrap items-center gap-2"><code className="min-w-0 break-all font-mono text-brand-400" dir="ltr">{publicUrl()}/api/webhooks/money</code><CopyButton text={`${publicUrl()}/api/webhooks/money?secret=${moneySecret()}`}>Copy private address</CopyButton></div>
                   <p>iPhone: Shortcuts → Automation → Message → contains &quot;جنيه&quot; → Run Immediately → Get Contents of URL: paste the address, Method POST, Request Body JSON, add a text field named text with the message.</p>
                   <p>Android: in an app that forwards SMS or notifications to a web address, paste the same address and send the message as text. Choose only Vodafone Cash, InstaPay, Telda and your bank as senders.</p>
                   <p>Keep the address private: anyone who has it can add entries here. They still cannot count as income without you.</p>
@@ -94,7 +94,7 @@ export default async function Finances({ searchParams }: { searchParams: Promise
           <Card className="mb-4">
             <CardHead title="Payment links" sub="Send a link to a client. They pay you directly, then you confirm the money arrived." right={<QuickAdd kinds={['request']} label="New link" className="btn-ghost btn-sm" />} />
             {requests.length === 0 ? <Empty title="No open payment links" sub={methods.length ? undefined : 'Add a payment method below first.'} /> : (
-              <ul className="divide-y divide-white/[0.06]">{requests.map((r) => (
+              <ul className="divide-y divide-line">{requests.map((r) => (
                 <li key={r.id} className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
                   <div className="min-w-0">
                     <div dir="auto" className="text-sm font-medium">{r.title} <span className="tabular-nums">{money(r.amount, r.currency)}</span></div>
@@ -110,10 +110,10 @@ export default async function Finances({ searchParams }: { searchParams: Promise
       <Card>
         <CardHead title="Payments received" sub={range.label} />
         {pays.length === 0 ? <Empty title="No payments in these dates" /> : (
-          <div className="overflow-x-auto"><table className="w-full min-w-[720px]"><thead><tr className="border-b border-white/[0.07]"><th className="th">Date</th><th className="th">Source</th><th className="th">From</th>{full && <th className="th text-right">Amount</th>}<th className="th">Paid with</th><th className="th">Note</th>{full && <th className="th" aria-label="Actions" />}</tr></thead>
-            <tbody className="divide-y divide-white/[0.05]">{pays.map((p) => <tr key={p.id}>
+          <div className="overflow-x-auto"><table className="w-full min-w-[720px]"><thead><tr className="border-b border-line"><th className="th">Date</th><th className="th">Source</th><th className="th">From</th>{full && <th className="th text-right">Amount</th>}<th className="th">Paid with</th><th className="th">Note</th>{full && <th className="th" aria-label="Actions" />}</tr></thead>
+            <tbody className="divide-y divide-line">{pays.map((p) => <tr key={p.id}>
               <td className="td whitespace-nowrap text-xs text-white/60">{fmtDate(p.at)}</td><td className="td whitespace-nowrap">{MONEY_FROM[p.source as keyof typeof MONEY_FROM]}<div className="text-xs text-white/60">{p.source === 'website' && p.kind ? KIND[p.kind] : ''}</div></td>
-              <td className="td">{p.cid ? <Link href={`/leads/${p.cid}`} className="font-medium hover:text-blue-300">{p.name}</Link> : <span dir="auto">{p.kind ? '—' : p.label ?? '—'}</span>}{p.deal && <div dir="auto" className="text-xs text-white/60">{p.deal}</div>}</td>
+              <td className="td">{p.cid ? <Link href={`/leads/${p.cid}`} className="font-medium hover:text-brand-400">{p.name}</Link> : <span dir="auto">{p.kind ? '—' : p.label ?? '—'}</span>}{p.deal && <div dir="auto" className="text-xs text-white/60">{p.deal}</div>}</td>
               {full && <td className="td whitespace-nowrap text-right font-medium tabular-nums">{money(p.amount, p.currency)}</td>}<td className="td">{p.method ?? '—'}</td><td dir="auto" className="td max-w-[220px] truncate text-xs text-white/60" title={p.note ?? undefined}>{p.note}</td>
               {full && <td className="td text-right">{p.kind ? <EditPayment p={{ id: p.id, amount: p.amount, currency: p.currency, source: p.source, kind: p.kind, method: p.method, note: p.note, day: p.day, project_id: p.project_id }} deals={p.deals ?? []} /> : <span className="text-xs text-white/45">By itself</span>}</td>}
             </tr>)}</tbody></table></div>
@@ -123,7 +123,7 @@ export default async function Finances({ searchParams }: { searchParams: Promise
         <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
           <Card>
             <CardHead title="Expenses" sub="The latest five" right={<Link href="/expenses" className="btn-ghost btn-sm">All expenses and profit</Link>} />
-            {expenses.length === 0 ? <Empty title="No expenses yet" /> : <ul className="divide-y divide-white/[0.06]">{expenses.map((e) => <li key={e.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><div className="min-w-0"><div dir="auto" className="truncate">{e.title}</div><div className="text-xs text-white/60">{categoryLabel(e.category)}, {fmtDate(e.spent_at)}</div></div><span className="shrink-0 tabular-nums">{money(e.amount, e.currency)}</span></li>)}</ul>}
+            {expenses.length === 0 ? <Empty title="No expenses yet" /> : <ul className="divide-y divide-line">{expenses.map((e) => <li key={e.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><div className="min-w-0"><div dir="auto" className="truncate">{e.title}</div><div className="text-xs text-white/60">{categoryLabel(e.category)}, {fmtDate(e.spent_at)}</div></div><span className="shrink-0 tabular-nums">{money(e.amount, e.currency)}</span></li>)}</ul>}
           </Card>
           <Card><CardHead title="How clients pay you" sub="Shown on your payment links. The CRM never logs in to these accounts." /><PayMethods initial={methods} /></Card>
         </div>

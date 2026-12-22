@@ -1,4 +1,4 @@
-// API keys pasted in Settings → Connections. Encrypted at rest (AES-256-GCM, key derived from AUTH_SECRET) in the
+// API keys pasted in Settings → Connectors. Encrypted at rest (AES-256-GCM, key derived from AUTH_SECRET) in the
 // `integrations` table as provider = 'key:<NAME>'. They are never sent back to the browser.
 import { sql } from './db';
 import { decrypt, encrypt } from './crypto';

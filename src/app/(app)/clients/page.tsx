@@ -43,14 +43,14 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
         </Stats>
       )}
       <Card>
-        <form method="get" className="flex gap-2 border-b border-white/[0.07] p-3"><input name="q" defaultValue={q} aria-label="Search clients" placeholder="Search name, contact, email or phone" className="field" /><button className="btn-ghost">Search</button></form>
+        <form method="get" className="flex gap-2 border-b border-line p-3"><input name="q" defaultValue={q} aria-label="Search clients" placeholder="Search name, contact, email or phone" className="field" /><button className="btn-ghost">Search</button></form>
         {rows.length === 0 ? <Empty title={q ? 'No client matches' : 'No clients yet'} sub={q ? 'Try another name, email or phone.' : 'Add the clients you already work with.'} action={!q && edit && <QuickAdd kinds={['client']} label="Add client" />} /> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px]">
-              <thead><tr className="border-b border-white/[0.07]"><th className="th">Client</th><th className="th">Contact</th><th className="th">Stage</th><th className="th">Website and deal</th>{showMoney && <th className="th">Paid</th>}<th className="th">Next follow-up</th></tr></thead>
-              <tbody className="divide-y divide-white/[0.05]">
+              <thead><tr className="border-b border-line"><th className="th">Client</th><th className="th">Contact</th><th className="th">Stage</th><th className="th">Website and deal</th>{showMoney && <th className="th">Paid</th>}<th className="th">Next follow-up</th></tr></thead>
+              <tbody className="divide-y divide-line">
                 {rows.map((r) => (
-                  <tr key={r.id} className="hover:bg-white/[0.025]">
+                  <tr key={r.id} className="hover:bg-tint">
                     <td className="td"><Link href={`/leads/${r.id}`} className="block"><div dir="auto" className="font-medium">{r.name}</div><div className="mt-0.5 text-xs text-white/60">{[r.industry, r.city].filter(Boolean).join(', ')}</div></Link></td>
                     <td className="td"><div dir="auto">{r.contact ?? '—'}</div><div className="mt-0.5 text-xs text-white/60" dir="ltr">{r.phone ?? r.email}</div></td>
                     <td className="td"><StatusTag status={r.status} /></td>

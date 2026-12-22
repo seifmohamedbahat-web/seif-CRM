@@ -165,7 +165,7 @@ export async function logReplyAction(companyId: string, text: string, channel: '
 export async function syncGmailAction() {
   return safe(async () => {
     const u = await requireAccess('messages', 'edit');
-    if (!(await googleStatus()).connected) throw new Error('Connect Google first (Settings → Connections).');
+    if (!(await googleStatus()).connected) throw new Error('Connect Google first (Settings → Connectors).');
     const r = await readReplies(userActor(u));
     rv('/outreach', '/leads');
     return r;

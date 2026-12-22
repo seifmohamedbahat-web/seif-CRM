@@ -46,7 +46,7 @@ export function SeifoCall({ at, onAnswer }: { at: string | null; onAnswer: () =>
   }, [on]);
   if (!on) return null;
   return (
-    <div role="alertdialog" aria-modal="true" aria-labelledby="seifo-call" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOn(false); } }} className="fixed inset-0 z-[70] flex flex-col items-center justify-between bg-[#0a0a0b] px-6 py-20">
+    <div role="alertdialog" aria-modal="true" aria-labelledby="seifo-call" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOn(false); } }} className="fixed inset-0 z-[70] flex flex-col items-center justify-between bg-surface px-6 py-20">
       <div className="flex flex-col items-center gap-5 text-center">
         <LogoMark size={112} />
         <h2 id="seifo-call" className="text-2xl font-semibold">Seifo is calling</h2>

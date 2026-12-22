@@ -89,7 +89,7 @@ async function renew(id: ServiceId): Promise<string> {
   const s = service(id);
   for (let i = 0; i < 25; i++) {
     const [r] = await sql`select secret, meta from integrations where provider = ${row(id)} and status = 'connected' and secret is not null`;
-    if (!r) throw new Error(`${s.name} is not connected. Press Sign in on its row in Connections`);
+    if (!r) throw new Error(`${s.name} is not connected. Press Sign in on its row in Connectors`);
     const kept = JSON.parse(decrypt(r.secret)) as Kept, meta = r.meta as { token: string; until: number | null };
     if (!meta.until || meta.until > Date.now() + 60_000) return kept.access;
     // A renewal token works once, and the laptop and the online copy share this row. So one of them takes the row first; the other waits for its result.
@@ -105,14 +105,14 @@ async function renew(id: ServiceId): Promise<string> {
       // The service refused, so asking again cannot help. A network fault leaves the sign-in as it is.
       const over = /^40[013] /.test(errMsg(e));
       await sql`update integrations set meta = meta || ${sql.json({ lease: 0 })}, status = ${over ? 'error' : 'connected'}, last_error = ${errMsg(e).slice(0, 300)} where provider = ${row(id)}`;
-      if (over) { await loadStoredKeys(true); throw new Error(`The ${s.name} sign-in ended. Press Sign in on its row in Connections`); }
+      if (over) { await loadStoredKeys(true); throw new Error(`The ${s.name} sign-in ended. Press Sign in on its row in Connectors`); }
       throw e;
     }
   }
   throw new Error(`${s.name} is busy renewing its sign-in. Try again in a minute`);
 }
 
-/** The key pasted in Connections, or a token from the service's own sign-in. */
+/** The key pasted in Connectors, or a token from the service's own sign-in. */
 export async function access(id: ServiceId): Promise<{ key: string; token?: undefined } | { key?: undefined; token: string }> {
   const key = env(service(id).key);
   return key ? { key } : { token: await signinToken(id) };

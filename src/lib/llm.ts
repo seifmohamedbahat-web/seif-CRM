@@ -2,6 +2,7 @@
 // Google gives 500 free answers a day for it. When it is busy or the day is used up, the spare model of the same key answers (500 more),
 // and after that the free models of OpenRouter. Nothing here costs money.
 import { env, has } from './env';
+import { packed } from './pack';
 import { plainError } from './util';
 
 export type Role = 'system' | 'user' | 'assistant' | 'tool';
@@ -78,7 +79,7 @@ const firstOf = <T>(one: () => Promise<T>, two: () => Promise<T>) => new Promise
 /** Asks one after the other until somebody answers. */
 async function askInLine<T>(all: Use[], fn: (u: Use, last: boolean) => Promise<T>, hurry = false): Promise<T> {
   const who = line(all);
-  if (!who.length) throw new LlmUnavailable('Connect Gemini in Settings → Connections. Its key is free.');
+  if (!who.length) throw new LlmUnavailable('Connect Gemini in Settings → Connectors. Its key is free.');
   let first: unknown;
   for (const [i, u] of who.entries()) {
     if (first && restingWhy(u.provider) && who.slice(0, i).some((x) => x.provider === u.provider)) continue; // the key was refused, so its other models would be too
@@ -88,9 +89,10 @@ async function askInLine<T>(all: Use[], fn: (u: Use, last: boolean) => Promise<T
   throw first;
 }
 
-async function post(u: Use, url: string, body: unknown, limitMs: number, tries: number) {
+async function post(u: Use, url: string, o: unknown, limitMs: number, tries: number) {
+  const { body, headers } = u.provider === 'gemini' ? packed(o) : { body: JSON.stringify(o), headers: { 'content-type': 'application/json' } };
   for (let i = 1; ; i++) {
-    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...(/openai|openrouter/.test(url) ? { authorization: `Bearer ${env(KEY[u.provider])}` } : { 'x-goog-api-key': env(KEY.gemini) }) }, body: JSON.stringify(body), signal: AbortSignal.timeout(limitMs) })
+    const r = await fetch(url, { method: 'POST', headers: { ...headers, ...(/openai|openrouter/.test(url) ? { authorization: `Bearer ${env(KEY[u.provider])}` } : { 'x-goog-api-key': env(KEY.gemini) }) }, body, signal: AbortSignal.timeout(limitMs) })
       .then(async (x) => ({ ok: x.ok, status: x.status, text: await x.text() }))
       .catch((e) => { throw (e as Error)?.name === 'TimeoutError' ? new Error(`${u.model} did not answer within ${limitMs / 1000} seconds`) : e; });
     if (r.ok) return JSON.parse(r.text);

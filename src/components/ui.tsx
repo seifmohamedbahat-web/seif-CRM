@@ -4,8 +4,8 @@ export function PageHeader({ title, sub, actions }: { title: string; sub?: strin
   return (
     <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {sub && <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted">{sub}</p>}
+        <h1 className="w-fit border-b-[3px] border-brand pb-1.5 text-2xl font-semibold tracking-tight">{title}</h1>
+        {sub && <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted">{sub}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>
@@ -18,7 +18,7 @@ export function Card({ className, children }: { className?: string; children: Re
 
 export function CardHead({ title, sub, right }: { title: string; sub?: string; right?: React.ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-white/[0.07] px-5 py-4">
+    <div className="flex items-start justify-between gap-3 border-b border-brand/60 px-5 py-4">
       <div className="min-w-0">
         <h2 className="text-sm font-semibold">{title}</h2>
         {sub && <p className="mt-0.5 text-xs text-muted">{sub}</p>}
@@ -32,22 +32,23 @@ export function CardHead({ title, sub, right }: { title: string; sub?: string; r
 export function Delta({ now, before, good = 'up', than }: { now: number; before: number | null | undefined; good?: 'up' | 'down'; /** Which days it is compared with. */ than?: string }) {
   if (before == null || (!now && !before)) return null;
   const c = before > 0 ? Math.round(((now - before) / before) * 100) : null;
-  return <span title={than ? `Compared with ${than}` : undefined} className={cn('whitespace-nowrap text-xs tabular-nums', c === 0 ? 'text-white/60' : (c === null || c > 0) === (good === 'up') ? 'text-emerald-300' : 'text-red-300')}>{c === null ? 'New' : `${c > 0 ? '+' : ''}${c}%`}</span>;
+  return <span title={than ? `Compared with ${than}` : undefined} className={cn('whitespace-nowrap text-xs tabular-nums group-first:text-white', c === 0 ? 'text-white/60' : (c === null || c > 0) === (good === 'up') ? 'text-emerald-300' : 'text-red-300')}>{c === null ? 'New' : `${c > 0 ? '+' : ''}${c}%`}</span>;
 }
 export const Stats = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={cn('grid grid-cols-2 gap-3 lg:grid-cols-4', className)}>{children}</div>;
 
+/** One number. The first one in a row is the one that matters most, so it stands on blue. */
 export function Stat({ label, value, hint, tone = 'default', delta }: { label: string; value: React.ReactNode; hint?: React.ReactNode; tone?: 'default' | 'good' | 'warn'; delta?: React.ReactNode }) {
   return (
-    <div className="card p-5">
-      <div className="text-sm text-white/60">{label}</div>
-      <div className="mt-2 flex flex-wrap items-baseline gap-x-2"><span className={cn('min-w-0 break-words text-xl font-semibold sm:text-2xl', tone === 'good' && 'text-emerald-300', tone === 'warn' && 'text-amber-300')}>{value}</span>{delta}</div>
-      {hint && <div className="mt-1 text-xs text-muted">{hint}</div>}
+    <div className="card group border-brand/50 p-5 first:border-brand first:bg-brand">
+      <div className="text-sm text-brand-400 group-first:text-white">{label}</div>
+      <div className="mt-2 flex flex-wrap items-baseline gap-x-2"><span className={cn('min-w-0 break-words text-xl font-semibold sm:text-2xl', tone === 'good' && 'text-emerald-300', tone === 'warn' && 'text-amber-300', 'group-first:text-white')}>{value}</span>{delta}</div>
+      {hint && <div className="mt-1 text-xs text-muted group-first:text-white/90">{hint}</div>}
     </div>
   );
 }
 
 /** A state shown as plain coloured text. No badge shapes. */
-const TONES = { blue: 'text-blue-300', green: 'text-emerald-300', amber: 'text-amber-300', red: 'text-red-300', gray: 'text-white/60' } as const;
+const TONES = { blue: 'text-brand-400', green: 'text-emerald-300', amber: 'text-amber-300', red: 'text-red-300', gray: 'text-white/60' } as const;
 export type Tone = keyof typeof TONES;
 export function Tag({ tone = 'gray', children, className }: { tone?: Tone; children: React.ReactNode; className?: string }) {
   return <span className={cn('whitespace-nowrap text-xs', TONES[tone], className)}>{children}</span>;

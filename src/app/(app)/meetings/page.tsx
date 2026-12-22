@@ -42,13 +42,13 @@ export default async function Meetings({ searchParams }: { searchParams: Promise
   const now = new Date(), than = range.prev ? `${nice(range.prev.from)} to ${nice(range.prev.to)}` : undefined;
   const table = (rows: typeof upcoming, next: boolean) => (
     <div className="overflow-x-auto"><table className="w-full min-w-[860px]">
-      <thead><tr className="border-b border-white/[0.07]"><th className="th">When</th><th className="th">Meeting</th><th className="th">With</th><th className="th">Link</th><th className="th">Status</th>{edit && <th className="th" aria-label="Actions" />}</tr></thead>
-      <tbody className="divide-y divide-white/[0.05]">{rows.map((m) => (<Fragment key={m.id}>
+      <thead><tr className="border-b border-line"><th className="th">When</th><th className="th">Meeting</th><th className="th">With</th><th className="th">Link</th><th className="th">Status</th>{edit && <th className="th" aria-label="Actions" />}</tr></thead>
+      <tbody className="divide-y divide-line">{rows.map((m) => (<Fragment key={m.id}>
         <tr>
           <td className="td whitespace-nowrap tabular-nums">{fmtDate(m.starts_at)}</td>
           <td className="td"><div dir="auto">{m.title ?? 'Meeting'}</div><div className="mt-0.5 text-xs text-white/60">{m.call ? <Link href="/consultations" className="hover:text-white">Consultation</Link> : <>{SOURCE[m.source] ?? m.source}{edit && !m.cancelled && <div><IsConsultation id={m.id} /></div>}</>}</div></td>
-          <td className="td"><div dir="auto">{m.company_id ? <Link href={`/leads/${m.company_id}`} className="font-medium hover:text-blue-300">{m.name}</Link> : m.guest_name}</div><div className="text-xs text-white/60" dir="ltr">{m.attendee_email}</div>{m.company_id && <div className="mt-1"><SiteLinks s={m as unknown as SiteAndDeal} price={price} /></div>}</td>
-          <td className="td">{m.link ? <a href={m.link} target="_blank" rel="noreferrer" className="text-blue-300 hover:underline">{m.link.includes('meet.google.com') ? 'Google Meet' : 'Open'}</a> : '—'}</td>
+          <td className="td"><div dir="auto">{m.company_id ? <Link href={`/leads/${m.company_id}`} className="font-medium hover:text-brand-400">{m.name}</Link> : m.guest_name}</div><div className="text-xs text-white/60" dir="ltr">{m.attendee_email}</div>{m.company_id && <div className="mt-1"><SiteLinks s={m as unknown as SiteAndDeal} price={price} /></div>}</td>
+          <td className="td">{m.link ? <a href={m.link} target="_blank" rel="noreferrer" className="text-brand-400 hover:underline">{m.link.includes('meet.google.com') ? 'Google Meet' : 'Open'}</a> : '—'}</td>
           <td className="td">{m.cancelled ? <Tag tone="red">Cancelled</Tag> : m.attended === true ? <Tag tone="green">Attended</Tag> : m.attended === false ? <Tag tone="red">No-show</Tag> : m.confirmed ? <Tag tone="green">Confirmed</Tag> : <Tag>Booked</Tag>}</td>
           {edit && <td className="td"><div className="flex flex-wrap justify-end gap-2">{!m.cancelled && <MeetingControls id={m.id} confirmed={m.confirmed} attended={m.attended} started={!m.starts_at || new Date(m.starts_at) <= now} />}{edit && !m.cancelled && next && new Date(m.starts_at).getTime() - now.getTime() < 15 * 60_000 && <RecordButton meeting={{ id: m.id, title: m.title }}>Record</RecordButton>}{next && <CancelMeeting id={m.id} />}</div></td>}
         </tr>
@@ -58,7 +58,7 @@ export default async function Meetings({ searchParams }: { searchParams: Promise
   return (
     <>
       <PageHeader title="Meetings" sub={g.connected ? `Linked to Google Calendar (${g.email}). New meetings get a Google Meet link.` : 'Connect Google and every meeting gets a calendar event and a Google Meet link.'}
-        actions={edit && <>{g.connected ? <SyncCalendar /> : can(u.role, 'team', 'full') && <Link href="/settings/connections" className="btn-ghost btn-sm">Connect Google</Link>}{has('FATHOM_API_KEY') && <ActionButton run={syncNotesAction}>Get new notes</ActionButton>}<RecordButton /><QuickAdd kinds={['meeting']} label="Add meeting" /></>} />
+        actions={edit && <>{g.connected ? <SyncCalendar /> : can(u.role, 'team', 'full') && <Link href="/settings/connectors" className="btn-ghost btn-sm">Connect Google</Link>}{has('FATHOM_API_KEY') && <ActionButton run={syncNotesAction}>Get new notes</ActionButton>}<RecordButton /><QuickAdd kinds={['meeting']} label="Add meeting" /></>} />
       <div className="mb-4"><RangePicker range={range} ahead /></div>
       <Stats className="mb-4">
         <Stat label="Still to come" value={ahead} /><Stat label="Booked" value={s.booked} delta={before && <Delta now={s.booked} before={before.booked} than={than} />} hint={range.label} />

@@ -47,8 +47,9 @@ export function conversation(h: Hands, patience = 600) {
   const off = new Set<string>();
   const tell = (text: string) => h.send({ clientContent: { turns: [note(text)], turnComplete: true } });
   const flush = () => { if (!said) return; h.turn(heard.trim(), said.trim(), steps); heard = said = ''; steps = []; };
-  /** The sentence is over. A yes, a no and a goodbye are understood here, not by the model. */
-  function settle() {
+  const early = 'That yes came before you asked, so nothing was done yet. Say now what will happen and to whom, and ask for a yes.', mixed = 'That was a yes with something else in it, so nothing was done yet. Change what was asked, and ask again for a plain yes.';
+  /** The sentence is over. A yes, a no and a goodbye are understood here, not by the model. `answers` = the model already speaks. */
+  function settle(answers = false) {
     clearTimeout(timer);
     if (settled) return;
     settled = true;
@@ -58,8 +59,9 @@ export function conversation(h: Hands, patience = 600) {
       void h.yes().catch((e: unknown) => (e instanceof Error ? e.message : 'It did not work')).then((r) => { tell(`The yes arrived. ${r}`); mute = talks ? 'rest' : ''; });
       return;
     }
+    const why = waits ? unclearYes(sentence) && mixed : steps.some((s) => s.confirm) && (saidYes(sentence) || unclearYes(sentence)) && early;
     if (waits && saidNo(sentence)) h.no();
-    else if (waits && unclearYes(sentence)) tell('That was a yes with something else in it, so nothing was done yet. Change what was asked, and ask again for a plain yes.');
+    else if (why) { tell(why); if (answers || talks) mute = 'rest'; } // whatever it says to that yes by itself could claim that it is done
     if (isBye(sentence)) { leaving = true; timer = setTimeout(() => h.bye(), patience * 4); }
   }
   async function call(f: Call) {
@@ -81,7 +83,7 @@ export function conversation(h: Hands, patience = 600) {
       clearTimeout(timer); timer = setTimeout(settle, patience);
     }
     const sound = (c?.modelTurn?.parts ?? []).flatMap((p) => p.inlineData?.data ?? []);
-    if (sound.length || c?.outputTranscription?.text) { settle(); talks = true; }
+    if (sound.length || c?.outputTranscription?.text) { settle(true); talks = true; }
     if (c?.outputTranscription?.text && !mute) { said += c.outputTranscription.text; h.show({ said: said.trim() }); }
     if (sound.length && !mute) { h.show({ state: 'speaking' }); sound.forEach(h.play); }
     if (m.toolCall?.functionCalls?.length) { settle(); h.show({ state: 'thinking' }); m.toolCall.functionCalls.forEach((f) => void call(f)); }
@@ -89,4 +91,14 @@ export function conversation(h: Hands, patience = 600) {
     if (c?.turnComplete && said) { flush(); if (leaving) { clearTimeout(timer); h.bye(); } } // without words it was only the end of a tool call
   }
   return { receive, tell, end: () => { clearTimeout(timer); flush(); } };
+}
+/** Pieces of sound as one recording that any listener can read. */
+export function wavOf(pieces: Int16Array[], rate: number): Uint8Array<ArrayBuffer> {
+  const size = pieces.reduce((n, p) => n + p.length * 2, 0), b = new Uint8Array(44 + size), v = new DataView(b.buffer);
+  const word = (at: number, s: string) => { for (let i = 0; i < s.length; i++) b[at + i] = s.charCodeAt(i); };
+  word(0, 'RIFF'); v.setUint32(4, 36 + size, true); word(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); word(36, 'data'); v.setUint32(40, size, true);
+  let at = 44;
+  for (const p of pieces) for (const x of p) { v.setInt16(at, x, true); at += 2; }
+  return b;
 }

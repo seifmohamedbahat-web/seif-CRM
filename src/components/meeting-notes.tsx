@@ -16,7 +16,7 @@ export function MeetingNotes({ m, open, edit }: { m: WithNotes; open?: boolean; 
   if (!n && !m.heard && !m.recording_url) return null;
   return (
     <details open={open} className="group text-sm">
-      <summary className="cursor-pointer text-xs text-blue-300 hover:text-white">Notes of this meeting</summary>
+      <summary className="cursor-pointer text-xs text-brand-400 hover:text-white">Notes of this meeting</summary>
       <div className="mt-3 max-w-3xl space-y-4 pb-2">
         {n && <p dir="auto" className="whitespace-pre-line leading-relaxed text-white/85">{n.summary}</p>}
         {n && <div className="grid gap-4 sm:grid-cols-2"><List title="Decided" items={n.decisions} /><List title="What they want" items={n.wants} /><List title="You do next" items={n.steps.filter((s) => s.who === 'me').map(due)} /><List title="They do next" items={n.steps.filter((s) => s.who === 'them').map(due)} />{n.money && <List title="Money" items={[n.money]} />}</div>}
@@ -25,7 +25,7 @@ export function MeetingNotes({ m, open, edit }: { m: WithNotes; open?: boolean; 
           {m.recording_url && <a href={m.recording_url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm">Open the recording</a>}
           {m.heard && edit && <ActionButton run={() => writeNotesAction(m.id)}>{n ? 'Write the notes again' : 'Write the notes'}</ActionButton>}
         </div>
-        {text !== null && <div className="max-h-96 space-y-1.5 overflow-y-auto rounded-lg border border-white/[0.07] p-4 text-[13px] leading-relaxed text-white/80">{text.split('\n').map((l, i) => <p key={i} dir="auto">{l}</p>)}</div>}
+        {text !== null && <div className="max-h-96 space-y-1.5 overflow-y-auto rounded-lg border border-line p-4 text-[13px] leading-relaxed text-white/80">{text.split('\n').map((l, i) => <p key={i} dir="auto">{l}</p>)}</div>}
       </div>
     </details>
   );

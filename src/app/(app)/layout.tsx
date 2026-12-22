@@ -42,7 +42,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ] },
     { title: 'Admin', items: owner ? [
       { href: '/accounts', label: 'My accounts' },
-      { href: '/settings/connections', label: 'Connections' },
+      { href: '/settings/connectors', label: 'Connectors' },
       { href: '/settings/ai', label: 'AI and voice' },
       { href: '/settings/notifications', label: 'Notifications' },
       { href: '/settings/site', label: 'Brand and site' },
@@ -65,7 +65,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="mx-auto w-full max-w-[1200px] px-4 pb-[calc(var(--tabs)+7rem)] pt-6 sm:px-8">{owner && <NotifyStrip />}{children}</div>
       </main>
       {can(r, 'messages', 'edit') && <Recorder />}
-      <SeifoDock ready={aiReady()} callAt={owner ? (call.dailyCall ? call.callAt : null) : undefined} />
+      <SeifoDock ready={aiReady()} voice={call.liveVoice} callAt={owner ? (call.dailyCall ? call.callAt : null) : undefined} />
     </div>
   );
 }

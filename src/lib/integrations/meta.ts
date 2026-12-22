@@ -17,7 +17,7 @@ export async function creds(): Promise<MetaCreds | null> {
   return { token: decrypt(r.secret), igUserId: m.igUserId ?? '', pageId: m.pageId ?? '', pageName: m.pageName, igUsername: m.igUsername, source: 'wizard' };
 }
 export const metaConfigured = async () => !!(await creds());
-const need = async () => { const c = await creds(); if (!c) throw new Error('Meta is not connected (Settings → Connections).'); return c; };
+const need = async () => { const c = await creds(); if (!c) throw new Error('Meta is not connected (Settings → Connectors).'); return c; };
 
 /**
  * One-paste connect: takes a short-lived user token from the Graph API Explorer, swaps it for a long-lived one,

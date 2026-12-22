@@ -50,7 +50,7 @@ export function DealView({ d, full, edit, pay }: { d: Deal; full: boolean; edit:
       {full && (d.price ? (
         <div>
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"><span className="text-lg font-semibold">{money(d.price, d.currency)}</span><span className="text-xs text-white/65">{d.left ? `${money(d.paid, d.currency)} paid, ${money(d.left, d.currency)} left` : 'Fully paid'}</span></div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-blue-500/20" role="img" aria-label={`${done}% paid`}><div className="h-full rounded-full bg-[#338ced]" style={{ width: `${done}%` }} /></div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-blue-500/20" role="img" aria-label={`${done}% paid`}><div className="h-full rounded-full bg-brand" style={{ width: `${done}%` }} /></div>
           {!!d.deposit && d.paid < d.deposit && <p className="mt-1.5 text-xs text-white/60">Deposit asked: {money(d.deposit, d.currency)}</p>}
         </div>
       ) : <p className="text-xs text-white/60">No price yet.{d.paid > 0 && ` ${money(d.paid, d.currency)} paid.`}</p>)}

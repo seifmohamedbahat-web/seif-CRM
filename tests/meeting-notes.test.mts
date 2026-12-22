@@ -1,6 +1,7 @@
 // Notes of meetings: from Fathom's note taker and from the recorder of the CRM. Private database, a fake Fathom and a fake AI.
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { bodyOf } from './unpack';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 
@@ -22,7 +23,7 @@ before(async () => {
   await server.start();
   await applySchema(sql, process.env.DATABASE_URL!); await applySchema(sql, process.env.DATABASE_URL!);
   globalThis.fetch = (async (u: string, init: RequestInit = {}) => {
-    const url = new URL(String(u)), body = String(init.body ?? ''); asked.push({ url, headers: new Headers(init.headers), body });
+    const url = new URL(String(u)), body = bodyOf(init); asked.push({ url, headers: new Headers(init.headers), body });
     if (url.hostname === 'api.fathom.ai') return refuse ? new Response('no', { status: refuse }) : Response.json({ limit: 10, next_cursor: null, items: fathom });
     if (url.pathname.endsWith('/chat/completions')) { const a = ai(JSON.parse(body)); return a ? Response.json({ choices: [{ message: { content: JSON.stringify(a) } }] }) : new Response('down', { status: 500 }); }
     if (url.pathname.endsWith(':generateContent')) return Response.json({ candidates: [{ content: { parts: [{ text: ai(JSON.parse(body)) }] } }] });

@@ -1,4 +1,4 @@
-// GitHub and Vercel through the sign-ins this computer already has, after the owner presses the button in Connections.
+// GitHub and Vercel through the sign-ins this computer already has, after the owner presses the button in Connectors.
 // Nothing is saved: GitHub's sign-in is asked from Git each time, and Vercel is called through its own program.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';

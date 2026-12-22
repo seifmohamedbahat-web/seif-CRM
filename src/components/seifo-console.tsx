@@ -42,7 +42,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', ready = true }: { 
 
   return (
     <div className={cn('flex min-h-0 flex-col', full ? 'h-[calc(100dvh-15rem)] min-h-[480px]' : 'h-full')}>
-      <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
+      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
         <div className="flex items-center gap-2.5">
           <span className={cn('h-2 w-2 rounded-full', active ? 'bg-amber-400' : 'bg-emerald-400')} />
           <div>
@@ -55,7 +55,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', ready = true }: { 
         </div>
       </div>
 
-      {voiceNote && <p role="status" className="border-b border-white/[0.07] px-4 py-2 text-xs text-amber-200">{voiceNote}</p>}
+      {voiceNote && <p role="status" className="border-b border-line px-4 py-2 text-xs text-amber-200">{voiceNote}</p>}
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
         {msgs.length === 0 && (
@@ -63,7 +63,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', ready = true }: { 
             <h3 className="text-lg font-semibold">محتاج إيه؟</h3>
             <p className="mt-2 max-w-md text-sm text-muted">Leads, demos, outreach, numbers, your calendar, or something on this computer. By voice or text, Arabic or English.</p>
             <div className="mt-5 flex max-w-lg flex-wrap justify-center gap-2">
-              {SUGGEST.map((s) => <button key={s} onClick={() => void send(s)} className="rounded-lg border border-white/15 px-3 py-2 text-left text-xs text-white/75 transition-colors hover:text-white">{s}</button>)}
+              {SUGGEST.map((s) => <button key={s} onClick={() => void send(s)} className="rounded-lg border border-line2 px-3 py-2 text-left text-xs text-white/75 transition-colors hover:text-white">{s}</button>)}
             </div>
           </div>
         )}
@@ -71,7 +71,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', ready = true }: { 
           <div key={i} className={cn('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
             <div className={cn('max-w-[92%] space-y-2', m.role === 'user' && 'items-end')}>
               {m.steps?.map((s, j) => (
-                <div key={j} className="rounded-xl border border-white/[0.07] bg-white/[0.025] px-3 py-2">
+                <div key={j} className="rounded-xl border border-line bg-tint px-3 py-2">
                   <div className="flex items-center gap-2 font-mono text-xs">
                     <span className="text-white/80">{s.tool.replace(/_/g, ' ')}</span>
                     {s.confirm ? <span className="ml-auto text-amber-300">needs you</span> : s.ok ? <Check className="ml-auto h-3.5 w-3.5 text-emerald-400" /> : <AlertTriangle className="ml-auto h-3.5 w-3.5 text-amber-400" />}
@@ -87,10 +87,10 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', ready = true }: { 
                     </div>
                   )}
                   {!s.ok && <div className="mt-1 text-xs text-amber-200/80">{String(s.result)}</div>}
-                  {links(s).map((l) => <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="mt-1.5 mr-3 inline-flex items-center gap-1 text-xs font-semibold text-blue-300 hover:underline">{l.label} <ExternalLink className="h-3 w-3" /></a>)}
+                  {links(s).map((l) => <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="mt-1.5 mr-3 inline-flex items-center gap-1 text-xs font-semibold text-brand-400 hover:underline">{l.label} <ExternalLink className="h-3 w-3" /></a>)}
                 </div>
               ))}
-              <div dir="auto" className={cn('whitespace-pre-wrap [overflow-wrap:anywhere] rounded-xl px-4 py-2.5 text-sm leading-relaxed', m.role === 'user' ? 'rounded-br-md bg-brand text-white' : 'rounded-bl-md border border-white/[0.08] bg-white/[0.035] text-white/90')}>{m.content}</div>
+              <div dir="auto" className={cn('whitespace-pre-wrap [overflow-wrap:anywhere] rounded-xl px-4 py-2.5 text-sm leading-relaxed', m.role === 'user' ? 'rounded-br-md bg-brand text-white' : 'rounded-bl-md border border-line bg-tint text-white/90')}>{m.content}</div>
             </div>
           </div>
         ))}
@@ -98,7 +98,7 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', ready = true }: { 
         <div ref={bottom} />
       </div>
 
-      <form className="flex items-center gap-2 border-t border-white/[0.07] p-3" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
+      <form className="flex items-center gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
         {talk}
         <input dir="auto" value={input} onChange={(e) => setInput(e.target.value)} placeholder="اكتب أو اتكلم… Type or talk…" className="field !py-3" autoComplete="off" />
         <button className="btn-primary !p-3" disabled={busy || !input.trim()} aria-label="Send"><ArrowUp className="h-4 w-4" /></button>

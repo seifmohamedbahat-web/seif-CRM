@@ -3,7 +3,7 @@ import { DEAL_STATUS, DEAL_TONE } from '@/lib/deal-status';
 import type { SiteAndDeal } from '@/lib/deals';
 import { money } from '@/lib/util';
 
-const A = ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href} target="_blank" rel="noreferrer" className="whitespace-nowrap text-blue-300 hover:underline">{children}</a>;
+const A = ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href} target="_blank" rel="noreferrer" className="whitespace-nowrap text-brand-400 hover:underline">{children}</a>;
 const open = (u: string) => (/^https?:\/\//i.test(u) ? u : `https://${u}`);
 
 /** The demo, the website and the deal of a lead, the same on every list. `price`: only the owner sees amounts. */

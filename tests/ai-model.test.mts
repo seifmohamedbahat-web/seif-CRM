@@ -1,11 +1,12 @@
 // One free AI (Gemini) does every job. A fake Google answers here, so nothing leaves this computer.
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { bodyOf } from './unpack';
 import { aiNote, aiNow, aiReady, askJson, chat, hear, MODEL, restingWhy, SPARE, wakeAll } from '../src/lib/llm';
 
 type Body = Record<string, any>;
 const real = globalThis.fetch;
-let asked: { host: string; model: string; body: Body; limited: boolean }[] = [];
+let asked: { host: string; model: string; body: Body; limited: boolean; packed: boolean }[] = [];
 /** What each model answers. A function may also throw, as a lost connection does. */
 let reply: Record<string, () => Response> = {};
 const say = (content: string, extra: Body = {}) => Response.json({ choices: [{ message: { content, ...extra } }] });
@@ -18,8 +19,8 @@ beforeEach(() => {
   process.env.GEMINI_API_KEY = 'g';
   asked = []; reply = {}; wakeAll();
   globalThis.fetch = (async (u: string, i: RequestInit) => {
-    const url = String(u), body = JSON.parse(String(i.body)) as Body, model = body.model ?? /models\/([^:]+):/.exec(url)?.[1];
-    asked.push({ host: new URL(url).host, model, body, limited: !!i.signal });
+    const url = String(u), body = JSON.parse(bodyOf(i)) as Body, model = body.model ?? /models\/([^:]+):/.exec(url)?.[1];
+    asked.push({ host: new URL(url).host, model, body, limited: !!i.signal, packed: new Headers(i.headers).get('content-encoding') === 'gzip' });
     return (reply[model] ?? (() => say('ok')))();
   }) as typeof fetch;
 });
@@ -32,6 +33,13 @@ test('the same model does every job, and only thinks longer for writing', async 
     ['generativelanguage.googleapis.com', MODEL, 'low'], ['generativelanguage.googleapis.com', MODEL, 'low'], ['generativelanguage.googleapis.com', MODEL, 'high']]);
   assert.ok(asked.every((a) => a.limited)); // without a time limit a slow answer would hold the work up for minutes
   assert.deepEqual(aiNow(), { provider: 'gemini', model: MODEL });
+});
+
+test('a big question is packed on its way to Google, so a slow line at home does not have to carry it all', async () => {
+  const tools = [{ name: 'crm_overview', description: 'x'.repeat(9000), parameters: { type: 'object', properties: {} } }], big = () => chat({ messages: [{ role: 'user', content: 'hi' }], tools });
+  await big(); assert.equal(asked[0].packed, true); assert.equal(asked[0].body.tools[0].function.description.length, 9000);
+  await ask(); assert.equal(asked[1].packed, false, 'a short one goes as it is');
+  delete process.env.GEMINI_API_KEY; process.env.OPENROUTER_API_KEY = 'o'; await big(); assert.equal(asked[2].packed, false, 'OpenRouter does not promise to unpack');
 });
 
 test('Claude and ChatGPT are never asked, also when their old keys and choices are still around', async () => {

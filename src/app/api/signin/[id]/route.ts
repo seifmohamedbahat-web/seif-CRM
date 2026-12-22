@@ -14,13 +14,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!u || !can(u.role, 'team', 'full')) return NextResponse.redirect(`${appUrl()}/login`);
   let { id } = await params, then = list(q.get('then'));
   if (id === 'all') [id = '', ...then] = (Object.keys(SERVICES) as ServiceId[]).filter((x) => !has(SERVICES[x].key));
-  if (!isService(id)) return NextResponse.redirect(`${appUrl()}/settings/connections`);
+  if (!isService(id)) return NextResponse.redirect(`${appUrl()}/settings/connectors`);
   try {
     const { url, memo } = await begin(id, u.id, then, list(q.get('bad')));
     const res = NextResponse.redirect(url);
     res.cookies.set('signin', encrypt(JSON.stringify(memo)), { httpOnly: true, sameSite: 'lax', secure: isProd() && appUrl().startsWith('https'), maxAge: 1200, path: '/api/signin' });
     return res;
   } catch (e) {
-    return NextResponse.redirect(`${appUrl()}/settings/connections?error=${encodeURIComponent(`${SERVICES[id].name}: ${errMsg(e)}`)}`);
+    return NextResponse.redirect(`${appUrl()}/settings/connectors?error=${encodeURIComponent(`${SERVICES[id].name}: ${errMsg(e)}`)}`);
   }
 }

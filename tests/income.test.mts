@@ -1,6 +1,7 @@
 // Where money comes from: affiliate commissions, Shopify Partner, websites and consultations. Private database, fake services.
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { bodyOf } from './unpack';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 
@@ -26,7 +27,7 @@ before(async () => {
   server = new PGLiteSocketServer({ db, port: PORT, host: '127.0.0.1', maxConnections: 5 });
   await server.start();
   await applySchema(sql, process.env.DATABASE_URL!); await applySchema(sql, process.env.DATABASE_URL!);
-  globalThis.fetch = (async (u: string, init: RequestInit = {}) => { asked.push({ url: String(u), body: String(init.body ?? '') }); return answer(String(u), init) ?? new Response('nothing here', { status: 500 }); }) as typeof fetch;
+  globalThis.fetch = (async (u: string, init: RequestInit = {}) => { asked.push({ url: String(u), body: bodyOf(init) }); return answer(String(u), init) ?? new Response('nothing here', { status: 500 }); }) as typeof fetch;
 });
 after(async () => { await sql.end(); await server.stop(); await db.close(); });
 beforeEach(async () => { asked.length = 0; answer = () => null; await sql`truncate companies, payments, earnings, client_projects, settings, meetings cascade`; });

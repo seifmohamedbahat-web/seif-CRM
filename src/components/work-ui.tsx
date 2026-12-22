@@ -36,7 +36,7 @@ export function PayMethods({ initial }: { initial: PayMethod[] }) {
     <div className="space-y-4 p-5">
       {list.length === 0 && <p className="text-sm text-muted">Add InstaPay, Vodafone Cash, Telda, a crypto wallet or a bank account. Clients see them on your payment links.</p>}
       {list.map((m, i) => (
-        <div key={m.id} className="grid gap-3 border-b border-white/[0.07] pb-4 sm:grid-cols-2">
+        <div key={m.id} className="grid gap-3 border-b border-line pb-4 sm:grid-cols-2">
           <Field label="Method"><select className="field" value={m.type} onChange={(e) => set(i, { type: e.target.value as PayType })}>{Object.entries(PAY_TYPES).map(([k, t]) => <option key={k} value={k}>{t.name}</option>)}</select></Field>
           <Field label={m.type === 'crypto' ? 'Coin and network' : 'Name on the account'}><input className="field" value={m.label} onChange={(e) => set(i, { label: e.target.value })} placeholder={m.type === 'crypto' ? 'USDT on TRC20' : ''} /></Field>
           <div className="sm:col-span-2"><Field label={PAY_TYPES[m.type].field} hint={PAY_TYPES[m.type].hint}><input className="field" dir="ltr" autoComplete="off" spellCheck={false} value={m.value} onChange={(e) => set(i, { value: e.target.value })} /></Field></div>
@@ -60,10 +60,10 @@ export function PayForm({ token, methods }: { token: string; methods: PayMethod[
     <ActionForm action={(fd) => submitPaymentAction(token, fd)} className="space-y-5">
       <fieldset>
         <legend className="mb-2 text-sm text-white/60">How do you want to pay?</legend>
-        <div className="space-y-2">{methods.map((x) => <label key={x.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-white/10 px-4 py-3 text-sm has-[:checked]:border-blue-500"><input type="radio" name="method" value={x.id} checked={id === x.id} onChange={() => setId(x.id)} />{PAY_TYPES[x.type].name}{x.type === 'crypto' && x.label ? ` (${x.label})` : ''}</label>)}</div>
+        <div className="space-y-2">{methods.map((x) => <label key={x.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-line px-4 py-3 text-sm has-[:checked]:border-blue-500"><input type="radio" name="method" value={x.id} checked={id === x.id} onChange={() => setId(x.id)} />{PAY_TYPES[x.type].name}{x.type === 'crypto' && x.label ? ` (${x.label})` : ''}</label>)}</div>
       </fieldset>
       {m && (
-        <div className="space-y-2 rounded-lg bg-white/[0.04] p-4">
+        <div className="space-y-2 rounded-lg bg-tint p-4">
           {m.label && m.type !== 'crypto' && <div className="text-sm text-white/60">{m.label}</div>}
           <div className="break-all font-mono text-sm" dir="ltr">{m.value}</div>
           <div className="flex gap-2"><CopyButton text={m.value} />{/^https:\/\//.test(m.value) && <a href={m.value} target="_blank" rel="noreferrer" className="btn-ghost btn-sm">Open</a>}</div>

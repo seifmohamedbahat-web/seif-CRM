@@ -50,7 +50,7 @@ export default async function Content() {
           {COLS.map((c) => (
             <section key={c}>
               <div className="mb-2 flex items-center justify-between px-1 text-xs text-white/55"><span>{c}</span><span className="font-mono text-white/60">{(by[c] ?? []).length}</span></div>
-              <div className="min-h-[120px] space-y-2 rounded-xl border border-white/[0.06] bg-white/[0.015] p-2">
+              <div className="min-h-[120px] space-y-2 rounded-xl border border-line bg-tint p-2">
                 {(by[c] ?? []).map((p) => <PostCard key={p.id} p={p} canPublish={canPublish} />)}
                 {!(by[c] ?? []).length && <div className="py-8 text-center text-xs text-white/20">empty</div>}
               </div>

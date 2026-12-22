@@ -21,7 +21,7 @@ async function viaSmtp(m: OutMail & { from: string | { name: string; address: st
 export async function sendMail(m: OutMail): Promise<{ id: string }> {
   const p = selfProvider();
   if (p === 'smtp') return viaSmtp({ ...m, from: env('OUTREACH_FROM') || env('SMTP_USER') });
-  if (!p) throw new Error('Nothing can send email yet. Sign in to Resend or connect Google in Connections.');
+  if (!p) throw new Error('Nothing can send email yet. Sign in to Resend or connect Google in Connectors.');
   const a = await access('resend');
   const j = await jfetch<{ id: string }>('https://api.resend.com/emails', {
     method: 'POST',
@@ -42,7 +42,7 @@ export async function leadSender(): Promise<{ via: 'smtp' | 'gmail'; address: st
 /** `unsubscribe` is the address behind the Unsubscribe button that Gmail and others show above the email (RFC 8058). */
 export async function writeToLead(m: { to: string; subject: string; text: string; unsubscribe: string; name: string }): Promise<{ id: string }> {
   const s = await leadSender();
-  if (!s) throw new Error('No mailbox for leads yet. Connect Google in Connections.');
+  if (!s) throw new Error('No mailbox for leads yet. Connect Google in Connectors.');
   const mail = {
     to: m.to, subject: m.subject, text: m.text, from: { name: m.name, address: s.address },
     headers: { 'List-Unsubscribe': `<${m.unsubscribe}>, <mailto:${s.address}?subject=unsubscribe>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },

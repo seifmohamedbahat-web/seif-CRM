@@ -118,6 +118,7 @@ if (existsSync(process.env.LOCAL_DB_DIR || '.data/pg')) {
   }
   await done();
   if (left.length) fail(`Copied ${copied} rows, but not: ${left.join(', ')} (${why}). Nothing on this computer changed. Run it again or send me this line.`);
+  await applySchema(remote, url); // puts the counters behind the copied rows
   console.log(`✔ Copied ${copied} rows from this computer. The local copy is still in .data`);
 }
 const [{ owners }] = await remote`select count(*)::int owners from users where role = 'owner'`;
@@ -165,7 +166,7 @@ if (who?.ok && (process.argv.includes('--yes') || /^y/i.test(await line(`\nPut t
   need(vercel(['deploy', '--prod', '--yes'], { show: true }), 'build');
   const names: string[] = project()?.targets?.production?.alias ?? [];
   const site = names.filter((n) => n.endsWith('.vercel.app')).sort((x, y) => x.length - y.length)[0] ?? names[0];
-  if (!site) fail('It is online, but its address was not found. Open vercel.com, copy it, and paste it in Connections → Public address.');
+  if (!site) fail('It is online, but its address was not found. Open vercel.com, copy it, and paste it in Connectors → Public address.');
   set('PUBLIC_URL', `https://${site}`); writeFileSync('.env.local', file);
   const up = await fetch(`https://${site}/login`).then((r) => r.status, () => 0);
   console.log(`\n✔ Online: https://${site}${up === 200 ? '' : ` (it answered ${up || 'nothing'}; open it and check)`}\n\n${phone}`);
@@ -181,6 +182,6 @@ Next:
 1. Open https://vercel.com/new and import the GitHub repo seif-CRM.
 2. Open Environment Variables, click the first Key box and press Ctrl+V. All of them fill in.
 3. Press Deploy, and copy the address you get.
-4. In the CRM on this computer: Connections → Public address → paste it.
+4. In the CRM on this computer: Connectors → Public address → paste it.
 5. ${phone}`);
 process.exit(0);

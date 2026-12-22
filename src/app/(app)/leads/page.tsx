@@ -58,7 +58,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
           <Stat label="Answered in 30 days" value={`${t.replyRate}%`} hint={<Link href="/analytics?tab=outreach" className="hover:text-white">{t.replied} of {t.contacted} leads you wrote to</Link>} />
         </Stats>
       )}
-      <div className="mb-4 flex flex-wrap gap-x-5 gap-y-2 border-b border-white/10 text-sm" aria-label="Filter by stage">
+      <div className="mb-4 flex flex-wrap gap-x-5 gap-y-2 border-b border-line text-sm" aria-label="Filter by stage">
         <Link href={`/leads${qs({ status: undefined })}`} className={cn('-mb-px border-b-2 pb-2', !sp.status ? 'border-brand-500 text-white' : 'border-transparent text-white/60 hover:text-white')}>All</Link>
         {STATUSES.filter((s) => cnt[s]).map((s) => (
           <Link key={s} href={`/leads${qs({ status: s })}`} className={cn('-mb-px border-b-2 pb-2', sp.status === s ? 'border-brand-500 text-white' : 'border-transparent text-white/60 hover:text-white')}>
@@ -68,7 +68,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
       </div>
 
       <Card>
-        <form className="flex flex-wrap items-center gap-2 border-b border-white/[0.07] p-3" method="get">
+        <form className="flex flex-wrap items-center gap-2 border-b border-line p-3" method="get">
           <div className="relative min-w-[200px] flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/60" /><input name="q" defaultValue={sp.q} placeholder="Search name, industry, city, @instagram…" className="field !pl-9" /></div>
           {sp.status && <input type="hidden" name="status" value={sp.status} />}
           <select name="country" defaultValue={sp.country ?? ''} className="field !w-auto"><option value="">Country</option>{countries.map((c) => <option key={c.country} value={c.country}>{c.country}</option>)}</select>
@@ -82,16 +82,16 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px]">
-              <thead><tr className="border-b border-white/[0.07]"><th className="th">Business</th><th className="th">Stage</th><th className="th">Channel</th><th className="th">Score</th><th className="th">Demo, website and deal</th><th className="th">Added</th></tr></thead>
-              <tbody className="divide-y divide-white/[0.05]">
+              <thead><tr className="border-b border-line"><th className="th">Business</th><th className="th">Stage</th><th className="th">Channel</th><th className="th">Score</th><th className="th">Demo, website and deal</th><th className="th">Added</th></tr></thead>
+              <tbody className="divide-y divide-line">
                 {rows.map((r) => {
                   const Icon = CH[r.channel_pref as keyof typeof CH] ?? Mail;
                   return (
-                    <tr key={r.id} className="transition hover:bg-white/[0.025]">
+                    <tr key={r.id} className="transition hover:bg-tint">
                       <td className="td"><Link href={`/leads/${r.id}`} className="block"><div className="font-semibold">{r.name}</div><div className="mt-0.5 text-xs text-white/60">{[r.industry, r.city].filter(Boolean).join(' · ') || '—'}</div></Link></td>
                       <td className="td"><StatusTag status={r.status} /></td>
                       <td className="td"><span className="inline-flex items-center gap-2 text-xs text-white/60"><Icon className="h-3.5 w-3.5 text-blue-400" />{r.email ? 'email' : r.channel_pref === 'linkedin' ? 'LinkedIn' : r.instagram ? '@' + r.instagram : r.phone ? <><Phone className="h-3 w-3" />phone</> : <span className="text-white/60">none</span>}</span></td>
-                      <td className="td"><div className="flex items-center gap-2"><span className="h-1.5 w-14 overflow-hidden rounded-full bg-white/[0.07]"><span className="block h-full rounded-full bg-[#3987e5]" style={{ width: `${r.score}%` }} /></span><span className="font-mono text-xs tabular-nums text-white/60">{r.score}</span></div></td>
+                      <td className="td"><div className="flex items-center gap-2"><span className="h-1.5 w-14 overflow-hidden rounded-full bg-tint2"><span className="block h-full rounded-full bg-brand" style={{ width: `${r.score}%` }} /></span><span className="font-mono text-xs tabular-nums text-white/60">{r.score}</span></div></td>
                       <td className="td"><SiteLinks s={r as unknown as SiteAndDeal} price={can(u.role, 'money', 'full')} /></td>
                       <td className="td text-xs text-white/60">{timeAgo(r.created_at)}</td>
                     </tr>
@@ -101,7 +101,7 @@ export default async function Leads({ searchParams }: { searchParams: Promise<{ 
             </table>
           </div>
         )}
-        <div className="flex items-center justify-between border-t border-white/[0.07] px-4 py-3 text-xs text-white/60">
+        <div className="flex items-center justify-between border-t border-line px-4 py-3 text-xs text-white/60">
           <span className="font-mono">{total.n} lead{total.n === 1 ? '' : 's'}</span>
           {pages > 1 && <div className="flex items-center gap-2">{page > 1 && <Link className="btn-ghost btn-sm" href={`/leads${qs({ page: String(page - 1) })}`}>Prev</Link>}<span className="font-mono">{page} / {pages}</span>{page < pages && <Link className="btn-ghost btn-sm" href={`/leads${qs({ page: String(page + 1) })}`}>Next</Link>}</div>}
         </div>

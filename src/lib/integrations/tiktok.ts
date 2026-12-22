@@ -47,7 +47,7 @@ export async function tiktokStatus(): Promise<{ connected: boolean } & Partial<M
 }
 async function access(): Promise<string> {
   const [r] = await sql`select secret from integrations where provider = 'tiktok' and status = 'connected'`;
-  if (!r?.secret) throw new Error('TikTok is not connected (Settings → Connections).');
+  if (!r?.secret) throw new Error('TikTok is not connected (Settings → Connectors).');
   let t = JSON.parse(decrypt(r.secret)) as Tokens;
   if (t.until > Date.now()) return t.access;
   t = await token({ grant_type: 'refresh_token', refresh_token: t.refresh }); // TikTok may hand back a new refresh token, so both are saved

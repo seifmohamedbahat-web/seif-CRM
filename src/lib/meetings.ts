@@ -17,7 +17,7 @@ export async function createMeeting(m: NewMeeting, actor: Actor) {
   let link = m.link?.trim() || null, externalId: string | null = null;
   if (link && !/^https?:\/\//i.test(link)) throw new Error('The meeting link must start with https://');
   if (m.meet) {
-    if (!(await google.googleStatus()).connected) throw new Error('Connect Google first (Connections), then the Meet link is created for you.');
+    if (!(await google.googleStatus()).connected) throw new Error('Connect Google first (Connectors), then the Meet link is created for you.');
     const ev = await google.createMeetEvent({ title: m.title, start: new Date(t.s).toISOString(), end: new Date(t.e).toISOString(), notes: m.notes ?? undefined, guest: guest ?? undefined, invite: m.invite });
     link = ev.link; externalId = 'gcal:' + ev.id;
   }

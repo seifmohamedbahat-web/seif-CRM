@@ -18,7 +18,7 @@ import { Conversions } from '@/components/outreach-stats';
 import { RangePicker } from '@/components/range-picker';
 import { MoneyBySource } from '@/components/source-card';
 import { FollowupButtons } from '@/components/work-ui';
-import { fmtDate, money, sums, timeAgo, TZ } from '@/lib/util';
+import { fmtDate, money, sums, timeAgo } from '@/lib/util';
 
 export const metadata = { title: 'Dashboard' };
 
@@ -55,8 +55,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       {ask.asking > 0 && <Link href="/settings/team" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 px-4 py-3 text-sm text-amber-100 hover:bg-amber-500/5"><span>{ask.asking === 1 ? 'Someone is' : `${ask.asking} people are`} asking for an account. Approve or decline in Team and roles.</span><ArrowRight className="h-4 w-4 shrink-0" /></Link>}
       {denied && <div className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">Your role ({r.replace('_', ' ')}) can&apos;t open that page.</div>}
       {!aiReady() && can(r, 'team', 'full') && (
-        <Link href="/settings/connections" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-blue-500/25 bg-blue-500/[0.07] px-4 py-3 text-sm text-blue-100 transition hover:bg-blue-500/10">
-          <span><b>No AI is connected yet.</b> Agents are using built-in templates. Paste your free Gemini key in Connections to turn on real writing, chat and voice.</span>
+        <Link href="/settings/connectors" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-blue-500/25 bg-blue-500/[0.07] px-4 py-3 text-sm text-blue-100 transition hover:bg-blue-500/10">
+          <span><b>No AI is connected yet.</b> Agents are using built-in templates. Paste your free Gemini key in Connectors to turn on real writing, chat and voice.</span>
           <ArrowRight className="h-4 w-4 shrink-0" />
         </Link>
       )}
@@ -73,7 +73,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             {seeLeads && <Stat label="Answered" value={`${t.replyRate}%`} delta={was && was.contacted > 0 && t.contacted > 0 && <Delta now={t.replyRate} before={was.replyRate} than={than} />} hint={`${t.replied} of ${t.contacted}, ${t.clients} became ${t.clients === 1 ? 'a client' : 'clients'}`} />}
             {meets && <Stat label="Meetings" value={meets.booked} delta={meetsBefore && <Delta now={meets.booked} before={meetsBefore.booked} than={than} />} hint={`${ahead} still to come`} />}
           </Stats>
-          {notes.length > 0 && <Card><CardHead title="What stands out" /><ul className="divide-y divide-white/[0.06]">{notes.slice(0, 6).map((n) => <li key={n.text}><Link href={n.href ?? '/analytics'} className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-white/[0.025]"><span dir="auto">{n.text}</span><ArrowRight className="h-3.5 w-3.5 shrink-0 text-white/40" /></Link></li>)}</ul></Card>}
+          {notes.length > 0 && <Card><CardHead title="What stands out" /><ul className="divide-y divide-line">{notes.slice(0, 6).map((n) => <li key={n.text}><Link href={n.href ?? '/analytics'} className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-tint"><span dir="auto">{n.text}</span><ArrowRight className="h-3.5 w-3.5 shrink-0 text-white/40" /></Link></li>)}</ul></Card>}
           {money_ && all && <MoneyBySource m={money_} all={all} label={range.label} than={than} off={off} right={<Link href={`/finances?${new URLSearchParams(range.key === 'custom' ? { from: range.from!, to: range.to! } : { range: range.key })}`} className="btn-ghost btn-sm">Finances</Link>} />}
           {seeLeads && leads && (
             <div className="grid gap-4 lg:grid-cols-2">
@@ -89,7 +89,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="grid items-start gap-4 lg:grid-cols-3">
           {([['Meetings and calls', coming[0], '/meetings'], ['Follow-ups', coming[1], '/followups'], ['Sites to deliver', coming[2], '/projects']] as const).map(([title, list, href]) => (
             <Card key={title}><CardHead title={title} sub={range.label} right={<Link href={href} className="btn-ghost btn-sm">All</Link>} />
-              {list.length ? <ul className="divide-y divide-white/[0.06]">{list.map((x) => <li key={x.id} className="px-5 py-3 text-sm"><div><bdi>{x.title}</bdi></div><div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-white/60"><span className="tabular-nums">{x.day ? nice(x.day) : fmtDate(x.at)}</span>{x.cid ? <Link href={`/leads/${x.cid}`} className="text-blue-300 hover:underline">{x.who}</Link> : <span dir="auto">{x.who}</span>}{x.link && <a href={x.link} target="_blank" rel="noreferrer" className="text-blue-300 hover:underline">Join</a>}</div></li>)}</ul> : <Empty title="Nothing planned" />}
+              {list.length ? <ul className="divide-y divide-line">{list.map((x) => <li key={x.id} className="px-5 py-3 text-sm"><div><bdi>{x.title}</bdi></div><div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-white/60"><span className="tabular-nums">{x.day ? nice(x.day) : fmtDate(x.at)}</span>{x.cid ? <Link href={`/leads/${x.cid}`} className="text-brand-400 hover:underline">{x.who}</Link> : <span dir="auto">{x.who}</span>}{x.link && <a href={x.link} target="_blank" rel="noreferrer" className="text-brand-400 hover:underline">Join</a>}</div></li>)}</ul> : <Empty title="Nothing planned" />}
             </Card>
           ))}
         </div>
@@ -99,17 +99,17 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         {can(r, 'leads', 'edit') && (
           <Card>
             <CardHead title="Follow up today" right={<Link href="/followups" className="btn-ghost btn-sm">All follow-ups</Link>} />
-            {todo.length === 0 ? <Empty title="Nothing due today" /> : <ul className="divide-y divide-white/[0.06]">{todo.map((f) => <li key={f.id} className="space-y-2 px-5 py-3.5"><div className="flex justify-between gap-3 text-sm"><span dir="auto">{f.title}{f.company_id && <> (<Link href={`/leads/${f.company_id}`} className="text-blue-300 hover:underline">{f.name}</Link>)</>}</span><Tag tone={f.late ? 'red' : 'gray'}>{fmtDate(f.due_at)}</Tag></div><FollowupButtons id={f.id} /></li>)}</ul>}
+            {todo.length === 0 ? <Empty title="Nothing due today" /> : <ul className="divide-y divide-line">{todo.map((f) => <li key={f.id} className="space-y-2 px-5 py-3.5"><div className="flex justify-between gap-3 text-sm"><span dir="auto">{f.title}{f.company_id && <> (<Link href={`/leads/${f.company_id}`} className="text-brand-400 hover:underline">{f.name}</Link>)</>}</span><Tag tone={f.late ? 'red' : 'gray'}>{fmtDate(f.due_at)}</Tag></div><FollowupButtons id={f.id} /></li>)}</ul>}
           </Card>
         )}
         {can(r, 'messages') && (
           <Card>
             <CardHead title="Waiting for your approval" sub="Nothing goes out until you approve" right={<Link href="/outreach" className="btn-ghost btn-sm">Open queue <ArrowRight className="h-3 w-3" /></Link>} />
             {pending.length === 0 ? <Empty title="All clear" sub="New drafts from the Copywriter agent appear here." /> : (
-              <ul className="divide-y divide-white/[0.06]">
+              <ul className="divide-y divide-line">
                 {pending.map((m) => (
                   <li key={m.id} className="px-5 py-3.5">
-                    <div className="flex items-center gap-2"><Link href={`/leads/${m.cid}`} className="text-sm font-semibold hover:text-blue-300">{m.name}</Link><Tag tone="blue">{m.channel} · step {m.step + 1}</Tag></div>
+                    <div className="flex items-center gap-2"><Link href={`/leads/${m.cid}`} className="text-sm font-semibold hover:text-brand-400">{m.name}</Link><Tag tone="blue">{m.channel} · step {m.step + 1}</Tag></div>
                     <p dir="auto" className="mt-1 line-clamp-2 text-xs text-muted">{m.body}</p>
                   </li>
                 ))}
@@ -121,10 +121,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <Card>
             <CardHead title="Hot leads" sub="Opened their demo 2+ times. Call them" />
             {hot.length === 0 ? <Empty title="No hot leads yet" sub="When a prospect opens their demo repeatedly, they show up here." /> : (
-              <ul className="divide-y divide-white/[0.06]">
+              <ul className="divide-y divide-line">
                 {hot.map((h) => (
                   <li key={h.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
-                    <div className="flex min-w-0 items-center gap-2.5"><Link href={`/leads/${h.id}`} className="truncate text-sm font-semibold hover:text-blue-300">{h.name}</Link></div>
+                    <div className="flex min-w-0 items-center gap-2.5"><Link href={`/leads/${h.id}`} className="truncate text-sm font-semibold hover:text-brand-400">{h.name}</Link></div>
                     <div className="flex shrink-0 items-center gap-3"><StatusTag status={h.status} /><span className="font-mono text-xs text-white/60">{h.views} views</span></div>
                   </li>
                 ))}
@@ -136,7 +136,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <Card>
             <CardHead title="Agent runs" right={<Link href="/agents" className="btn-ghost btn-sm">Agent hub <ArrowRight className="h-3 w-3" /></Link>} />
             {runs.length === 0 ? <Empty title="No runs yet" sub="Start a lead search from the Agent hub." /> : (
-              <ul className="divide-y divide-white/[0.06]">
+              <ul className="divide-y divide-line">
                 {runs.map((x, i) => (
                   <li key={i} className="flex items-center justify-between gap-3 px-5 py-3.5 text-sm">
                     <span className="font-mono text-xs">{x.agent}</span>
@@ -150,7 +150,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         {can(r, 'team', 'full') && (
           <Card className="lg:col-span-2">
             <CardHead title="Recent activity" sub="Every action by you, your team and the agents" right={<Link href="/settings/activity" className="btn-ghost btn-sm">All <ArrowRight className="h-3 w-3" /></Link>} />
-            <ul className="divide-y divide-white/[0.06]">
+            <ul className="divide-y divide-line">
               {acts.map((a, i) => (
                 <li key={i} className="flex items-center gap-3 px-5 py-3 text-sm">
                   <Tag tone={a.actor_type === 'agent' ? 'blue' : a.actor_type === 'system' ? 'gray' : 'blue'}>{a.actor_type}</Tag>

@@ -10,7 +10,7 @@ import { errMsg } from '@/lib/util';
 export async function GET(req: Request) {
   const u = await getUser();
   const q = new URL(req.url).searchParams;
-  const back = (m: string) => NextResponse.redirect(`${appUrl()}/settings/connections?${m}`);
+  const back = (m: string) => NextResponse.redirect(`${appUrl()}/settings/connectors?${m}`);
   if (!u || !can(u.role, 'team', 'full')) return NextResponse.redirect(`${appUrl()}/login`);
   const [id, sig] = (q.get('state') ?? '').split('.');
   if (id !== u.id || !safeEqual(sig ?? '', sign('google:' + u.id))) return back('error=state');

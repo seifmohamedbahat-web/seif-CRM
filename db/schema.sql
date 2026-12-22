@@ -228,7 +228,7 @@ create table if not exists settings (
   updated_at timestamptz not null default now()
 );
 
--- OAuth tokens and API keys pasted in Connections. Values are AES-GCM encrypted by the app before they get here.
+-- OAuth tokens and API keys pasted in Connectors. Values are AES-GCM encrypted by the app before they get here.
 create table if not exists integrations (
   provider text primary key,
   secret text,
@@ -265,7 +265,7 @@ begin
   end loop;
 end $$;
 
--- Builder agent: every code change is a pull request (preview first, then Publish / Revert).
+-- Pull requests of the old Builder. Nothing writes here any more; the rows stay as a record.
 create table if not exists change_requests (
   id uuid primary key default gen_random_uuid(),
   scope text not null default 'hq' check (scope in ('hq','clients')),
@@ -340,7 +340,7 @@ alter table followups enable row level security;
 alter table expenses enable row level security;
 alter table payment_requests enable row level security;
 
--- ── LinkedIn leads, lead study, Claude Code builds ──
+-- ── LinkedIn leads and lead study ──
 alter table companies drop constraint if exists companies_source_check;
 alter table companies add constraint companies_source_check check (source in ('google_maps','instagram','linkedin','manual','csv','other'));
 alter table companies drop constraint if exists companies_channel_pref_check;
@@ -530,3 +530,6 @@ create table if not exists meeting_parts (
   primary key (meeting_id, part)
 );
 alter table meeting_parts enable row level security;
+
+-- Rows that were copied in keep their own numbers and do not move the counter. So it goes behind the highest one, and never back.
+select setval('activity_log_id_seq', greatest((select coalesce(max(id), 1) from activity_log), (select last_value from activity_log_id_seq)));

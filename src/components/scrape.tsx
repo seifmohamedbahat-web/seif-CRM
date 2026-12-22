@@ -29,12 +29,12 @@ export function ScrapeForm({ ready, onStarted }: { ready: boolean; onStarted?: (
   const location = [place.trim(), country].filter(Boolean).join(', ');
   return (
     <div className="space-y-5">
-      {!ready && <p className="rounded-lg border border-amber-500/30 px-3 py-2 text-xs text-amber-200">Lead search runs on Apify. <Link href="/settings/connections" className="underline">Connect Apify</Link> first; it has free monthly credit.</p>}
+      {!ready && <p className="rounded-lg border border-amber-500/30 px-3 py-2 text-xs text-amber-200">Lead search runs on Apify. <Link href="/settings/connectors" className="underline">Connect Apify</Link> first; it has free monthly credit.</p>}
       <fieldset>
         <legend className="mb-1.5 text-xs text-white/65">What kind of leads?</legend>
         <div className="grid grid-cols-3 gap-2">
           {SOURCES.map((s) => (
-            <label key={s.k} className={`cursor-pointer rounded-lg border p-3 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-400 ${mode === s.k ? 'border-blue-500/60 bg-blue-500/10' : 'border-white/10 hover:border-white/25'}`}>
+            <label key={s.k} className={`cursor-pointer rounded-lg border p-3 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-400 ${mode === s.k ? 'border-blue-500/60 bg-blue-500/10' : 'border-line hover:border-line2'}`}>
               <input type="radio" name="source" className="sr-only" checked={mode === s.k} onChange={() => setMode(s.k)} />
               <span className="block text-sm font-medium">{s.name}</span><span className="mt-0.5 block text-xs text-white/60">{s.sub}</span>
             </label>

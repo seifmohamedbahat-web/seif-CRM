@@ -22,10 +22,10 @@ export function MoneyBySource({ m, all, label, than, off = [], right, chart = tr
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="text-left text-xs text-white/55"><th className="pb-2 font-medium">Source</th><th className="pb-2 text-right font-medium">Money in</th><th className="hidden pb-2 text-right font-medium sm:table-cell">Share</th><th className="hidden pb-2 text-right font-medium sm:table-cell">Payments</th><th className="pb-2 text-right font-medium">All time</th></tr></thead>
-            <tbody className="divide-y divide-white/[0.06]">{rows.map((r) => (
+            <tbody className="divide-y divide-line">{rows.map((r) => (
               <tr key={r.key}>
                 <td className="py-2.5 pr-3"><span className="flex items-center gap-2.5"><span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: r.color }} />{r.name}</span>
-                  {off.includes(r.key) && <Link href="/settings/connections" className="ml-5 text-xs text-blue-300 hover:underline">Connect it to fill this by itself</Link>}
+                  {off.includes(r.key) && <Link href="/settings/connectors" className="ml-5 text-xs text-brand-400 hover:underline">Connect it to fill this by itself</Link>}
                   {r.pending.length > 0 && <span className="ml-5 block text-xs text-white/60">Not approved yet: {sums(r.pending)}</span>}</td>
                 <td className="py-2.5 pl-3 text-right tabular-nums"><div className="font-semibold">{money(Math.round(r.now?.total ?? 0))}</div><Delta now={r.now?.total ?? 0} before={r.now?.before} than={than} /></td>
                 <td className="hidden py-2.5 pl-3 text-right tabular-nums text-white/70 sm:table-cell">{r.now?.share ?? 0}%</td>

@@ -35,7 +35,7 @@ export function DemoLink({ url, previewUrl }: { url: string; previewUrl: string 
   const toast = useToast();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <code className="min-w-0 flex-1 truncate rounded-lg border border-white/10 bg-black/40 px-3 py-2 font-mono text-xs text-blue-200" dir="ltr">{url}</code>
+      <code className="min-w-0 flex-1 truncate rounded-lg border border-line bg-black/40 px-3 py-2 font-mono text-xs text-brand-400" dir="ltr">{url}</code>
       <button className="btn-ghost btn-sm" onClick={() => { navigator.clipboard?.writeText(url); toast('Demo link copied'); }}>Copy</button>
       <a className="btn-ghost btn-sm" href={previewUrl} target="_blank" rel="noreferrer">Open</a>
     </div>
@@ -62,7 +62,7 @@ export function LogReply({ id }: { id: string }) {
   const [ch, setCh] = useState<'email' | 'instagram' | 'whatsapp' | 'linkedin'>('email');
   if (!open) return <button className="btn-ghost btn-sm" onClick={() => setOpen(true)}>Log a reply</button>;
   return (
-    <div className="w-full space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+    <div className="w-full space-y-3 rounded-xl border border-line bg-tint p-4">
       <p className="text-xs text-muted">Paste what they wrote (email, Instagram DM or WhatsApp). The agent classifies it, stops the sequence and drafts a reply if they&apos;re interested.</p>
       <select className="field !w-auto" value={ch} onChange={(e) => setCh(e.target.value as typeof ch)}><option value="email">Email</option><option value="instagram">Instagram DM</option><option value="whatsapp">WhatsApp</option><option value="linkedin">LinkedIn</option></select>
       <textarea dir="auto" className="field min-h-[90px]" value={text} onChange={(e) => setText(e.target.value)} placeholder="Their reply…" />

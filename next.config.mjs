@@ -8,7 +8,7 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   devIndicators: false,
-  async redirects() { return [{ source: '/money', destination: '/finances', permanent: false }]; },
+  async redirects() { return [{ source: '/money', destination: '/finances', permanent: false }, { source: '/settings/connections', destination: '/settings/connectors', permanent: false }]; },
   outputFileTracingRoot: root,
   serverExternalPackages: ['postgres', 'nodemailer', 'web-push'],
   experimental: { serverActions: { bodySizeLimit: '4mb' } },

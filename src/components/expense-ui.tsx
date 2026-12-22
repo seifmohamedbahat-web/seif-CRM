@@ -29,7 +29,7 @@ export function ExpenseFields({ e, mine = [] }: { e?: Expense; mine?: string[] }
         <legend className="mb-1.5 text-xs text-white/65">Which kind of cost</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {[{ v: false, t: 'Running cost', s: 'You pay it with or without clients. Comes off net profit' }, { v: true, t: 'Project cost', s: 'You paid it to deliver a client’s work. Comes off gross profit' }].map((o) => (
-            <label key={o.t} className={`cursor-pointer rounded-lg border px-3 py-2.5 text-sm ${direct === o.v ? 'border-blue-500/60 bg-blue-500/10' : 'border-white/10 hover:border-white/25'}`}>
+            <label key={o.t} className={`cursor-pointer rounded-lg border px-3 py-2.5 text-sm ${direct === o.v ? 'border-blue-500/60 bg-blue-500/10' : 'border-line hover:border-line2'}`}>
               <input type="radio" name="direct" value={o.v ? '1' : '0'} checked={direct === o.v} onChange={() => { setDirect(o.v); setTouched(true); }} className="sr-only" />{o.t}<span className="mt-0.5 block text-xs text-white/55">{o.s}</span>
             </label>
           ))}
@@ -49,7 +49,7 @@ export function ExpenseRow({ e, amount, mine }: { e: Expense; amount: string; mi
         <div className="flex shrink-0 items-center gap-2"><span className="tabular-nums">{amount}</span><button type="button" className="btn-ghost btn-sm" aria-expanded={edit} onClick={() => setEdit((x) => !x)}>{edit ? 'Close' : 'Edit'}</button></div>
       </div>
       {edit && (
-        <div className="mt-3 rounded-lg border border-white/[0.08] p-4">
+        <div className="mt-3 rounded-lg border border-line p-4">
           <ActionForm action={updateExpenseAction} resetOnSuccess={false} onDone={(r) => r.ok && setEdit(false)} className="grid gap-4 sm:grid-cols-2">
             <input type="hidden" name="id" value={e.id} /><ExpenseFields e={e} mine={mine} />
             <button className="btn-primary sm:col-span-2">Save</button>

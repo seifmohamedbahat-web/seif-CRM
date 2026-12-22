@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { CalendarClock, ChartColumn, Clapperboard, FolderKanban, House, LogOut, Menu, Users, Wallet, X, type LucideIcon } from 'lucide-react';
+import { AudioLines, Bell as BellIcon, Bot, BriefcaseBusiness, CalendarClock, ChartColumn, CircleUser, Clapperboard, FileText, FolderKanban, Globe, History, House, LogOut, Menu, MessageSquare, PhoneCall, Plug, Receipt, Send, SquareKanban, UserCog, Users, Video, Wallet, X, type LucideIcon } from 'lucide-react';
 import { LogoMark, Wordmark } from './logo';
 import { QuickAdd, type AddKind } from './quick-add';
 import { Bell } from './bell';
@@ -16,6 +16,11 @@ const TABS: [href: string, label: string, Icon: LucideIcon][] = [
   ['/dashboard', 'Home', House], ['/leads', 'Leads', Users], ['/followups', 'Follow-ups', CalendarClock], ['/finances', 'Money', Wallet],
   ['/projects', 'Deals', FolderKanban], ['/content', 'Content', Clapperboard], ['/analytics', 'Analytics', ChartColumn],
 ];
+const ICONS: Record<string, LucideIcon> = {
+  '/dashboard': House, '/leads': Users, '/leads/pipeline': SquareKanban, '/clients': BriefcaseBusiness, '/followups': CalendarClock, '/meetings': Video, '/consultations': PhoneCall, '/outreach': Send,
+  '/finances': Wallet, '/expenses': Receipt, '/projects': FolderKanban, '/proposals': FileText, '/content': Clapperboard, '/analytics': ChartColumn, '/seifo': MessageSquare, '/agents': Bot,
+  '/accounts': CircleUser, '/settings/connectors': Plug, '/settings/ai': AudioLines, '/settings/notifications': BellIcon, '/settings/site': Globe, '/settings/team': UserCog, '/settings/activity': History,
+};
 const TAB = 'relative flex h-[60px] flex-1 flex-col items-center justify-center gap-1 text-[11px]';
 
 export function Sidebar({ groups, user, add, logout, bell }: { /** Owners see notifications. */ bell: boolean; groups: NavGroup[]; user: { name: string; email: string; role: string }; add: AddKind[]; logout: () => Promise<void> }) {
@@ -30,16 +35,17 @@ export function Sidebar({ groups, user, add, logout, bell }: { /** Owners see no
       <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 pb-4">
         {groups.map((g) => (
           <div key={g.title}>
-            <div className="mb-1 px-3 text-xs text-white/40">{g.title}</div>
+            <div className="mb-1 px-3 text-xs text-white/45">{g.title}</div>
             <ul className="space-y-px">
               {g.items.map((i) => {
-                const on = active(i.href);
+                const on = active(i.href), Icon = ICONS[i.href];
                 return (
                   <li key={i.href}>
                     <Link href={i.href} onClick={() => setOpen(false)} aria-current={on ? 'page' : undefined}
-                      className={cn('flex items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors', on ? 'bg-white/[0.08] font-medium text-white' : 'text-white/65 hover:bg-white/[0.04] hover:text-white')}>
-                      <span className="truncate">{i.label}</span>
-                      {!!i.badge && <span className="text-xs tabular-nums text-white/50">{i.badge}</span>}
+                      className={cn('flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors', on ? 'bg-brand font-medium text-white' : 'text-white/70 hover:bg-tint2 hover:text-white')}>
+                      {Icon && <Icon aria-hidden className={cn('h-4 w-4 shrink-0', on ? 'text-white' : 'text-brand-500')} />}
+                      <span className="flex-1 truncate">{i.label}</span>
+                      {!!i.badge && <span className={cn('text-xs tabular-nums', on ? 'text-white' : 'text-brand-400')}>{i.badge}</span>}
                     </Link>
                   </li>
                 );
@@ -48,27 +54,27 @@ export function Sidebar({ groups, user, add, logout, bell }: { /** Owners see no
           </div>
         ))}
       </nav>
-      <div className="flex items-center gap-3 border-t border-white/[0.07] px-5 py-4">
+      <div className="flex items-center gap-3 border-t border-line px-5 py-4">
         <LogoMark size={32} />
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium">{user.name || user.email}</div>
           <div className="truncate text-xs capitalize text-white/45">{user.role.replace('_', ' ')}</div>
         </div>
-        <form action={logout}><button className="rounded-lg p-2 text-white/45 transition-colors hover:bg-white/10 hover:text-white" aria-label="Log out"><LogOut className="h-4 w-4" /></button></form>
+        <form action={logout}><button className="rounded-lg p-2 text-white/45 transition-colors hover:bg-tint2 hover:text-white" aria-label="Log out"><LogOut className="h-4 w-4" /></button></form>
       </div>
     </div>
   );
   return (
     <>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[240px] border-r border-white/[0.07] bg-[#080808] lg:block">{body}</aside>
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-white/[0.07] bg-[#050505] px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:ml-[240px] lg:justify-end lg:px-8">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[240px] border-r border-line bg-side lg:block">{body}</aside>
+      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-brand bg-bg px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:ml-[240px] lg:justify-end lg:px-8">
         <div className="lg:hidden"><Wordmark /></div>
         <div className="flex items-center gap-2">
           {add.length > 0 && <QuickAdd kinds={add} />}
           {bell && <Bell />}
         </div>
       </div>
-      <nav data-tabs aria-label="Main pages" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-white/[0.07] bg-[#080808] pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav data-tabs aria-label="Main pages" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-side pb-[env(safe-area-inset-bottom)] lg:hidden">
         {tabs.map(({ href, label, Icon, badge }) => {
           const on = active(href);
           return (
@@ -83,8 +89,8 @@ export function Sidebar({ groups, user, add, logout, bell }: { /** Owners see no
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-black/70" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r border-white/10 bg-[#080808] pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
-            <button onClick={() => setOpen(false)} className="absolute right-3 top-[calc(1rem+env(safe-area-inset-top))] rounded-lg p-2 text-white/60 hover:bg-white/10" aria-label="Close menu"><X className="h-5 w-5" /></button>
+          <aside className="absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r border-line bg-side pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
+            <button onClick={() => setOpen(false)} className="absolute right-3 top-[calc(1rem+env(safe-area-inset-top))] rounded-lg p-2 text-white/60 hover:bg-tint2" aria-label="Close menu"><X className="h-5 w-5" /></button>
             {body}
           </aside>
         </div>

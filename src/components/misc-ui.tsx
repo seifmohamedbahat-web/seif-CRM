@@ -3,10 +3,11 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Check, Loader2, PlugZap } from 'lucide-react';
 import { ActionButton, ActionForm } from './action';
-import { Tag } from './ui';
 import { useToast } from './toast';
-import { checkAllAction, connectMetaAction, disconnectMetaAction, forgetKeysAction, pasteKeyAction, saveKeysAction, signOutAction, testConnectionAction, useGoogleFileAction, useSigninAction, type Conn } from '@/actions/admin';
+import { checkAllAction, connectMetaAction, disconnectMetaAction, forgetKeysAction, pasteKeyAction, saveKeysAction, signOutAction, testConnectionAction, useGoogleFileAction, useSigninAction } from '@/actions/admin';
 import { syncSocialAction, weeklyReportAction } from '@/actions/crm';
+import type { Connector } from '@/lib/connectors';
+import { Brand } from './brand';
 
 /** A hidden box for keys. Not a password box, because the browser fills those with your saved CRM login and then offers to save the key in its place. */
 const KeyInput = ({ className = '', secret = true, ...p }: React.ComponentProps<'input'> & { secret?: boolean }) => <input type="text" className={`field ${secret ? 'masked ' : ''}${className}`} dir="ltr" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} {...p} />;
@@ -19,7 +20,7 @@ export function PasteKey({ services }: { services: [name: string, label: string]
       <h2 className="text-sm font-semibold">Paste your keys</h2>
       <p className="mt-0.5 text-xs text-muted">One key, or a whole message with many keys in it. The CRM sees which service each one is from, saves it encrypted, and tries it.</p>
       <ActionForm action={pasteKeyAction} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start" onDone={(r) => setRes(r.ok ? (r.data as typeof res) : [{ name: 'Nothing was saved', ok: false, text: r.error }])}>
-        <textarea name="key" rows={2} className="field masked min-w-0 flex-1 resize-y" dir="ltr" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Gemini, Google, Shopify, impact.com, Resend, ElevenLabs, Fireflies…" aria-label="Keys"
+        <textarea name="key" rows={2} className="field masked min-w-0 flex-1 resize-y" dir="ltr" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Gemini, Google, Shopify, impact.com, Resend, ElevenLabs, Fathom…" aria-label="Keys"
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
         <select name="service" className="field sm:w-56" aria-label="Service"><option value="">Find out by itself</option>{services.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         <button className="btn-primary">Connect</button>
@@ -71,7 +72,7 @@ export const SigninButton = ({ which, on }: { which: 'github' | 'vercel'; on: bo
   <ActionButton className={on ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} run={() => useSigninAction(which, !on)}>{on ? 'Stop using this computer’s sign-in' : 'Use this computer’s sign-in'}</ActionButton>
 );
 
-export function ConnRow({ c, extra }: { c: Conn; extra?: React.ReactNode }) {
+export function ConnRow({ c, extra }: { c: Connector; extra?: React.ReactNode }) {
   const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -82,11 +83,11 @@ export function ConnRow({ c, extra }: { c: Conn; extra?: React.ReactNode }) {
     <li className="px-5 py-4">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${c.configured ? 'bg-emerald-400' : 'bg-white/20'}`} aria-label={c.configured ? 'Connected' : 'Not connected'} />
+        <Brand id={c.id} />
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold">{c.name}</span>{c.free && <span className="text-xs text-white/60">{c.free}</span>}</div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5"><span className="text-sm font-semibold">{c.name}</span><span className={`flex items-center gap-1.5 text-xs ${c.configured ? 'text-emerald-300' : 'text-white/60'}`}><span className={`h-1.5 w-1.5 rounded-full ${c.configured ? 'bg-emerald-400' : 'bg-white/30'}`} />{c.configured ? 'Connected' : 'Not connected'}</span><span className="text-xs text-brand-400">{c.free}</span></div>
           <p className="mt-0.5 text-xs text-muted">{c.detail}</p>
-          {!c.configured && !c.signin && <p className="mt-1.5 break-words font-mono text-xs text-white/60">{c.env.join(' · ')}{c.docs && <> · <a className="text-blue-300 hover:underline" target="_blank" rel="noreferrer" href={c.docs}>get key</a></>}</p>}
+          {!c.configured && !c.signin && <p className="mt-1.5 break-words font-mono text-xs text-white/60">{c.env.join(' · ')}{c.docs && <> · <a className="text-brand-400 hover:underline" target="_blank" rel="noreferrer" href={c.docs}>get key</a></>}</p>}
           {res && <p className={`mt-1.5 text-xs ${res.ok ? 'text-emerald-300' : 'text-red-300'}`}>{res.text}</p>}
         </div>
       </div>
@@ -99,7 +100,7 @@ export function ConnRow({ c, extra }: { c: Conn; extra?: React.ReactNode }) {
       </div>
     </div>
     {open && (
-      <ActionForm action={saveKeysAction} className="mt-4 grid gap-3 sm:ml-5 sm:grid-cols-2" onDone={(r) => r.ok && setOpen(false)}>
+      <ActionForm action={saveKeysAction} className="mt-4 grid gap-3 sm:ml-[3.25rem] sm:grid-cols-2" onDone={(r) => r.ok && setOpen(false)}>
         {editable.map((k) => (
           <label key={k.name} className="block text-xs text-white/60">
             <span className="font-mono text-xs">{k.name}{k.set === 'saved' && ' · saved'}</span>
@@ -125,7 +126,7 @@ export function WeeklyReport() {
   return (
     <div className="space-y-3 p-5">
       <ActionButton className="btn-ghost btn-sm" run={weeklyReportAction} onDone={(r) => r.ok && setText((r.data as { report: string }).report)}><Check className="h-3.5 w-3.5" />Generate this week&apos;s report</ActionButton>
-      {text && <p dir="auto" className="whitespace-pre-wrap rounded-xl border border-white/[0.08] bg-black/30 p-4 text-sm leading-relaxed text-white/80">{text}</p>}
+      {text && <p dir="auto" className="whitespace-pre-wrap rounded-xl border border-line bg-black/30 p-4 text-sm leading-relaxed text-white/80">{text}</p>}
     </div>
   );
 }
@@ -144,9 +145,9 @@ export function MetaWizard({ connected, label }: { connected: boolean; label?: s
       {open && (
         <>
           <ol className="list-decimal space-y-1.5 pl-5 text-xs leading-relaxed text-white/60">
-            <li>Open <a className="text-blue-300 underline" target="_blank" rel="noreferrer" href="https://developers.facebook.com/apps/creation/">developers.facebook.com → Create app</a> → use case <b>Other</b> → type <b>Business</b>. Copy <b>App ID</b> and <b>App secret</b> (Settings → Basic).</li>
+            <li>Open <a className="text-brand-400 underline" target="_blank" rel="noreferrer" href="https://developers.facebook.com/apps/creation/">developers.facebook.com → Create app</a> → use case <b>Other</b> → type <b>Business</b>. Copy <b>App ID</b> and <b>App secret</b> (Settings → Basic).</li>
             <li>Your Instagram must be a <b>Business/Creator</b> account linked to a Facebook <b>Page</b> (Instagram → Settings → Account type, then Page → Linked accounts).</li>
-            <li>Open <a className="text-blue-300 underline" target="_blank" rel="noreferrer" href="https://developers.facebook.com/tools/explorer/">Graph API Explorer</a> → pick your app → <b>Generate Access Token</b> → tick: <span className="font-mono text-white/70">pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish, instagram_manage_insights, business_management</span> → approve your Page + Instagram.</li>
+            <li>Open <a className="text-brand-400 underline" target="_blank" rel="noreferrer" href="https://developers.facebook.com/tools/explorer/">Graph API Explorer</a> → pick your app → <b>Generate Access Token</b> → tick: <span className="font-mono text-white/70">pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish, instagram_manage_insights, business_management</span> → approve your Page + Instagram.</li>
             <li>Paste the three values below. The CRM swaps it for a long-lived token and finds your Page and Instagram IDs by itself.</li>
           </ol>
           <ActionForm action={connectMetaAction} className="grid gap-3 sm:grid-cols-3" onDone={(r) => r.ok && setOpen(false)}>

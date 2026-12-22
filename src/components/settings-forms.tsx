@@ -25,7 +25,7 @@ export function SettingsForms({ s }: { s: Settings }) {
   const [voice, setVoice] = useState(s.voice);
   const b = (k: keyof Settings['brand'], label: string, full = false) => <div className={full ? 'sm:col-span-2' : ''}><Field label={label}><input className="field" dir="auto" value={brand[k]} onChange={(e) => setBrand({ ...brand, [k]: e.target.value })} /></Field></div>;
   return (
-    <div className="divide-y divide-white/[0.07]">
+    <div className="divide-y divide-line">
       <Section title="Brand" sub="Used in demos, emails, proposals and by Seifo." onSave={() => saveSettingsAction('brand', brand)}>
         {b('name', 'Your name')}{b('agent', 'Agent name')}{b('tagline', 'Tagline', true)}{b('services', 'Services (one line)', true)}{b('email', 'Work email')}{b('phone', 'Phone')}{b('whatsapp', 'WhatsApp number')}{b('instagram', 'Instagram handle')}{b('linktree', 'Linktree')}{b('website', 'Portfolio URL')}{b('bookingUrl', 'Cal.com booking link', true)}{b('city', 'City')}
       </Section>

@@ -2,10 +2,10 @@ declare global {
   // eslint-disable-next-line no-var
   var __storedKeys: Record<string, string> | undefined;
 }
-/** Keys pasted in Connections, decrypted into memory by loadStoredKeys(). Real env vars always win. */
+/** Keys pasted in Connectors, decrypted into memory by loadStoredKeys(). Real env vars always win. */
 export const storedKeys = () => (globalThis.__storedKeys ??= {});
 
-/** The sign-ins of this computer the owner allowed in Connections. Refreshed by loadStoredKeys(). */
+/** The sign-ins of this computer the owner allowed in Connectors. Refreshed by loadStoredKeys(). */
 export const signins = () => ((globalThis as { __signins?: { github: boolean; vercel: boolean } }).__signins ??= { github: false, vercel: false });
 /** Keys whose service is connected through its own sign-in page instead (integrations/signin.ts). Refreshed by loadStoredKeys(). */
 export const signedIn = () => ((globalThis as { __signedIn?: Set<string> }).__signedIn ??= new Set());

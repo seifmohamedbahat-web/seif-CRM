@@ -13,10 +13,10 @@ export default async function Activity({ searchParams }: { searchParams: Promise
   return (
     <>
       <PageHeader title="Activity log" sub="Every action by you, your team and the agents. Append-only." />
-      <div className="mb-3 flex gap-1.5">{[['', 'All'], ['user', 'People'], ['agent', 'Agents'], ['system', 'System']].map(([k, l]) => <a key={k} href={k ? `?who=${k}` : '?'} className={`pill !px-3 !py-1.5 ${(who ?? '') === k ? 'border-blue-500/40 bg-blue-500/15 text-blue-200' : 'border-white/10 text-white/60'}`}>{l}</a>)}</div>
+      <div className="mb-3 flex gap-1.5">{[['', 'All'], ['user', 'People'], ['agent', 'Agents'], ['system', 'System']].map(([k, l]) => <a key={k} href={k ? `?who=${k}` : '?'} className={`pill !px-3 !py-1.5 ${(who ?? '') === k ? 'border-blue-500/40 bg-blue-500/15 text-brand-400' : 'border-line text-white/60'}`}>{l}</a>)}</div>
       <Card>
         {rows.length === 0 ? <Empty title="Nothing logged yet" /> : (
-          <ul className="divide-y divide-white/[0.05]">{rows.map((a) => <li key={a.id} className="flex items-center gap-3 px-5 py-3 text-sm"><Tag tone={a.actor_type === 'agent' ? 'blue' : a.actor_type === 'system' ? 'gray' : 'blue'}>{a.actor_type}</Tag><span className="min-w-0 flex-1 truncate"><span className="text-white/55">{a.actor}</span> {a.action}</span><span className="shrink-0 font-mono text-xs text-white/60">{fmtDate(a.created_at)}</span></li>)}</ul>
+          <ul className="divide-y divide-line">{rows.map((a) => <li key={a.id} className="flex items-center gap-3 px-5 py-3 text-sm"><Tag tone={a.actor_type === 'agent' ? 'blue' : a.actor_type === 'system' ? 'gray' : 'blue'}>{a.actor_type}</Tag><span className="min-w-0 flex-1 truncate"><span className="text-white/55">{a.actor}</span> {a.action}</span><span className="shrink-0 font-mono text-xs text-white/60">{fmtDate(a.created_at)}</span></li>)}</ul>
         )}
       </Card>
     </>

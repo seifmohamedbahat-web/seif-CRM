@@ -20,7 +20,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <AuthShell title="Log in to Seifo CRM">
       <AuthForm action={loginAction} submit="Log in" hidden={{ next: next ?? '/dashboard' }}
         fields={[{ name: 'email', label: 'Email', type: 'email', autoComplete: 'email', placeholder: 'you@domain.com' }, { name: 'password', label: 'Password', type: 'password', autoComplete: 'current-password' }]} />
-      <p className="mt-5 text-center text-sm text-muted">New here? <Link href="/signup" className="text-blue-300 hover:underline">Create an account</Link></p>
+      <p className="mt-5 text-center text-sm text-muted">New here? <Link href="/signup" className="text-brand-400 hover:underline">Create an account</Link></p>
     </AuthShell>
   );
 }

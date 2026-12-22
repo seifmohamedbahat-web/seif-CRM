@@ -16,7 +16,7 @@ export default async function Unsub({ params }: { params: Promise<{ token: strin
   }
   const done = id ? (await sql`select unsubscribed from companies where id = ${id}`)[0]?.unsubscribed : false;
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#050505] px-4 text-center">
+    <main className="flex min-h-screen items-center justify-center bg-bg px-4 text-center">
       <div className="max-w-sm">
         <div className="text-xs text-blue-400">{s.brand.name}</div>
         {!id ? <h1 className="mt-4 text-2xl font-semibold">This link isn&apos;t valid.</h1> : done ? (

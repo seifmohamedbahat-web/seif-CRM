@@ -30,18 +30,18 @@ const ACCOUNTS: { title: string; connected: () => boolean | Promise<boolean>; lo
 ];
 
 async function Account({ a }: { a: (typeof ACCOUNTS)[number] }) {
-  if (!(await a.connected())) return <Empty title="Not connected" action={<Link href="/settings/connections" className="btn-ghost btn-sm">Connect</Link>} />;
+  if (!(await a.connected())) return <Empty title="Not connected" action={<Link href="/settings/connectors" className="btn-ghost btn-sm">Connect</Link>} />;
   const r = await a.load().then((rows) => ({ rows, error: null }), (e) => ({ rows: [] as Row[], error: errMsg(e).slice(0, 200) }));
-  if (r.error) return <Empty title="Could not load" sub={r.error} action={<Link href="/settings/connections" className="btn-ghost btn-sm">Check the connection</Link>} />;
+  if (r.error) return <Empty title="Could not load" sub={r.error} action={<Link href="/settings/connectors" className="btn-ghost btn-sm">Check the connector</Link>} />;
   if (!r.rows.length) return <Empty title="Nothing here yet" />;
-  return <ul className="divide-y divide-white/[0.06]">{r.rows.map((x) => <li key={x.name + x.url} className="flex items-center justify-between gap-4 px-5 py-3 text-sm">{x.url ? <a href={x.url} target="_blank" rel="noreferrer" className="min-w-0 truncate hover:text-blue-300">{x.name}</a> : <span className="truncate">{x.name}</span>}<span className="shrink-0 text-xs text-white/60">{x.info}</span></li>)}</ul>;
+  return <ul className="divide-y divide-line">{r.rows.map((x) => <li key={x.name + x.url} className="flex items-center justify-between gap-4 px-5 py-3 text-sm">{x.url ? <a href={x.url} target="_blank" rel="noreferrer" className="min-w-0 truncate hover:text-brand-400">{x.name}</a> : <span className="truncate">{x.name}</span>}<span className="shrink-0 text-xs text-white/60">{x.info}</span></li>)}</ul>;
 }
 
 export default async function Accounts() {
   await pageAccess('team', 'full');
   return (
     <>
-      <PageHeader title="My accounts" sub="Live from the services you connected. Read only." actions={<Link href="/settings/connections" className="btn-ghost btn-sm">Manage connections</Link>} />
+      <PageHeader title="My accounts" sub="Live from the services you connected. Read only." actions={<Link href="/settings/connectors" className="btn-ghost btn-sm">Manage connectors</Link>} />
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {ACCOUNTS.map((a) => <Card key={a.title}><CardHead title={a.title} /><Suspense fallback={<div className="px-5 py-10 text-center text-xs text-white/60">Loading…</div>}><Account a={a} /></Suspense></Card>)}
       </div>

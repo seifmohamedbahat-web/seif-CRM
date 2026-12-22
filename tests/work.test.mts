@@ -1,6 +1,7 @@
 // Runs against a private in-memory Postgres that already holds other tables with clashing names, like the real Supabase project.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { bodyOf } from './unpack';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 
@@ -31,7 +32,7 @@ before(async () => {
   globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
     const u = String(url);
     if (u.includes('oauth2.googleapis.com')) return Response.json({ access_token: 't' });
-    calls.push({ url: u, method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) : null });
+    calls.push({ url: u, method: init.method ?? 'GET', body: init.body ? JSON.parse(bodyOf(init)) : null });
     if (init.method === 'POST') return Response.json({ id: 'ev1', hangoutLink: 'https://meet.google.com/aaa-bbbb-ccc', htmlLink: 'x', status: 'confirmed' });
     if (init.method === 'DELETE') return new Response(null, { status: 204 });
     return Response.json({ items: events });

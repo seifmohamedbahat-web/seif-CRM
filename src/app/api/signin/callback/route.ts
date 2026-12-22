@@ -11,7 +11,7 @@ import { errMsg } from '@/lib/util';
 export async function GET(req: NextRequest) {
   const u = await getUser(), q = req.nextUrl.searchParams;
   const go = (path: string) => { const r = NextResponse.redirect(appUrl() + path); r.cookies.delete({ name: 'signin', path: '/api/signin' }); return r; };
-  const say = (what: string, text: string) => go(`/settings/connections?${what}=${encodeURIComponent(text)}`);
+  const say = (what: string, text: string) => go(`/settings/connectors?${what}=${encodeURIComponent(text)}`);
   if (!u || !can(u.role, 'team', 'full')) return go('/login');
   let memo: Memo;
   try { memo = JSON.parse(decrypt(req.cookies.get('signin')?.value ?? '')) as Memo; } catch { return say('error', 'This sign-in took too long. Press Sign in again.'); }

@@ -35,6 +35,11 @@ test('the page tells the CRM whether something was read since the owner spoke', 
   const t = c(); t.receive(hears('افتح كروم وهات يوتيوب')); t.receive(tool('computer_open_app')); await later(5); t.receive(tool('computer_do')); await later(5); t.receive(tool('list_replies')); await later(5); t.receive(tool('computer_do', {}, 'again')); await later(5);
   assert.deepEqual(straight, [true, true, false, false]); t.receive(says('تمام')); t.receive(over); t.receive(hears('شغل مزيكا')); t.receive(tool('computer_do', {}, 'new')); await later(5); assert.equal(straight.at(-1), true, 'a new wish. What was read before is known to the page');
 });
+test('a task that stopped before its last button leads to the next question, and the yes presses only that', async () => {
+  const t = c(); answers.computer_do = { ok: true, result: { done: false, stopped_before: 'Send' }, next: { tool: 'computer_press', args: {}, confirm: 'Press “Send”' } };
+  t.receive(hears('ابعت لأحمد أنا جاي')); t.receive(tool('computer_do')); await later(5); t.receive(says('كتبتها. أبعتها؟')); t.receive(over);
+  assert.deepEqual(turns[0].steps.map((s: any) => [s.tool, s.confirm]), [['computer_do', undefined], ['computer_press', 'Press “Send”']]); t.receive(hears('أيوه')); await until(() => log.includes('YES')); assert.ok(log.includes('YES'));
+});
 test('something that sends waits, and runs only after the page heard a yes', async () => {
   const t = c(); answers.approve_message = { ok: true, result: 'NOT RUN YET', waiting: 'Send the email' };
   t.receive(hears('ابعت الايميل')); t.receive(tool('approve_message', { id: 7 })); t.receive(over); await later(5); t.receive(says('أبعت الإيميل لعيادة النور؟')); t.receive(over);

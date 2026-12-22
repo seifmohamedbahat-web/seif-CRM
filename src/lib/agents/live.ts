@@ -7,6 +7,7 @@ import { restingWhy, tired } from '../llm';
 import { getSettings } from '../settings';
 import { plainError } from '../util';
 import { VOICES } from '../hello';
+import { nextOf } from '../after-yes';
 import { packed } from '../pack';
 import { firstAnswer } from '../race';
 import type { Answer } from '../live-talk';
@@ -66,7 +67,7 @@ export async function liveTool(u: ToolUser, name: string, args: Record<string, u
   const now = straight && name === 'computer_do';
   if (ask && !now) return { ok: true, result: NOT_YET, waiting: ask };
   const r = await runTool(name, now ? { ...args, user_confirmed: true } : args, u);
-  return { ok: r.ok, result: trim(r.result, 8000) };
+  return { ok: r.ok, result: trim(r.result, 8000), ...(r.ok && { next: nextOf(name, r.result) }) };
 }
 
 /** The CRM can be open in the app, in a browser and online at the same time. Only the first one that heard the name answers. */

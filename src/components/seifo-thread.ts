@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import { confirmToolAction } from '@/actions/admin';
 import { afterYes, nothingRead } from '@/lib/after-yes';
-import { asksNews } from '@/lib/wake';
+import { asksNews, saidNo, saidYes } from '@/lib/wake';
 
 export type Step = { tool: string; args: Record<string, unknown>; ok: boolean; result: unknown; confirm?: string; /** The voice has not asked this question yet. */ unsaid?: true };
 export type Msg = { role: 'user' | 'assistant'; content: string; steps?: Step[] };
@@ -33,9 +33,11 @@ export const clean = () => nothingRead([], msgs.flatMap((m) => m.steps ?? []));
 
 /** Asks Seifo and gives the answer back. It is in the conversation as well. */
 export async function askSeifo(text: string, voice: boolean): Promise<Msg | null> {
-  const t = text.trim();
+  const t = text.trim(), ask = waiting();
   if (!t || busy) return null;
   add({ role: 'user', content: t });
+  if (ask && saidYes(t)) { await confirmStep(ask.i, ask.j); return msgs.at(-1) ?? null; } // a typed yes is a yes
+  if (ask && saidNo(t)) { dismissStep(ask.i, ask.j); add({ role: 'assistant', content: langOf(t) === 'ar-EG' ? 'تمام، مش هعملها.' : 'All right, I will leave it.' }); return msgs.at(-1) ?? null; }
   return think(async () => {
     let answer: Msg;
     try {

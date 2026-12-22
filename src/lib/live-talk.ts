@@ -1,12 +1,12 @@
 // The live conversation, step by step: what Google sends and what the page does with it. No browser parts in here, so the tests can play both sides.
-import { nothingRead } from './after-yes';
+import { type Next, nothingRead } from './after-yes';
 import { TZ } from './util';
 import { isBye, saidNo, saidYes, unclearYes } from './wake';
 
 /** How long a pass is kept ready on the page. Google lets it open a line for 30 minutes. */
 export const PASS_MINUTES = 25;
 
-export type Answer = { ok: boolean; result: unknown; /** What waits for a yes. */ waiting?: string };
+export type Answer = { ok: boolean; result: unknown; /** What waits for a yes. */ waiting?: string; /** The question that this step leads to. */ next?: Next };
 export type Asked = { tool: string; args: Record<string, unknown>; ok: boolean; result: unknown; confirm?: string };
 type Call = { id: string; name: string; args?: Record<string, unknown> };
 export type FromGoogle = {
@@ -72,7 +72,7 @@ export function conversation(h: Hands, patience = 600) {
     if (again) a = { ok: true, result: 'The CRM is doing it already. Its message with the outcome follows.' };
     else try { a = await h.run(f.name, args, nothingRead(steps, [])); } catch (e) { a = { ok: false, result: e instanceof Error ? e.message : 'It did not work' }; }
     if (off.has(f.id)) return;
-    if (!again) steps.push({ tool: f.name, args, ok: a.ok, result: a.result, ...(a.waiting && { confirm: a.waiting }) });
+    if (!again) steps.push({ tool: f.name, args, ok: a.ok, result: a.result, ...(a.waiting && { confirm: a.waiting }) }, ...(a.next ? [{ ...a.next, ok: true, result: null }] : []));
     h.send({ toolResponse: { functionResponses: [{ id: f.id, name: f.name, response: { ok: a.ok, result: a.result } }] } });
   }
   function receive(m: FromGoogle) {

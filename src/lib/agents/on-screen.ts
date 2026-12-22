@@ -54,6 +54,9 @@ async function plan(task: string, s: Seen, past: string[]): Promise<Plan | null>
   return safeJson<Plan>(text);
 }
 
+/** Brings the CRM to the front, where the question is. */
+async function home() { const w = (await hands('windows')).find((x) => kindOf(x) === 'crm'); if (w) await hands('show', { id: w.id, how: 'front' }).catch(() => {}); }
+
 export async function doOnScreen(task: string) {
   shared.seifoPress = undefined;
   const t0 = Date.now(), past: string[] = [], ar = /[\u0600-\u06ff]/.test(task), hint = ar ? 'حرّك الماوس علشان توقفه' : 'Move the mouse to stop him';
@@ -61,7 +64,7 @@ export async function doOnScreen(task: string) {
   const stop = (why: string, more: object = {}) => ({ done: false as const, why, did: past.filter((p) => !p.startsWith('not done')), ...more });
   let mouse = await hands('cursor'), refused = 0, silent = 0, fresh = true;
   const taken = async () => { const c = await hands('cursor'); return Math.hypot(c.X - mouse.X, c.Y - mouse.Y) > 12; };
-  const later = (win: Win, what: string, act: Pick<Waiting, 'click' | 'vk'>) => { if (!fresh) return { look: `not done yet: “${what}” is the last press. Look first whether everything before it is right` }; shared.seifoPress = { win, what, at: Date.now(), ...act }; return stop(`The next press is “${what}”, and that one is the owner's decision.`, { stopped_before: what, in: win.title, next: 'Say in one sentence what is ready, and ask for a yes. Then call computer_press.' }); };
+  const later = async (win: Win, what: string, act: Pick<Waiting, 'click' | 'vk'>) => { if (!fresh) return { look: `not done yet: “${what}” is the last press. Look first whether everything before it is right` }; shared.seifoPress = { win, what, at: Date.now(), ...act }; await home(); return stop(`The next press is “${what}”, and that one is the owner's decision.`, { stopped_before: what, in: win.title, next: 'That button is on the owner\'s screen now and waits for a yes. Say in one sentence what is ready, and ask for that yes. It is not done yet.' }); };
 
   /** One step. A string = what happened. An object = the end. */
   async function step(a: Act, s: Seen): Promise<string | { look: string } | ReturnType<typeof stop>> {

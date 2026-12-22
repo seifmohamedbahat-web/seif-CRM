@@ -16,13 +16,18 @@ const WHY: [RegExp, string][] = [
   [/gave no answer/, 'الـ AI ماردّش كويس. جرّب تاني كمان شوية.'],
 ];
 
-/** `told` = more than "done", so it is worth saying out loud. A task can end before its last button: then that press is the next question. */
+/** A task can end before its last button. Then that press is the next question. */
+export function nextOf(tool: string, result: unknown): Next | undefined {
+  const d = (result ?? {}) as { stopped_before?: string; in?: string };
+  return tool === 'computer_do' && d.stopped_before ? { tool: 'computer_press', args: {}, confirm: `Press “${d.stopped_before}” in “${(d.in ?? '').slice(0, 60)}”` } : undefined;
+}
+/** `told` = more than "done", so it is worth saying out loud. */
 export function afterYes(tool: string, label: string, r: Did, ar: boolean): { ok: boolean; told: boolean; text: string; next?: Next } {
   if (!r.ok) return { ok: false, told: true, text: `${label}: ${r.error}` };
   const d = (r.data ?? {}) as { done?: boolean; said?: string; why?: string; stopped_before?: string; in?: string; pressed?: string };
   if (tool === 'computer_press' && d.pressed) return { ok: true, told: true, text: ar ? `دوست «${d.pressed}».` : `Pressed “${d.pressed}”.` };
   if (tool !== 'computer_do') return { ok: true, told: false, text: `${label}: done.` };
-  if (d.stopped_before) return { ok: true, told: true, text: ar ? `كل حاجة جاهزة، وفاضل أدوس «${d.stopped_before}». أدوس؟` : `Everything is ready. Only “${d.stopped_before}” is left. Shall I press it?`, next: { tool: 'computer_press', args: {}, confirm: `Press “${d.stopped_before}” in “${(d.in ?? '').slice(0, 60)}”` } };
+  if (d.stopped_before) return { ok: true, told: true, text: ar ? `كل حاجة جاهزة، وفاضل أدوس «${d.stopped_before}». أدوس؟` : `Everything is ready. Only “${d.stopped_before}” is left. Shall I press it?`, next: nextOf(tool, d) };
   if (d.done === false) return { ok: false, told: true, text: ar ? WHY.find(([is]) => is.test(d.why ?? ''))?.[1] ?? `وقفت: ${d.why}` : `I stopped: ${d.why}` };
   return { ok: true, told: true, text: d.said || (ar ? 'تم.' : 'Done.') };
 }

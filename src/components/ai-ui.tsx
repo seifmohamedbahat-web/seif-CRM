@@ -31,7 +31,7 @@ export function AiForm({ ai, voice, computer, voices, local, starts, eleven }: {
       <div className="space-y-4 p-5">
         <div><h3 className="text-sm font-semibold">Control this computer</h3>{local ? <ul className="mt-1.5 max-w-xl list-disc space-y-1 pl-4 text-xs leading-relaxed text-muted">
           <li>He opens apps, sites and files, switches windows, writes where your cursor is, and changes the volume, the brightness and the music.</li>
-          <li>He looks at your screen when you ask what is on it, and uses the mouse and keyboard for a whole task: “in Spotify play Amr Diab”. Then a picture of the screen goes to Google. Move the mouse and he stops.</li>
+          <li>He looks at your screen when you ask what is on it, and uses the mouse and keyboard for a whole task: “in Spotify play Amr Diab”. Then a picture of the screen goes to Google. Move the mouse, or say “stop” / «وقف», and he stops.</li>
           <li>He reads, makes, renames and moves files in Desktop, Documents, Downloads, Pictures and Videos.</li>
           <li>Before he sends, buys or deletes something he asks you. He never touches passwords, bank or wallet windows, or command windows.</li>
         </ul> : <p className="mt-0.5 text-xs text-muted">This works in the app on your own laptop, not in the online copy.</p>}</div>

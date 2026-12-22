@@ -17,7 +17,7 @@
 | Days of the dashboard as I like | Today to one year, all time, or two dates of your own |
 | Only one AI, free, for everything | Gemini 3.5 Flash Lite, its spare model, and OpenRouter's free models |
 | “Hey Seif”, without a switch, in my language | Listens on every page, answers out loud, the chat stays closed |
-| Control my laptop like Jarvis | Apps, windows, files, volume, and whole tasks with the mouse and the keyboard. He stops before the last button and when you move the mouse |
+| Control my laptop like Jarvis | Apps, windows, files, volume, and whole tasks with the mouse and the keyboard. He asks before the last button, and stops when you move the mouse or say “stop” |
 | Only free services | Paid ones are gone (Claude, ChatGPT, Bland, Windsor, Postiz, Hunter). Every row says how it is free |
 | Notifications, phone, online | Bell, email and phone alerts, installs like an app on Vercel |
 | No Builder | Gone. Websites are built elsewhere, their links and deals are kept here |

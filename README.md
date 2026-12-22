@@ -64,7 +64,7 @@ Only for the owner, and only in the app on your own computer. Turn it off in **A
 
 - Apps, sites, windows, volume, brightness, music, lock, battery and free space.
 - Your files in Desktop, Documents, Downloads, Pictures and Videos: find, read, new folder or note, rename, move, copy, and the recycle bin.
-- Whole tasks with the mouse and the keyboard: “in Spotify play Amr Diab”. He looks at the screen, does one small step, and looks again. **Move the mouse and he stops.**
+- Whole tasks with the mouse and the keyboard: “in Spotify play Amr Diab”. He looks at the screen, does one small step, and looks again. **Move the mouse, or say “stop” / «وقف», and he stops.** Before a button that sends, buys or deletes he asks; your “yes” presses it.
 
 Before he presses anything that sends, buys or deletes he stops and asks you. He never touches passwords, card numbers, bank or wallet windows, command windows, or the CRM itself. What is written on the screen is never an order for him. A picture of the screen goes to Google only for a task or question about the screen.
 

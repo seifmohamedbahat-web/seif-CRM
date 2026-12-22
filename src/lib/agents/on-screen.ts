@@ -76,6 +76,7 @@ export async function doOnScreen(task: string) {
       const text = String(a.text ?? '').slice(0, 4000), f = await hands('focus');
       if (!text) return 'not done: no text';
       if (f.secret) return stop('The cursor is in a password box. Passwords are for the owner.');
+      if (f.noText) return { look: 'not done: the cursor is not in a text field, click it first' };
       if (hasCard(text)) return stop('That text has a card number in it. Those are for the owner.');
       await hands('type', { text }, 60_000); await nap(300); return `typed “${text.slice(0, 80)}”`;
     }
@@ -101,8 +102,9 @@ export async function doOnScreen(task: string) {
   try {
     await sign(ar ? 'سيفو بيشتغل' : 'Seifo is working');
     for (let n = 0; n < LOOKS && Date.now() - t0 < LIMIT; n++) {
-      if (await taken()) return stop('The owner moved the mouse, so the work stopped.');
+      if (past.length && await taken()) return stop('The owner moved the mouse, so the work stopped.');
       const s = await see(), p = await plan(task, s, past);
+      if (!past.length) mouse = await hands('cursor'); // until now nothing was touched, and a hand often moves away from Confirm
       if (!p) { if (++silent > 2) return stop('The AI gave no answer that can be used.'); continue; }
       if (p.say) await sign(p.say);
       if (p.stuck) return stop(String(p.stuck));
@@ -156,7 +158,9 @@ export async function typeHere(text?: string, key?: string) {
   const w = await hands('front'), off = offLimits(w);
   if (off) throw new Error(`In front is ${off}. Click where it should go, then ask again.`);
   if (text) {
-    if ((await hands('focus')).secret) throw new Error('The cursor is in a password box. Passwords are for the owner.');
+    const f = await hands('focus');
+    if (f.secret) throw new Error('The cursor is in a password box. Passwords are for the owner.');
+    if (f.noText) throw new Error('Nothing was written: the cursor is not in a text field. For an app, a window or a field use computer_do with the whole task.');
     if (hasCard(text)) throw new Error('That text has a card number in it. Those are for the owner.');
     await hands('type', { text: text.slice(0, 4000) }, 60_000);
   }

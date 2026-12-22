@@ -18,7 +18,7 @@ const { confirmLabel, runTool, toolsFor } = await import('../src/lib/agents/tool
 const owner = { id: '00000000-0000-0000-0000-000000000001', name: 'Seif', email: 'o@example.test', role: 'owner' as const };
 const does = (name: string, args: Record<string, unknown> = {}) => runTool(name, args, owner) as Promise<{ ok: boolean; result: any }>;
 
-type Ctl = { type: string; name: string; x: number; y: number; secret: boolean };
+type Ctl = { type: string; name: string; x: number; y: number; secret: boolean; noText?: boolean };
 const ctl = (type: string, name: string, x: number, y: number, secret = false): Ctl => ({ type, name, x, y, secret });
 let db: PGlite, server: PGLiteSocketServer, did: string[], plans: object[], seen: { picture: boolean; text: string }[], front: { id: number; title: string; app: string; small: boolean }, screen: Ctl[], focus: Ctl, mouse: { X: number; Y: number }, onDo: (what: string, a: any) => void;
 const real = globalThis.fetch;
@@ -89,6 +89,11 @@ test('taking the mouse stops him at once', async () => {
   plans = [{ say: 'x', steps: [{ do: 'click', on: 1 }, { do: 'click', on: 0 }, { do: 'type', text: 'a' }] }]; onDo = (what) => { if (what === 'type') mouse = { X: 900, Y: 20 }; else if (what === 'click' && did.some((d) => d.startsWith('click'))) queueMicrotask(() => { mouse = { X: 900, Y: 20 }; }); };
   const r = await does('computer_do', { task: 'x', user_confirmed: true }); assert.equal(r.result.done, false); assert.match(r.result.why, /mouse/); assert.ok(!acts().includes('type a')); assert.equal(did.at(-1), 'sign off');
 });
+test('moving the mouse away right after pressing Confirm does not stop him: he has not touched anything yet', async () => {
+  let shots = 0; onDo = (what) => { if (what === 'shot' && !shots++) mouse = { X: 600, Y: 400 }; };
+  plans = [{ say: 'Writing', steps: [{ do: 'click', on: 0 }, { do: 'type', text: 'Hi' }] }, { say: 'Written', steps: [], done: true }];
+  assert.equal((await does('computer_do', { task: 'Write Hi', user_confirmed: true })).result.done, true); assert.deepEqual(acts(), ['click 400,300', 'type Hi']);
+});
 test('a click needs a real target, and the work ends after a fixed number of looks', async () => {
   plans = Array(40).fill({ say: 'x', steps: [{ do: 'click' }, { do: 'click', on: 77 }, { do: 'click', x: 5000, y: -4 }, { do: 'format_disk' }] });
   const r = await does('computer_do', { task: 'x', user_confirmed: true }); assert.equal(r.result.done, false); assert.deepEqual(acts(), []); assert.ok(seen.length <= 12, String(seen.length)); assert.equal(did.at(-1), 'sign off');
@@ -127,6 +132,12 @@ test('reading a file: text and Word by itself, a PDF through the AI, and never a
   writeFileSync(at('offer.docx'), Buffer.concat([local, name, z, cen, name, end])); assert.equal((await read('offer.docx')).result.text, 'Hello Mona\nعرض سعر');
   writeFileSync(at('contract.pdf'), '%PDF-1.4'); plans = ['It is a contract for 500.' as never]; assert.equal((await read('contract.pdf', 'How much?')).result.answer, 'It is a contract for 500.'); assert.match(seen[0].text, /How much\?/);
   for (const n of ['.env', 'passwords.txt', 'client_secret_1.json', 'wallet seed phrase.txt', 'id.pem']) { writeFileSync(at(n), 'x'); assert.match(String((await read(n)).result), /keys or passwords/, n); }
+});
+test('nothing is written into the void: when the cursor is in no text field, Seifo says so', async () => {
+  focus = { ...ctl('Document', 'Practice shop', 500, 300), noText: true };
+  const r = await does('computer_type', { text: 'Call Mona' }); assert.equal(r.ok, false); assert.match(r.result, /not in a text field/); assert.deepEqual(acts(), []);
+  plans = [{ say: 'Writing', steps: [{ do: 'type', text: 'Call Mona' }] }, { say: 'First the field', steps: [{ do: 'click', on: 0 }, { do: 'type', text: 'Call Mona' }] }, { say: 'Written', steps: [], done: true }];
+  assert.equal((await does('computer_do', { task: 'Write Call Mona', user_confirmed: true })).result.done, true); assert.match(seen[1].text, /not done: the cursor is not in a text field/); assert.deepEqual(acts(), ['click 400,300', 'type Call Mona']);
 });
 test('all of it is for the owner, on the laptop, and only while the switch is on', async () => {
   const mine = () => toolsFor('owner').filter((t) => t.def.name.startsWith('computer_')).length; assert.ok(mine() >= 13); assert.equal(toolsFor('sales').some((t) => t.def.name.startsWith('computer_')), false);

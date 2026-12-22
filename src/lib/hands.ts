@@ -4,8 +4,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
 
 export type Win = { id: number; title: string; app: string; small: boolean };
-/** Something that can be pressed or filled in, with its middle in pixels. `secret` = a password box. */
-export type Ctl = { type: string; name: string; x: number; y: number; secret: boolean };
+/** Something that can be pressed or filled in, with its middle in pixels. `secret` = a password box. `noText` = letters would go nowhere, said only of what has the focus. */
+export type Ctl = { type: string; name: string; x: number; y: number; secret: boolean; noText?: boolean };
 export type Facts = { battery: number | null; charging: boolean; diskFreeGb: number; diskGb: number; memoryFreeGb: number; memoryGb: number; onSince: string; network: string | null };
 type Point = { X: number; Y: number };
 type Does = {

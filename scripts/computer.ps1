@@ -10,7 +10,7 @@ using System; using System.Collections.Generic; using System.Diagnostics; using 
 using System.Runtime.InteropServices; using System.Text; using System.Threading; using System.Windows.Automation; using System.Windows.Forms;
 
 public class Win { public long id; public string title, app; public bool small; }
-public class Ctl { public string type, name; public int x, y; public bool secret; }
+public class Ctl { public string type, name; public int x, y; public bool secret, noText; }
 
 public static class Pc {
   delegate bool Each(IntPtr h, IntPtr p);
@@ -97,13 +97,19 @@ public static class Pc {
     }); t.IsBackground = true; t.Start(); t.Join(ms);
     lock (l) return l.ToArray();
   }
-  static Ctl One(Func<AutomationElement> find) {
-    Ctl f = null; var t = new Thread(() => { try { Real(); f = Read(find(), false); } catch { } }); t.IsBackground = true; t.Start(); t.Join(2500);
+  // A button, a link, or a page that can only be read: letters would go nowhere.
+  static bool Deaf(AutomationElement e) {
+    var t = e.Current.ControlType; object v;
+    foreach (var k in new[] { ControlType.Button, ControlType.Hyperlink, ControlType.ListItem, ControlType.TabItem, ControlType.MenuItem, ControlType.CheckBox, ControlType.RadioButton, ControlType.TreeItem, ControlType.Image }) if (t == k) return true;
+    return (t == ControlType.Document || t == ControlType.Edit) && e.TryGetCurrentPattern(ValuePattern.Pattern, out v) && ((ValuePattern)v).Current.IsReadOnly;
+  }
+  static Ctl One(Func<AutomationElement> find, bool text) {
+    Ctl f = null; var t = new Thread(() => { try { Real(); var e = find(); var c = Read(e, false); if (text) c.noText = Deaf(e); f = c; } catch { } }); t.IsBackground = true; t.Start(); t.Join(2500);
     return f ?? new Ctl { type = "", name = "", x = -1, y = -1 };
   }
   // Where the next letter would go, and what lies at a point.
-  public static Ctl Focus() { return One(() => AutomationElement.FocusedElement); }
-  public static Ctl At(int x, int y) { return One(() => AutomationElement.FromPoint(new System.Windows.Point(x, y))); }
+  public static Ctl Focus() { return One(() => AutomationElement.FocusedElement, true); }
+  public static Ctl At(int x, int y) { return One(() => AutomationElement.FromPoint(new System.Windows.Point(x, y)), false); }
 
   static void Send(params IN[] i) { SendInput((uint)i.Length, i, Marshal.SizeOf(typeof(IN))); }
   static IN Mouse(uint flags, int data) { return new IN { type = 0, u = new U { m = new MI { flags = flags, data = unchecked((uint)data) } } }; }

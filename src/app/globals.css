@@ -17,6 +17,8 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .grid > * { min-width: 0; }
 
 .card { @apply rounded-xl border border-white/[0.08] bg-[#0b0b0c]; }
+.masked { -webkit-text-security: disc; }
+.masked::placeholder { -webkit-text-security: none; }
 .field { @apply w-full rounded-lg border border-white/15 bg-[#0f0f10] px-3 py-2.5 text-sm text-white placeholder:text-white/45 outline-none transition-colors focus:border-brand-500 disabled:opacity-50; }
 .btn { @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50; }
 .btn-primary { @apply btn bg-brand text-white hover:bg-blue-700; }

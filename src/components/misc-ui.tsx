@@ -25,6 +25,9 @@ export function ChangeRequestRow({ c, canAct }: { c: CR; canAct: boolean }) {
   );
 }
 
+/** A hidden box for keys. Not a password box, because the browser fills those with your saved CRM login and then offers to save the key in its place. */
+const KeyInput = ({ className = '', secret = true, ...p }: React.ComponentProps<'input'> & { secret?: boolean }) => <input type="text" className={`field ${secret ? 'masked ' : ''}${className}`} dir="ltr" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} {...p} />;
+
 /** Any key goes in the same box. */
 export function PasteKey({ services }: { services: [name: string, label: string][] }) {
   const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
@@ -33,7 +36,7 @@ export function PasteKey({ services }: { services: [name: string, label: string]
       <h2 className="text-sm font-semibold">Paste any key</h2>
       <p className="mt-0.5 text-xs text-muted">The CRM sees which service it is from, saves it encrypted, and tries it.</p>
       <ActionForm action={pasteKeyAction} className="mt-3 flex flex-col gap-2 sm:flex-row" onDone={(r) => setRes({ ok: r.ok, text: r.ok ? String(r.data ?? 'Saved') : r.error })}>
-        <input name="key" type="password" className="field min-w-0 flex-1" dir="ltr" autoComplete="off" spellCheck={false} placeholder="Claude, Gemini, ChatGPT, Apify, Resend, ElevenLabs, GitHub…" aria-label="Key" />
+        <KeyInput name="key" className="min-w-0 flex-1" placeholder="Claude, Gemini, ChatGPT, Apify, Resend, ElevenLabs, GitHub…" aria-label="Key" />
         <select name="service" className="field sm:w-56" aria-label="Service"><option value="">Find out by itself</option>{services.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         <button className="btn-primary">Connect</button>
       </ActionForm>
@@ -99,7 +102,7 @@ export function ConnRow({ c, extra }: { c: Conn; extra?: React.ReactNode }) {
         {editable.map((k) => (
           <label key={k.name} className="block text-xs text-white/60">
             <span className="font-mono text-xs">{k.name}{k.set === 'saved' && ' · saved'}</span>
-            <input name={k.name} type={k.secret ? 'password' : 'text'} className="field mt-1.5" dir="ltr" autoComplete="off" spellCheck={false} placeholder={k.set === 'saved' ? 'Leave empty to keep the saved value' : ''} />
+            <KeyInput name={k.name} secret={k.secret} className="mt-1.5" placeholder={k.set === 'saved' ? 'Leave empty to keep the saved value' : ''} />
           </label>
         ))}
         <div className="flex gap-2 sm:col-span-2">
@@ -156,8 +159,8 @@ export function MetaWizard({ connected, label }: { connected: boolean; label?: s
           </ol>
           <ActionForm action={connectMetaAction} className="grid gap-3 sm:grid-cols-3" onDone={(r) => r.ok && setOpen(false)}>
             <input name="app_id" className="field" placeholder="App ID" dir="ltr" required autoComplete="off" />
-            <input name="app_secret" type="password" className="field" placeholder="App secret" dir="ltr" required autoComplete="off" />
-            <input name="token" type="password" className="field" placeholder="Token from Graph API Explorer" dir="ltr" required autoComplete="off" />
+            <KeyInput name="app_secret" placeholder="App secret" required />
+            <KeyInput name="token" placeholder="Token from Graph API Explorer" required />
             <button className="btn-primary sm:col-span-3">Connect Facebook + Instagram</button>
           </ActionForm>
           <p className="text-xs text-white/60">The app secret is used once for the token swap and is not stored. Only the encrypted Page token is saved.</p>

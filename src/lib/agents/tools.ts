@@ -13,7 +13,7 @@ import { monthlyCost, projectOf, projectProfits, remindSubscriptions, saveSubscr
 import { isWebsite, SITE_KINDS, type SiteKind } from '../payments';
 import { isMoneyFrom, MONEY_FROM, recordPayment, type MoneyFrom } from '../income';
 import * as impact from '../integrations/impact';
-import { sql } from '../db';
+import { asFresh, forget, sql } from '../db';
 import { can, type Level, type Resource, type Role } from '../rbac';
 import { agentActor, logActivity } from '../activity';
 import { gemini, type ToolDef } from '../llm';
@@ -530,5 +530,6 @@ export async function runTool(name: string, args: Record<string, unknown>, u: To
   if (!(!t.needs || can(u.role, t.needs[0], t.needs[1]))) return { ok: false, result: `Forbidden: role ${u.role} cannot use ${name}` };
   const bad = badArgs(t.def, args);
   if (bad) return { ok: false, result: `${name}: ${bad}` };
-  try { return { ok: true, result: await t.run(args, u) }; } catch (e) { return { ok: false, result: errMsg(e) }; }
+  try { return { ok: true, result: await asFresh(() => t.run(args, u)) }; } catch (e) { return { ok: false, result: errMsg(e) }; }
+  finally { if (!/^(search|find|get|list|read|show|saved|inbox)_/.test(name)) await forget(); }
 }

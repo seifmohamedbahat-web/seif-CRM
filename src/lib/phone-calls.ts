@@ -1,5 +1,5 @@
 // Seifo rings the owner: every day with yesterday's numbers, on Thursday with the week, on day 1 with the month. By phone with Bland, or for free as a notification that opens the CRM and talks.
-import { sql } from './db';
+import { look, sql } from './db';
 import { has } from './env';
 import { callResult, placeCall } from './integrations/bland';
 import { notify } from './notify';
@@ -74,7 +74,7 @@ export async function callNow(talk: CallKind = 'daily') {
   if ((await costThisMonth()) >= s.calls.monthlyCap) throw new Error('This month already cost what you allowed. Raise the limit first');
   const r = await order('now', new Date().toISOString(), 1, null, talk, s); if (!r.ok) throw new Error(r.error); return { calling: s.calls.number || s.brand.phone };
 }
-export const lastCalls = async () => (await sql`select id::text, kind, state, starts_at at, price::float price, error from phone_calls order by starts_at desc limit 8`).map((c) => ({ ...c })) as unknown as { id: string; kind: string; state: string; at: string; price: number | null; error: string | null }[];
+export const lastCalls = async () => (await look`select id::text, kind, state, starts_at at, price::float price, error from phone_calls order by starts_at desc limit 8`).map((c) => ({ ...c })) as unknown as { id: string; kind: string; state: string; at: string; price: number | null; error: string | null }[];
 
 /** Everything that runs by the clock, every quarter of an hour. */
 export async function tick(now = new Date()) {

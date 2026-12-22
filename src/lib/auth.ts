@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { env, isProd } from './env';
-import { sql } from './db';
+import { look } from './db';
 import { loadStoredKeys } from './stored-keys';
 import { devicesChecked } from './devices';
 import { OPENS } from './menu';
@@ -45,7 +45,7 @@ export async function endSession() {
 export async function userOf(token: string): Promise<SessionUser | null> {
   try {
     const { payload } = await jwtVerify(token, secret()), device = typeof payload.dev === 'string' ? payload.dev : null;
-    const [row] = await sql`select id, email, name, role, status, exists (select 1 from owner_devices where id = ${device}::uuid and status = 'allowed') let_in from users where id = ${payload.sub as string}`;
+    const [row] = await look`select id, email, name, role, status, exists (select 1 from owner_devices where id = ${device}::uuid and status = 'allowed') let_in from users where id = ${payload.sub as string}`;
     if (!row || row.status !== 'active') return null;
     if (row.role === 'owner' && !row.let_in && devicesChecked()) return null;
     await loadStoredKeys();

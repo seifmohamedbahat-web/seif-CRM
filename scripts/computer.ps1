@@ -27,6 +27,10 @@ public static class Pc {
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+  [StructLayout(LayoutKind.Sequential)] struct RC { public int L, T, R, B; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RC r);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr p);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
@@ -69,18 +73,43 @@ public static class Pc {
     return GetForegroundWindow() == h;
   }
 
-  // The bar is a window of Chrome. Its frame is cut away, it leaves the taskbar, and it lies on the desktop at the top. While Seifo talks it is above everything.
-  public static bool Bar(double w, double h, double top, double side, bool up) {
+  // The bar is a window of Chrome. Its frame is cut away, it leaves the taskbar, and it lies on the desktop where the owner put it. While Seifo talks it is above everything.
+  static int cutL, cutT, seenW, seenH;
+  static IntPtr FindBar() {
     var bar = IntPtr.Zero;
     EnumWindows((x, p) => { var s = new StringBuilder(60); GetWindowText(x, s, 60); if (s.ToString() == "Seifo bar") { var a = About(x).app.ToLower(); if (a == "chrome" || a == "msedge") { bar = x; return false; } } return true; }, IntPtr.Zero);
-    if (bar == IntPtr.Zero) return false;
+    return bar;
+  }
+  static Point Inside(Rectangle area, int x, int y) { return new Point(Math.Max(area.Left, Math.Min(area.Right - seenW, x)), Math.Max(area.Top, Math.Min(area.Bottom - seenH, y))); }
+  public static bool Bar(double w, double h, double top, double side, double round, bool up, bool placed, int x, int y) {
+    var bar = FindBar(); if (bar == IntPtr.Zero) return false;
     var look = GetWindowLong(bar, -20); if ((look & 0x80) == 0) { ShowWindow(bar, 0); SetWindowLong(bar, -20, (look | 0x80) & ~0x40000); ShowWindow(bar, 8); }
-    if (IsIconic(bar)) ShowWindow(bar, 4);
-    var k = GetDpiForWindow(bar) / 96.0; var area = Screen.PrimaryScreen.WorkingArea; int W = (int)((w + 2 * side) * k), H = (int)((h + top + side) * k), r = (int)(28 * k);
-    SetWindowRgn(bar, CreateRoundRectRgn((int)(side * k), (int)(top * k), (int)((side + w) * k) + 1, (int)((top + h) * k) + 1, r, r), true);
-    SetWindowPos(bar, new IntPtr(up ? -1 : -2), area.Left + (area.Width - W) / 2, area.Top + (int)((8 - top) * k), W, H, 0x10);
-    if (!up) SetWindowPos(bar, new IntPtr(1), 0, 0, 0, 0, 0x13);
-    return true;
+    var box = GetWindowLong(bar, -16); if ((box & 0x10000) != 0) SetWindowLong(bar, -16, box & ~0x10000); // no button to make it as big as the screen
+    var k = GetDpiForWindow(bar) / 96.0; int W = (int)((w + 2 * side) * k), H = (int)((h + top + side) * k), r = (int)(round * k);
+    cutL = (int)(side * k); cutT = (int)(top * k); seenW = (int)(w * k); seenH = (int)(h * k);
+    var area = (placed ? Screen.FromPoint(new Point(x + 20, y + 20)) : Screen.PrimaryScreen).WorkingArea;
+    var at = placed ? Inside(area, x, y) : new Point(area.Left + (area.Width - seenW) / 2, area.Top + (int)(8 * k));
+    // Chrome opens a window as big as the last one of its profile was. A full-size window takes no place and covers the whole screen, so it is made normal first, and looked at again.
+    for (var n = 0; n < 4; n++) {
+      if (IsZoomed(bar) || IsIconic(bar)) { ShowWindow(bar, 4); Thread.Sleep(60); }
+      SetWindowRgn(bar, CreateRoundRectRgn(cutL, cutT, cutL + seenW + 1, cutT + seenH + 1, r, r), true);
+      SetWindowPos(bar, new IntPtr(up ? -1 : -2), at.X - cutL, at.Y - cutT, W, H, 0x10);
+      Thread.Sleep(60); RC now; GetWindowRect(bar, out now);
+      if (!IsZoomed(bar) && now.L == at.X - cutL && now.T == at.Y - cutT) return true;
+    }
+    return false;
+  }
+  // It follows the mouse for as long as the button is down.
+  public static int[] MoveBar(bool up) {
+    var bar = FindBar(); if (bar == IntPtr.Zero || seenW == 0) return new int[0];
+    RC a; PT m, n; GetWindowRect(bar, out a); GetCursorPos(out m); int x = a.L + cutL, y = a.T + cutT, x0 = x, y0 = y;
+    for (var t = 0; t < 2500 && (GetAsyncKeyState(1) & 0x8000) != 0; t++) {
+      GetCursorPos(out n); var to = Inside(Screen.FromPoint(new Point(n.X, n.Y)).WorkingArea, x0 + n.X - m.X, y0 + n.Y - m.Y);
+      if (to.X != x || to.Y != y) { x = to.X; y = to.Y; SetWindowPos(bar, new IntPtr(-1), x - cutL, y - cutT, 0, 0, 0x11); }
+      Thread.Sleep(8);
+    }
+    if (!up) SetWindowPos(bar, new IntPtr(-2), 0, 0, 0, 0, 0x13); // it stays where it was put, above the window that is there, until that window is used again
+    return new int[] { x, y };
   }
 
   public static string Shot(int width, out int w, out int h) {
@@ -217,7 +246,8 @@ while ($null -ne ($line = $in.ReadLine())) {
       'keys' { for ($i = 0; $i -lt [Math]::Max(1, [int]$a.times); $i++) { [Pc]::Keys([int[]]$a.vk) }; @{ done = $true } }
       'type' { [Pc]::Type([string]$a.text); @{ done = $true } }
       'say' { [Pc]::Say([string]$a.text); @{ done = $true } }
-      'bar' { @{ done = [Pc]::Bar([double]$a.w, [double]$a.h, [double]$a.top, [double]$a.side, [bool]$a.up) } }
+      'bar' { @{ done = [Pc]::Bar([double]$a.w, [double]$a.h, [double]$a.top, [double]$a.side, [double]$a.round, [bool]$a.up, ($null -ne $a.x), [int]$a.x, [int]$a.y) } }
+      'bar_move' { $to = [Pc]::MoveBar([bool]$a.up); if ($to.Length) { @{ x = $to[0]; y = $to[1] } } else { @{ x = $null } } }
       'brightness' { @{ brightness = Brightness ([int]$a.by) } }
       'facts' { Facts }
       'clip' { Clip $a.text }

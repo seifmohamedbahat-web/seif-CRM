@@ -1,7 +1,7 @@
 // This laptop is the only admin. A phone or another computer that signs in as the owner waits until the laptop lets it in, and the laptop can take that back.
 // People who were added use their own accounts, so none of this is about them.
 import { createHash } from 'node:crypto';
-import { sql } from './db';
+import { look, sql } from './db';
 import { randomToken } from './crypto';
 import { env } from './env';
 import { isLocal } from './local';
@@ -60,4 +60,4 @@ export async function forgetDevice(id: string) {
   if (!isLocal()) throw new Error('Only your laptop can decide this');
   await sql`delete from owner_devices where id = ${id}`;
 }
-export const devices = async () => (await sql`select id, name, status, asked_at, last_seen_at from owner_devices order by status = 'waiting' desc, created_at desc limit 30`) as unknown as Device[];
+export const devices = async () => (await look`select id, name, status, asked_at, last_seen_at from owner_devices order by status = 'waiting' desc, created_at desc limit 30`) as unknown as Device[];

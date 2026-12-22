@@ -1,7 +1,7 @@
 // What each project cost and really earned, and the subscriptions that renew by themselves.
 import { inPounds, rates } from './fx';
 import { saveDeal } from './deals';
-import { sql } from './db';
+import { look, sql } from './db';
 import { CURRENCIES } from './deal-status';
 import { notify } from './notify';
 import { within } from './period';
@@ -14,10 +14,10 @@ export type ProjectProfit = { id: string; name: string; company: string | null; 
 export async function projectProfits(r: Dates): Promise<ProjectProfit[]> {
   const [fx, deals, pays, costs] = await Promise.all([
     rates(),
-    sql`select p.id, p.name, p.kind, p.status, p.price::float price, p.currency, p.company_id, c.name company from client_projects p left join companies c on c.id = p.company_id
+    look`select p.id, p.name, p.kind, p.status, p.price::float price, p.currency, p.company_id, c.name company from client_projects p left join companies c on c.id = p.company_id
       where p.status not in ('offer', 'lost') or exists (select 1 from expenses where project_id = p.id) or exists (select 1 from payments where project_id = p.id) order by p.created_at desc limit 200`,
-    sql`select project_id id, currency, sum(amount)::float total from payments where project_id is not null group by 1, 2`,
-    sql`select project_id id, currency, sum(amount)::float total, coalesce(sum(amount) filter (where ${within('spent_at', r)}), 0)::float here from expenses where project_id is not null group by 1, 2`,
+    look`select project_id id, currency, sum(amount)::float total from payments where project_id is not null group by 1, 2`,
+    look`select project_id id, currency, sum(amount)::float total, coalesce(sum(amount) filter (where ${within('spent_at', r)}), 0)::float here from expenses where project_id is not null group by 1, 2`,
   ]);
   const egp = (rows: Iterable<Record<string, unknown>>, id: string, key = 'total') => { let n = 0; for (const x of rows) if (x.id === id) n += inPounds(Number(x[key]), String(x.currency), fx.rates) ?? 0; return Math.round(n); };
   return deals.map((d) => {
@@ -53,7 +53,7 @@ export async function saveSubscription(s: { id?: string | null; title: string; a
   if (!r) throw new Error('This subscription does not exist any more');
   return r.id;
 }
-export const subscriptions = async (today = cairoToday()) => (await sql`select id, title, amount::float amount, currency, every, to_char(next_on, 'YYYY-MM-DD') next, note, active, (next_on - ${today}::date) days from subscriptions order by active desc, next_on`) as unknown as Subscription[];
+export const subscriptions = async (today = cairoToday()) => (await look`select id, title, amount::float amount, currency, every, to_char(next_on, 'YYYY-MM-DD') next, note, active, (next_on - ${today}::date) days from subscriptions order by active desc, next_on`) as unknown as Subscription[];
 export const renewsWithin = async (days: number, today = cairoToday()) => (await subscriptions(today)).filter((s) => s.active && s.days >= 0 && s.days <= days);
 /** What all of them cost in a month, in pounds. */
 export async function monthlyCost(): Promise<number> {

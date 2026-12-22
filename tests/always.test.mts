@@ -32,3 +32,8 @@ test('downloading is only for the owner on the laptop, and an unknown website wa
   assert.ok(toolsFor('owner').some((t) => t.def.name === 'download_video')); assert.ok(!toolsFor('partner').some((t) => t.def.name === 'download_video'));
   assert.equal(confirmLabel('download_video', { video: 'https://youtu.be/abc' }), null); assert.match(confirmLabel('download_video', { video: 'https://strange.example/x.mp4' })!, /strange\.example/);
 });
+test('the bar comes back where the owner put it, and in the middle when nothing usable is kept', async () => {
+  const { barPlace, keepBarPlace } = await import('../src/lib/app-window'), { mkdtempSync, writeFileSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { join } = await import('node:path'), dir = mkdtempSync(join(tmpdir(), 'bar-'));
+  assert.deepEqual(barPlace(dir), {}); keepBarPlace({ x: 1200.4, y: -8 }, dir); assert.deepEqual(barPlace(dir), { x: 1200, y: -8 });
+  writeFileSync(join(dir, 'bar-place.json'), '{"x":"left"}'); assert.deepEqual(barPlace(dir), {}); writeFileSync(join(dir, 'bar-place.json'), 'broken'); assert.deepEqual(barPlace(dir), {});
+});

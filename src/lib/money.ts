@@ -1,4 +1,4 @@
-import { sql } from './db';
+import { look, sql } from './db';
 import { rates } from './fx';
 import { income } from './income';
 import { inBase, statements, type Line } from './profit';
@@ -11,8 +11,8 @@ export const thisMonth = () => new Date().toLocaleDateString('sv-SE', { timeZone
 /** Profit between two Cairo days. `total` joins the currencies in pounds, and is null while a rate is missing. */
 export async function profitIn(r: { from: string | null; to: string | null }) {
   const [pays, exps, fx] = await Promise.all([
-    sql`select currency, sum(amount)::float amount from ${income()} i where ${within('i.at', r)} group by 1`,
-    sql`select currency, direct, sum(amount)::float amount from expenses where ${within('spent_at', r)} group by 1, 2`,
+    look`select currency, sum(amount)::float amount from ${income()} i where ${within('i.at', r)} group by 1`,
+    look`select currency, direct, sum(amount)::float amount from expenses where ${within('spent_at', r)} group by 1, 2`,
     rates(),
   ]);
   const each = statements(pays as unknown as Line[], exps as unknown as Line[]);

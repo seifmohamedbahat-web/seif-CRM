@@ -1,7 +1,7 @@
 // Your own LinkedIn account: "Sign In with LinkedIn (OpenID Connect)" + "Share on LinkedIn".
 // LinkedIn gives apps no way to send private messages or search for people, so those stay by hand.
 import { appUrl, env, has } from '../env';
-import { sql } from '../db';
+import { look, sql } from '../db';
 import { decrypt, encrypt } from '../crypto';
 import { jfetch } from './http';
 
@@ -25,7 +25,7 @@ export async function exchangeCode(code: string) {
 }
 
 export async function linkedinStatus(): Promise<{ connected: boolean; expired?: boolean; name?: string; email?: string; expires?: string }> {
-  const [r] = await sql`select meta, status from integrations where provider = 'linkedin'`;
+  const [r] = await look`select meta, status from integrations where provider = 'linkedin'`;
   if (r?.status !== 'connected') return { connected: false };
   const m = r.meta as Meta;
   const expired = new Date(m.expires) < new Date();

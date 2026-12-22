@@ -1,4 +1,4 @@
-import { sql } from '../db';
+import { look, sql } from '../db';
 import { TZ } from '../util';
 import { callTool } from './mcp';
 import { SERVICES, signinToken } from './signin';
@@ -17,7 +17,7 @@ export async function brand(): Promise<{ id: string; label: string; networks: st
   await sql`update integrations set meta = meta || ${sql.json({ brand: String(b.id), linked: on })} where provider = 'signin:metricool'`;
   return { id: String(b.id), label: b.label, networks: Object.keys(on), linked: on };
 }
-const remembered = async () => (await sql`select meta->>'brand' as brand, meta->'linked' as linked from integrations where provider = 'signin:metricool' and status = 'connected' and secret is not null`)[0] as { brand: string | null; linked: Record<string, string> | null } | undefined;
+const remembered = async () => (await look`select meta->>'brand' as brand, meta->'linked' as linked from integrations where provider = 'signin:metricool' and status = 'connected' and secret is not null`)[0] as { brand: string | null; linked: Record<string, string> | null } | undefined;
 /** Network → name of the account in Metricool. Pages use it, so it asks Metricool only the first time and never waits long. */
 export async function linked(): Promise<Record<string, string>> {
   const r = await remembered();

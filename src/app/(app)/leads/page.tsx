@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { AtSign, Briefcase, Mail, MessageCircle, Phone } from 'lucide-react';
-import { sql } from '@/lib/db';
+import { look as sql } from '@/lib/db';
 import { openPage } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { Card, Delta, Empty, PageHeader, Stat, Stats, Tag, StatusTag, STATUS_LABEL } from '@/components/ui';

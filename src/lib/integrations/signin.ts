@@ -1,7 +1,7 @@
 // Connects a service through its own sign-in page, so there is no key to create, copy or paste (OAuth 2.1 with PKCE).
 // The CRM introduces itself to the service, the owner presses Allow there, and the tokens stay encrypted in `integrations`.
 import { createHash } from 'node:crypto';
-import { sql } from '../db';
+import { look, sql } from '../db';
 import { decrypt, encrypt, randomToken } from '../crypto';
 import { appUrl, env } from '../env';
 import { linksArePublic, publicUrl } from '../local';
@@ -118,4 +118,4 @@ export async function access(id: ServiceId): Promise<{ key: string; token?: unde
   return key ? { key } : { token: await signinToken(id) };
 }
 /** Services whose sign-in ended and has to be done again. */
-export const endedSignins = async () => new Set((await sql`select provider from integrations where provider like 'signin:%' and status = 'error'`).map((r) => String(r.provider).slice(7)));
+export const endedSignins = async () => new Set((await look`select provider from integrations where provider like 'signin:%' and status = 'error'`).map((r) => String(r.provider).slice(7)));

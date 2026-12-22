@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { sql } from '@/lib/db';
+import { look as sql } from '@/lib/db';
 import { requireUser } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { publicUrl } from '@/lib/local';

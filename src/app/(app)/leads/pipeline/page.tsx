@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { sql } from '@/lib/db';
+import { look as sql } from '@/lib/db';
 import { openPage } from '@/lib/auth';
 import { PageHeader, STATUS_LABEL, STATUS_TONE } from '@/components/ui';
 import { cn } from '@/lib/util';

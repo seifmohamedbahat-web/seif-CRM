@@ -1,4 +1,4 @@
-import { sql } from '@/lib/db';
+import { look as sql } from '@/lib/db';
 import { openPage } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { getSettings } from '@/lib/settings';

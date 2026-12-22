@@ -1,4 +1,4 @@
-import { sql } from '@/lib/db';
+import { look as sql } from '@/lib/db';
 import { openPage } from '@/lib/auth';
 import { Card, CardHead, Delta, Empty, PageHeader, Stat, Stats } from '@/components/ui';
 import { RangePicker } from '@/components/range-picker';

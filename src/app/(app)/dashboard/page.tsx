@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
-import { sql } from '@/lib/db';
+import { look as sql } from '@/lib/db';
 import { openPage } from '@/lib/auth';
 import { can, ROLE_LABEL } from '@/lib/rbac';
 import { has } from '@/lib/env';

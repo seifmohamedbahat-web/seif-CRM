@@ -1,4 +1,4 @@
-import { sql } from './db';
+import { forget, look, sql } from './db';
 import type { PayMethod } from './payments';
 
 export type LeadMode = 'email' | 'instagram' | 'linkedin';
@@ -87,7 +87,7 @@ function merge<T>(base: T, over: unknown): T {
 export const sendNote = (s: Settings) => (s.outreach.autoApprove ? 'Auto-approve is on, so the emails go out by themselves, up to your daily cap.' : 'Nothing is sent until you approve it.');
 
 export async function getSettings(): Promise<Settings> {
-  const rows = await sql`select key, value from settings`;
+  const rows = await look`select key, value from settings`;
   let s: Settings = structuredClone(DEFAULTS);
   for (const r of rows) s = { ...s, [r.key]: merge((s as never)[r.key], r.value) } as Settings;
   return s;
@@ -96,4 +96,5 @@ export async function getSettings(): Promise<Settings> {
 export async function saveSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
   await sql`insert into settings (key, value) values (${key}, ${sql.json(value as never)})
     on conflict (key) do update set value = excluded.value, updated_at = now()`;
+  await forget();
 }

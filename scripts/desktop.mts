@@ -159,13 +159,17 @@ function openWindow(path = '/dashboard', size = '') {
   if (!browser) { spawn('explorer.exe', [address], { stdio: 'ignore' }).on('error', () => {}); return; }
   if (!windowOpen()) allowNotifications(); // an open window would write its own copy over this
   // Its own profile: the microphone is allowed once for this app only, and Seifo may speak without a click first.
-  const p = spawn(browser, [`--app=${address}`, ...(size ? [`--window-size=${size}`] : []), `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'], { stdio: 'ignore' }); if (!chrome || chrome.exitCode !== null) chrome = p; p.on('error', (e) => say(e.message));
+  const p = spawn(browser, [`--app=${address}`, ...(size ? [`--window-size=${size}`] : []), `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'], { stdio: 'ignore' }); if (!chrome || chrome.exitCode !== null) chrome = p; p.on('error', (e) => say(e.message));
 }
 /** The bar that listens while the window is closed. */
 let bars = 0;
 function openBar() { if (browser && Date.now() - bars > 20_000) { bars = Date.now(); openWindow('/bar', '460,320'); } }
 /** Closes the windows of this app as their X does. Everything else ends after that by itself. */
-function stopAll() { closing = true; if (chrome?.pid && chrome.exitCode === null) spawn('taskkill', ['/PID', String(chrome.pid)], { stdio: 'ignore', windowsHide: true }).on('error', () => {}); }
+function stopAll() {
+  closing = true;
+  const end = (...how: string[]) => { if (chrome?.pid && chrome.exitCode === null) spawn('taskkill', [...how, '/PID', String(chrome.pid)], { stdio: 'ignore', windowsHide: true }).on('error', () => {}); };
+  end(); setTimeout(() => { if (windowOpen()) end('/T', '/F'); }, 4000); // the bar is no normal window, so Windows does not hand it the friendly request
+}
 /** The browser keeps this file for as long as a window of this profile is open. */
 const windowOpen = () => existsSync(join(profile, 'lockfile'));
 

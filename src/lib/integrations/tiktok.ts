@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { openAsBlob } from 'node:fs';
 import { appUrl, env, has } from '../env';
-import { sql } from '../db';
+import { look, sql } from '../db';
 import { decrypt, encrypt } from '../crypto';
 import { isLocal } from '../local';
 import { jfetch } from './http';
@@ -42,7 +42,7 @@ export async function exchangeCode(code: string, verifier: string) {
   return u.display_name;
 }
 export async function tiktokStatus(): Promise<{ connected: boolean } & Partial<Meta>> {
-  const [r] = await sql`select meta, status from integrations where provider = 'tiktok'`;
+  const [r] = await look`select meta, status from integrations where provider = 'tiktok'`;
   return r?.status === 'connected' ? { connected: true, ...(r.meta as Meta) } : { connected: false };
 }
 async function access(): Promise<string> {

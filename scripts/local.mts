@@ -49,7 +49,9 @@ if (!process.env.DATABASE_URL) {
 }
 else {
   // Your own database (e.g. Supabase): create or update the tables first. Safe to run every time.
-  await import('./migrate.mts');
+  // From the icon only when the tables really changed: asking a database in another country about every table takes long, and a bad line would stop the start.
+  const { createHash } = await import('node:crypto'), now = createHash('sha256').update(readFileSync('db/schema.sql')).update(process.env.DATABASE_URL).digest('hex'), mark = '.data/tables-done';
+  if (!process.argv.includes('--prod') || !existsSync(mark) || readFileSync(mark, 'utf8') !== now) { await import('./migrate.mts'); mkdirSync('.data', { recursive: true }); writeFileSync(mark, now); }
 }
 
 const next = spawn(process.execPath, ['node_modules/next/dist/bin/next', process.argv.includes('--prod') ? 'start' : 'dev', '-H', 'localhost', '-p', String(PORT)], {

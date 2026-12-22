@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { env, has, appUrl } from '../env';
 import { isLocal } from '../local';
-import { sql } from '../db';
+import { look, sql } from '../db';
 import { decrypt, encrypt } from '../crypto';
 import { jfetch } from './http';
 import { errMsg, plainError, TZ } from '../util';
@@ -58,7 +58,7 @@ export async function exchangeCode(code: string) {
 }
 
 export async function googleStatus(): Promise<{ connected: boolean; email?: string; ended?: boolean }> {
-  const [r] = await sql`select meta, status from integrations where provider = 'google'`;
+  const [r] = await look`select meta, status from integrations where provider = 'google'`;
   return r?.status === 'connected' ? { connected: true, email: (r.meta as { email?: string })?.email } : { connected: false, ended: r?.status === 'ended' };
 }
 

@@ -22,7 +22,7 @@ const ICONS: Record<string, LucideIcon> = {
 };
 const TAB = 'relative flex h-[60px] flex-1 flex-col items-center justify-center gap-1 text-[11px]';
 
-export function Sidebar({ groups, user, logout, bell }: { /** Owners see notifications. */ bell: boolean; groups: NavGroup[]; user: { name: string; email: string; role: string }; logout: () => Promise<void> }) {
+export function Sidebar({ groups, user, logout, bell, warm }: { /** On the laptop every page is loaded behind the first one, so it opens at once. */ warm?: boolean; /** Owners see notifications. */ bell: boolean; groups: NavGroup[]; user: { name: string; email: string; role: string }; logout: () => Promise<void> }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const active = (h: string) => (h === '/leads' ? path === '/leads' || (path.startsWith('/leads/') && !path.startsWith('/leads/pipeline')) : path === h || path.startsWith(h + '/'));
@@ -40,7 +40,7 @@ export function Sidebar({ groups, user, logout, bell }: { /** Owners see notific
                 const on = active(i.href), Icon = ICONS[i.href];
                 return (
                   <li key={i.href}>
-                    <MenuLink href={i.href} onClick={() => setOpen(false)} aria-current={on ? 'page' : undefined}
+                    <MenuLink href={i.href} after={warm ? 1.5 + all.indexOf(i) * 0.6 : undefined} onClick={() => setOpen(false)} aria-current={on ? 'page' : undefined}
                       className={cn('flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors', on ? 'bg-brand font-medium text-white' : 'text-white/70 hover:bg-tint2 hover:text-white')}>
                       {Icon && <Icon aria-hidden className={cn('h-4 w-4 shrink-0', on ? 'text-white' : 'text-brand-500')} />}
                       <span className="flex-1 truncate">{i.label}</span>

@@ -1,5 +1,5 @@
 // What other currencies are worth in Egyptian pounds. A rate you typed always wins. The others come from a free public list (no key), once a day.
-import { sql } from './db';
+import { look, sql } from './db';
 import { getSettings } from './settings';
 import { jfetch } from './integrations/http';
 
@@ -25,7 +25,7 @@ async function fresh(): Promise<Saved | null> {
 
 /** `force` = the Refresh button. `own` = the currencies whose rate you typed. `date` = the day of the free list. */
 export async function rates(force = false): Promise<{ rates: Record<string, number>; date: string | null; own: string[] }> {
-  const [[row], { finance }] = await Promise.all([sql`select value from settings where key = 'fx'`, getSettings()]);
+  const [[row], { finance }] = await Promise.all([look`select value from settings where key = 'fx'`, getSettings()]);
   let list = row?.value as Saved | undefined;
   if (force || ((!list || Date.now() - Date.parse(list.at) > DAY) && Date.now() - failedAt > DAY / 48)) list = (await fresh()) ?? list;
   const own = Object.fromEntries(Object.entries(finance.rates).filter(([, n]) => n > 0));

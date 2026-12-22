@@ -24,8 +24,16 @@ const TTL = 15_000; // other server instances pick up a change within this windo
 let loadedAt = 0;
 let saved = new Set<string>();
 
+let loading: Promise<void> | undefined;
+/** The first time everybody waits. After that a page goes on with the keys that are there while they are read again. */
 export async function loadStoredKeys(force = false) {
-  if (!force && Date.now() - loadedAt < TTL) return;
+  if (force) { await loading?.catch(() => {}); return readKeysNow(); }
+  if (Date.now() - loadedAt < TTL) return;
+  loading ??= readKeysNow().finally(() => { loading = undefined; });
+  if (loadedAt && !process.env.VERCEL) { loading.catch(() => {}); return; }
+  return loading;
+}
+async function readKeysNow() {
   const rows = await sql`select provider, secret, meta from integrations where secret is not null and (provider like 'key:%' or (provider like 'signin:%' and status = 'connected'))`;
   const next: Record<string, string> = {};
   const on = rows.filter((r) => String(r.provider).startsWith('signin:') && isService(String(r.provider).slice(7))).map((r) => String((r.meta as { key?: string }).key));

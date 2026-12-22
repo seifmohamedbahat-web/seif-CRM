@@ -1,5 +1,5 @@
 import { openPage } from '@/lib/auth';
-import { sql } from '@/lib/db';
+import { look as sql } from '@/lib/db';
 import { Card, Empty, PageHeader, Tag } from '@/components/ui';
 import { fmtDate } from '@/lib/util';
 

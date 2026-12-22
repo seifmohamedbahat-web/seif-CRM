@@ -1,5 +1,5 @@
 // The numbers of the CRM. One question per function, always for the dates you choose.
-import { sql } from './db';
+import { look as sql } from './db';
 import type { SiteKind } from './payments';
 import { inPounds, rates } from './fx';
 import { income, type MoneyFrom } from './income';

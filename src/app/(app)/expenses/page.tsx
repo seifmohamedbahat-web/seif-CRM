@@ -1,4 +1,4 @@
-import { sql } from '@/lib/db';
+import { look as sql } from '@/lib/db';
 import { openPage } from '@/lib/auth';
 import { profitIn } from '@/lib/money';
 import { SERIES } from '@/lib/palette';

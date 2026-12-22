@@ -1,6 +1,6 @@
 // Consultations: the calls people book on your Cal.com page, who came, and what they paid.
 // With the Cal.com sign-in or a key the CRM reads every booking. With a webhook a new one arrives the same second.
-import { sql } from './db';
+import { look, sql } from './db';
 import { has } from './env';
 import { jfetch } from './integrations/http';
 import { callTool } from './integrations/mcp';
@@ -166,12 +166,12 @@ export async function payConsultation(id: string, p: { amount: number; currency:
 type Sum = { currency: string; total: number };
 export async function consultationStats(r: Pick<Range, 'from' | 'to'>) {
   const [[n], money, unpaid, types] = await Promise.all([
-    sql`select count(*)::int booked, count(*) filter (where ${TOOK_PLACE()})::int held, count(*) filter (where ${TOOK_PLACE()} and m.attended is null)::int unmarked, count(*) filter (where not m.cancelled and m.attended = false)::int "noShow", count(*) filter (where m.cancelled)::int cancelled,
+    look`select count(*)::int booked, count(*) filter (where ${TOOK_PLACE()})::int held, count(*) filter (where ${TOOK_PLACE()} and m.attended is null)::int unmarked, count(*) filter (where not m.cancelled and m.attended = false)::int "noShow", count(*) filter (where m.cancelled)::int cancelled,
       count(*) filter (where not m.cancelled and coalesce(m.ends_at, m.starts_at) > now())::int upcoming, count(distinct m.company_id) filter (where c.is_client)::int clients
       from meetings m left join companies c on c.id = m.company_id where ${isConsultation()} and ${within('m.starts_at', r)}`,
-    sql`select currency, sum(amount)::float total, count(*)::int count from payments where source = 'consultation' and ${within('paid_at', r)} group by 1 order by 2 desc`,
-    sql`select m.currency, sum(m.price)::float total from meetings m where ${isConsultation()} and ${TOOK_PLACE()} and m.price > 0 and not exists (select 1 from payments p where p.meeting_id = m.id) and ${within('m.starts_at', r)} group by 1`,
-    sql`select coalesce(m.event_type, 'Other') type, count(*)::int booked, count(*) filter (where ${TOOK_PLACE()})::int held, count(p.id)::int paid, (select json_agg(x) from (select currency, sum(amount)::float total from payments where source = 'consultation' and meeting_id = any(array_agg(m.id)) group by 1) x) money
+    look`select currency, sum(amount)::float total, count(*)::int count from payments where source = 'consultation' and ${within('paid_at', r)} group by 1 order by 2 desc`,
+    look`select m.currency, sum(m.price)::float total from meetings m where ${isConsultation()} and ${TOOK_PLACE()} and m.price > 0 and not exists (select 1 from payments p where p.meeting_id = m.id) and ${within('m.starts_at', r)} group by 1`,
+    look`select coalesce(m.event_type, 'Other') type, count(*)::int booked, count(*) filter (where ${TOOK_PLACE()})::int held, count(p.id)::int paid, (select json_agg(x) from (select currency, sum(amount)::float total from payments where source = 'consultation' and meeting_id = any(array_agg(m.id)) group by 1) x) money
       from meetings m left join payments p on p.meeting_id = m.id where ${isConsultation()} and ${within('m.starts_at', r)} group by 1 order by 2 desc limit 20`,
   ]);
   const paid = money.reduce((x, y) => x + y.count, 0);
@@ -185,10 +185,10 @@ export async function consultationStats(r: Pick<Range, 'from' | 'to'>) {
 /** Calls and money over time, for the charts. Money in pounds at today's rates. */
 export async function consultationPoints(r: Range) {
   const [calls, paid, { rates: fx }, [f]] = await Promise.all([
-    sql`select ${bucketOf('m.starts_at', r.step)} k, count(*) filter (where not m.cancelled and m.attended is distinct from false)::int held, count(*) filter (where m.cancelled or m.attended = false)::int lost from meetings m where ${isConsultation()} and ${within('m.starts_at', r)} group by 1`,
-    sql`select ${bucketOf('paid_at', r.step)} k, currency, sum(amount)::float total from payments where source = 'consultation' and ${within('paid_at', r)} group by 1, 2`,
+    look`select ${bucketOf('m.starts_at', r.step)} k, count(*) filter (where not m.cancelled and m.attended is distinct from false)::int held, count(*) filter (where m.cancelled or m.attended = false)::int lost from meetings m where ${isConsultation()} and ${within('m.starts_at', r)} group by 1`,
+    look`select ${bucketOf('paid_at', r.step)} k, currency, sum(amount)::float total from payments where source = 'consultation' and ${within('paid_at', r)} group by 1, 2`,
     rates(),
-    sql`select to_char(min(m.starts_at), 'YYYY-MM-DD') first from meetings m where ${isConsultation()}`,
+    look`select to_char(min(m.starts_at), 'YYYY-MM-DD') first from meetings m where ${isConsultation()}`,
   ]);
   return buckets(r, f.first).map((b) => ({
     ...b, calls: { held: Number(calls.find((c) => c.k === b.key)?.held ?? 0), lost: Number(calls.find((c) => c.k === b.key)?.lost ?? 0) },
@@ -196,4 +196,4 @@ export async function consultationPoints(r: Range) {
   }));
 }
 /** The kinds of calls so far with their last price, to fill the form. */
-export const callTypes = async () => (await sql`select distinct on (event_type) event_type name, price::float price, currency from meetings m where ${isConsultation()} and event_type is not null order by event_type, price is null, created_at desc limit 20`).map((x) => ({ ...x })) as { name: string; price: number | null; currency: string | null }[];
+export const callTypes = async () => (await look`select distinct on (event_type) event_type name, price::float price, currency from meetings m where ${isConsultation()} and event_type is not null order by event_type, price is null, created_at desc limit 20`).map((x) => ({ ...x })) as { name: string; price: number | null; currency: string | null }[];

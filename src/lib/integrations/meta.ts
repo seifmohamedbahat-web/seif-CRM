@@ -1,5 +1,5 @@
 import { env } from '../env';
-import { sql } from '../db';
+import { look, sql } from '../db';
 import { decrypt, encrypt } from '../crypto';
 import { openAsBlob } from 'node:fs';
 import { jfetch } from './http';
@@ -11,7 +11,7 @@ export type MetaCreds = { token: string; igUserId: string; pageId: string; pageN
 /** Env vars win (power users); otherwise the token saved by the in-app Connect wizard (encrypted in the DB). */
 export async function creds(): Promise<MetaCreds | null> {
   if (env('META_ACCESS_TOKEN')) return { token: env('META_ACCESS_TOKEN'), igUserId: env('META_IG_USER_ID'), pageId: env('META_PAGE_ID'), source: 'env' };
-  const [r] = await sql`select secret, meta from integrations where provider = 'meta' and status = 'connected'`;
+  const [r] = await look`select secret, meta from integrations where provider = 'meta' and status = 'connected'`;
   if (!r?.secret) return null;
   const m = r.meta as { pageId: string; igUserId: string; pageName?: string; igUsername?: string };
   return { token: decrypt(r.secret), igUserId: m.igUserId ?? '', pageId: m.pageId ?? '', pageName: m.pageName, igUsername: m.igUsername, source: 'wizard' };

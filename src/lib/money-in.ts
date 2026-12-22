@@ -4,7 +4,7 @@
 //     Your phone forwards that message to /api/webhooks/money.
 // Nothing here can move money, and nothing counts as income until the owner adds it.
 import { createHash } from 'node:crypto';
-import { sql } from './db';
+import { look, sql } from './db';
 import { safeEqual, sign } from './crypto';
 import { getSettings } from './settings';
 import { jfetch } from './integrations/http';
@@ -115,7 +115,7 @@ export async function settleRequest(id: string, by: string, via?: string, at?: D
 }
 
 /** New arrivals, each with the open payment link it fits: same amount and currency, the one the client reported first. */
-export const waiting = () => sql`select m.*, q.id request_id, q.title request_title, c.name request_client from money_in m
+export const waiting = () => look`select m.*, q.id request_id, q.title request_title, c.name request_client from money_in m
   left join lateral (select * from payment_requests r where r.status in ('open','submitted') and r.amount = m.amount and r.currency = m.currency order by (r.status = 'submitted') desc, r.created_at limit 1) q on true
   left join companies c on c.id = q.company_id where m.status = 'new' order by m.arrived_at desc limit 50`;
 

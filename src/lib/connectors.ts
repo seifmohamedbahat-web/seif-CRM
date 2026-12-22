@@ -1,5 +1,5 @@
 // Every service the CRM can use. Each one is free, or gives free credits every day or month.
-import { sql } from './db';
+import { look as sql } from './db';
 import { fromEnv, has, signedIn, signins, vercelReady } from './env';
 import { selfProvider } from './integrations/email';
 import { googleStatus } from './integrations/google';

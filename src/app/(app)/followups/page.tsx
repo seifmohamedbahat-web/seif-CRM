@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { sql } from '@/lib/db';
+import { look as sql } from '@/lib/db';
 import { openPage } from '@/lib/auth';
 import { Card, CardHead, Empty, PageHeader, Stat, Stats, Tag } from '@/components/ui';
 import { rangeOf } from '@/lib/range';

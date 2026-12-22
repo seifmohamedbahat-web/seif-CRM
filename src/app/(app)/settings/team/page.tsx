@@ -1,5 +1,5 @@
 import { openPage } from '@/lib/auth';
-import { sql } from '@/lib/db';
+import { look as sql } from '@/lib/db';
 import { devices } from '@/lib/devices';
 import { isLocal } from '@/lib/local';
 import { menuFor } from '@/lib/menu';

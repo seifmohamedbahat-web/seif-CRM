@@ -1,5 +1,5 @@
 // The deal behind a client website: what you agreed, its price, what is paid, and where the site is.
-import { sql } from './db';
+import { look, sql } from './db';
 import { logActivity, SYSTEM, type Actor } from './activity';
 import { markClient } from './clients';
 import { CURRENCIES, DEAL_STATUS, type DealStatus } from './deal-status';
@@ -62,9 +62,9 @@ async function moveLead(id: string, status: DealStatus) {
 const DEAL = () => sql`p.id, p.company_id, c.name company, p.name, p.kind, p.scope, p.price::float price, p.currency, p.deposit::float deposit, to_char(p.due_at, 'YYYY-MM-DD') due, p.status, p.vercel_url live_url, p.repo_url, p.drive_folder_url drive_url, p.notes, p.lost_reason, p.delivered_at, p.created_at,
   (p.status in ('in_progress', 'review') and p.due_at < (now() at time zone 'Africa/Cairo')::date) late, y.paid, case when p.price > 0 then greatest(p.price::float - y.paid, 0) end "left"`;
 const FROM = () => sql`from client_projects p left join companies c on c.id = p.company_id left join lateral (select coalesce(sum(amount), 0)::float paid from payments where project_id = p.id and currency = p.currency) y on true`;
-export const dealsFor = async (companyId: string) => (await sql`select ${DEAL()} ${FROM()} where p.company_id = ${companyId} order by (p.status = 'lost'), p.created_at desc`) as unknown as Deal[];
+export const dealsFor = async (companyId: string) => (await look`select ${DEAL()} ${FROM()} where p.company_id = ${companyId} order by (p.status = 'lost'), p.created_at desc`) as unknown as Deal[];
 /** `onlyFor`: a client builder sees the deals of their own leads. */
-export const allDeals = async (onlyFor?: string) => (await sql`select ${DEAL()} ${FROM()} where ${onlyFor ? sql`c.assigned_to = ${onlyFor}` : sql`true`} order by (p.status in ('lost', 'handed_over')), p.due_at nulls last, p.created_at desc limit 400`) as unknown as Deal[];
+export const allDeals = async (onlyFor?: string) => (await look`select ${DEAL()} ${FROM()} where ${onlyFor ? sql`c.assigned_to = ${onlyFor}` : sql`true`} order by (p.status in ('lost', 'handed_over')), p.due_at nulls last, p.created_at desc limit 400`) as unknown as Deal[];
 
 /** For a list of leads (`c` = companies): the demo, and the newest deal with the live site. */
 export const siteAndDeal = () => sql`left join lateral (select slug demo_slug, url demo_own, views demo_views from demos where company_id = c.id and status = 'live' order by created_at desc limit 1) dm on true

@@ -1,5 +1,5 @@
 // Looks at new emails and says when one matters: a booking, a client, money or a deadline. Every few minutes, and an AI is only asked when something is new.
-import { sql } from './db';
+import { look, sql } from './db';
 import { env } from './env';
 import { calendar, searchMail } from './integrations/google-life';
 import { RESEND_OWN } from './integrations/email';
@@ -43,7 +43,7 @@ export async function inboxTurn(): Promise<number> {
 }
 
 /** Bookings in the mail that are still to come and were not put away. */
-export const bookingsFromMail = async () => (await sql`select id, sender "from", summary, to_char(event_at at time zone ${TZ}, 'YYYY-MM-DD HH24:MI') event from inbox where kind = 'booking' and done_at is null and event_at > now() order by event_at limit 10`).map((r) => ({ ...r })) as { id: string; from: string; summary: string; event: string }[];
+export const bookingsFromMail = async () => (await look`select id, sender "from", summary, to_char(event_at at time zone ${TZ}, 'YYYY-MM-DD HH24:MI') event from inbox where kind = 'booking' and done_at is null and event_at > now() order by event_at limit 10`).map((r) => ({ ...r })) as { id: string; from: string; summary: string; event: string }[];
 export async function addBooking(id: string) {
   const [b] = await sql`update inbox set done_at = now() where id = ${id} and done_at is null and event_at is not null returning summary, to_char(event_at at time zone ${TZ}, 'YYYY-MM-DD HH24:MI') event`;
   if (!b) throw new Error('This booking was already put away');

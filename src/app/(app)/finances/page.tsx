@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { sql } from '@/lib/db';
+import { look as sql } from '@/lib/db';
 import { openPage } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import { linksArePublic, publicUrl } from '@/lib/local';

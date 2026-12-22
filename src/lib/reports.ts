@@ -1,5 +1,5 @@
 // The weekly and the monthly report, written by Seifo itself and saved. A week goes from Friday to Thursday, because the report is told on Thursday night.
-import { sql } from './db';
+import { asFresh, look, sql } from './db';
 import { reportFacts } from './agents/analytics';
 import { projectProfits, renewsWithin } from './costs';
 import { askJson } from './llm';
@@ -24,7 +24,8 @@ const WORDS: Record<string, string> = { followups_late: 'follow-ups that are lat
 const inWords = (v: unknown): unknown => (Array.isArray(v) ? v.map(inWords) : typeof v === 'number' ? Math.round(v) : v && typeof v === 'object' && !(v instanceof Date) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [WORDS[k] ?? k.replace(/_/g, ' '), inWords(x)])) : v);
 const egp = (x: number) => `${Math.round(x).toLocaleString('en-US')} جنيه`;
 /** Writes the report of the week or month `day` is in, over the one that is there. */
-export async function writeReport(kind: ReportKind, day = cairoToday()): Promise<Report> {
+export const writeReport = (kind: ReportKind, day = cairoToday()): Promise<Report> => asFresh(() => write(kind, day));
+async function write(kind: ReportKind, day: string): Promise<Report> {
   const p = kind === 'weekly' ? weekOf(day) : monthOf(day), r = rangeOf({ from: p.from, to: p.to }), ahead = kind === 'weekly' ? 7 : 31;
   const [numbers, projects, renews, meetings, [open]] = await Promise.all([reportFacts(r, true), projectProfits(r), renewsWithin(ahead), meetingsAhead(),
     sql`select (select count(*)::int from messages where status = 'draft' and direction = 'out') drafts, (select count(*)::int from followups where done_at is null and due_at < now() + interval '7 days') followups, (select count(*)::int from client_projects where status in ('in_progress', 'review')) deals`]);
@@ -56,10 +57,11 @@ export async function writeDue(now = new Date()): Promise<string[]> {
   }
   return done;
 }
-export const reportsOf = async (kind: ReportKind, most = 60) => (await sql`select kind, to_char(from_day, 'YYYY-MM-DD') "from", to_char(to_day, 'YYYY-MM-DD') "to", report, plan, spoken, made_at made from reports where kind = ${kind} order by from_day desc limit ${most}`).map((r) => ({ ...r })) as unknown as Report[];
+export const reportsOf = async (kind: ReportKind, most = 60) => (await look`select kind, to_char(from_day, 'YYYY-MM-DD') "from", to_char(to_day, 'YYYY-MM-DD') "to", report, plan, spoken, made_at made from reports where kind = ${kind} order by from_day desc limit ${most}`).map((r) => ({ ...r })) as unknown as Report[];
 
 /** What is said in the call. The daily one is only numbers, is never saved, and leaves out every zero. */
-export async function spokenReport(kind: ReportKind | 'daily'): Promise<string | null> {
+export const spokenReport = (kind: ReportKind | 'daily') => asFresh(() => spoken(kind));
+async function spoken(kind: ReportKind | 'daily'): Promise<string | null> {
   if (kind !== 'daily') { const [r] = await sql`select spoken from reports where kind = ${kind} order by from_day desc limit 1`; return r?.spoken ?? null; }
   const yesterday = rangeOf({ range: 'yesterday' }), [money, month, renews, meets, [n]] = await Promise.all([moneyStats(yesterday), moneyStats(rangeOf({ range: 'month' })), renewsWithin(7),
     sql`select to_char(starts_at at time zone ${TZ}, 'HH24:MI') t from meetings where not cancelled and (starts_at at time zone ${TZ})::date = (now() at time zone ${TZ})::date order by starts_at`,

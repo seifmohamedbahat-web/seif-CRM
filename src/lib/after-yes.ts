@@ -3,11 +3,12 @@ type Did = { ok: boolean; data?: unknown; error?: string };
 export type Next = { tool: string; args: Record<string, unknown>; confirm: string };
 
 /** Tools that bring back no words of other people. */
-const CALM = /^computer_(open_app|open_website|control|type|info)$/, TASKS = /^computer_(do|press)$/;
+const CALM = /^computer_(open_app|open_website|control|type|info|stop)$/, TASKS = /^computer_(do|press)$/;
 /** After anything else, words that were read could be behind the next task. So then it waits for a yes. `now` = since the owner last spoke, `before` = earlier in the conversation. */
 export const nothingRead = (now: { tool: string }[], before: { tool: string }[]) => now.every((s) => CALM.test(s.tool)) && before.every((s) => CALM.test(s.tool) || TASKS.test(s.tool));
 
 const WHY: [RegExp, string][] = [
+  [/said stop/, 'وقفت زي ما قلت.'],
   [/moved the mouse/, 'وقفت علشان حرّكت الماوس.'],
   [/password box/, 'وقفت عند خانة باسورد، ودي بتاعتك إنت.'],
   [/card number/, 'وقفت علشان فيه رقم كارت، ودي حاجة بتاعتك إنت.'],

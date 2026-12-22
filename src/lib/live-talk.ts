@@ -1,7 +1,7 @@
 // The live conversation, step by step: what Google sends and what the page does with it. No browser parts in here, so the tests can play both sides.
 import { type Next, nothingRead } from './after-yes';
 import { TZ } from './util';
-import { isBye, saidNo, saidYes, unclearYes } from './wake';
+import { claimsDone, isBye, saidNo, saidYes, unclearYes } from './wake';
 
 /** How long a pass is kept ready on the page. Google lets it open a line for 30 minutes. */
 export const PASS_MINUTES = 25;
@@ -46,15 +46,19 @@ export function conversation(h: Hands, patience = 600) {
   let given: string | null = null;
   /** After a yes the voice is silent until the CRM is done, so it cannot say "it is booked" before it is. `rest` = only what is left of its own sentence is still left out. */
   let mute: '' | 'run' | 'rest' = '', talks = false;
-  const off = new Set<string>();
-  const tell = (text: string) => h.send({ clientContent: { turns: [note(text)], turnComplete: true } });
+  const off = new Set<string>(), doing: string[] = [];
+  /** The language of the last real sentence. A lone "ok" says nothing about it. */
+  let tongue = '';
+  const tell = (text: string) => h.send({ clientContent: { turns: [note(tongue ? `${text} Answer in ${tongue}.` : text)], turnComplete: true } });
   const flush = () => { if (!said) return; h.turn(heard.trim(), said.trim(), steps); heard = said = ''; steps = []; };
-  const early = 'That yes came before you asked, so nothing was done yet. Say now what will happen and to whom, and ask for a yes.', mixed = 'That was a yes with something else in it, so nothing was done yet. Change what was asked, and ask again for a plain yes.';
+  const untrue = 'That is not true, nothing was done yet. Say now what will happen and to whom, and ask for a yes.', early = 'That yes came before you asked, so nothing was done yet. Say now what will happen and to whom, and ask for a yes.', mixed = 'That was a yes with something else in it, so nothing was done yet. Change what was asked, and ask again for a plain yes.';
   /** The sentence is over. A yes, a no and a goodbye are understood here, not by the model. `answers` = the model already speaks. */
   function settle(answers = false) {
     clearTimeout(timer);
     if (settled) return;
     settled = true;
+    if (sentence.trim().split(/\s+/).length > 2) tongue = /[\u0600-\u06ff]/.test(sentence) ? 'Egyptian Arabic' : 'English';
+    if (doing.includes('computer_do') && (saidNo(sentence) || isBye(sentence))) { void h.run('computer_stop', {}, false).catch(() => {}); return; } // his answer, that he stopped, comes by itself
     const waits = h.waiting();
     if (waits && saidYes(sentence)) {
       given = waits; mute = 'run'; h.show({ state: 'thinking' });
@@ -70,10 +74,16 @@ export function conversation(h: Hands, patience = 600) {
     const args = f.args ?? {}, again = given === f.name;
     let a: Answer;
     if (again) a = { ok: true, result: 'The CRM is doing it already. Its message with the outcome follows.' };
-    else try { a = await h.run(f.name, args, nothingRead(steps, [])); } catch (e) { a = { ok: false, result: e instanceof Error ? e.message : 'It did not work' }; }
-    if (off.has(f.id)) return;
+    else {
+      doing.push(f.name);
+      try { a = await h.run(f.name, args, nothingRead(steps, [])); } catch (e) { a = { ok: false, result: e instanceof Error ? e.message : 'It did not work' }; }
+      doing.splice(doing.indexOf(f.name), 1);
+    }
+    const gone = off.has(f.id);
+    if (gone && f.name !== 'computer_do') return;
     if (!again) steps.push({ tool: f.name, args, ok: a.ok, result: a.result, ...(a.waiting && { confirm: a.waiting }) }, ...(a.next ? [{ ...a.next, ok: true, result: null }] : []));
-    h.send({ toolResponse: { functionResponses: [{ id: f.id, name: f.name, response: { ok: a.ok, result: a.result } }] } });
+    if (gone) return tell(`The task on the laptop has ended: ${typeof a.result === 'string' ? a.result : JSON.stringify(a.result)}`); // it was called off, but the laptop had already begun
+    h.send({ toolResponse: { functionResponses: [{ id: f.id, name: f.name, response: a.waiting ? { done: false, waiting_for: 'a yes from the owner', result: a.result } : { ok: a.ok, result: a.result } }] } });
   }
   function receive(m: FromGoogle) {
     const c = m.serverContent;
@@ -86,7 +96,10 @@ export function conversation(h: Hands, patience = 600) {
     }
     const sound = (c?.modelTurn?.parts ?? []).flatMap((p) => p.inlineData?.data ?? []);
     if (sound.length || c?.outputTranscription?.text) { settle(true); talks = true; }
-    if (c?.outputTranscription?.text && !mute) { said += c.outputTranscription.text; h.show({ said: said.trim() }); }
+    if (c?.outputTranscription?.text && !mute) {
+      said += c.outputTranscription.text;
+      if (claimsDone(said) && (doing.length || steps.some((s) => s.confirm))) { said = ''; mute = 'rest'; h.hush(); tell(untrue); } else h.show({ said: said.trim() });
+    }
     if (sound.length && !mute) { h.show({ state: 'speaking' }); sound.forEach(h.play); }
     if (m.toolCall?.functionCalls?.length) { settle(); h.show({ state: 'thinking' }); m.toolCall.functionCalls.forEach((f) => void call(f)); }
     m.toolCallCancellation?.ids?.forEach((id) => off.add(id));

@@ -1,7 +1,7 @@
 // Which sentences wake Seifo, and which spoken words count as a yes. No network, no database.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { asksNews, heardWake, heardWakeUp, isBye, saidNo, saidYes, unclearYes, stuck } from '../src/lib/wake';
+import { asksNews, claimsDone, heardWake, heardWakeUp, isBye, saidNo, saidYes, unclearYes, stuck } from '../src/lib/wake';
 import { spokenParts } from '../src/lib/spoken';
 
 test('"Hey Seif" alone wakes, in every way speech recognition writes it', () => {
@@ -23,8 +23,9 @@ test('"wake up" still reads the news', () => {
   assert.equal(heardWakeUp('هي سيف'), false); assert.equal(asksNews('إيه الأخبار؟'), true);
 });
 test('only a plain yes confirms, and only a plain no cancels', () => {
-  for (const t of ['أيوه', 'ايوة.', 'اه', 'آه تمام', 'أيوه اعملها', 'موافق', 'yes', 'Yes, do it.', 'ok', 'تمام', 'ايوه، احجزه.', 'أيوه يا سيفو احجزها بقى', 'تمام انشره', 'اه ابعتها دلوقتي', 'yes, book it', 'yes please send it now']) assert.equal(saidYes(t), true, t);
-  for (const t of ['أيوه بس غير الاسم الأول', 'yes but change the price', 'لا', 'مش عارف', 'ابعتها لأحمد', 'أيوه احجزه الساعة ستة', 'تمام مش هينفع', 'يا سيفو', '']) assert.equal(saidYes(t), false, t);
+  for (const t of ['أيوه', 'ايوة.', 'اه', 'آه تمام', 'أيوه اعملها', 'موافق', 'yes', 'Yes, do it.', 'ok', 'تمام', 'ايوه، احجزه.', 'أيوه يا سيفو احجزها بقى', 'تمام انشره', 'اه ابعتها دلوقتي', 'yes, book it', 'yes please send it now', 'يا', 'يا.', 'يس', 'يس يا سيفو']) assert.equal(saidYes(t), true, t); // a short "yes" is often written down as «يا»
+  for (const t of ['أيوه بس غير الاسم الأول', 'yes but change the price', 'لا', 'مش عارف', 'ابعتها لأحمد', 'أيوه احجزه الساعة ستة', 'تمام مش هينفع', 'يا سيفو', 'يا سيف', 'يا باشا', '']) assert.equal(saidYes(t), false, t);
+  for (const t of ['وقف', 'اقف يا سيفو', 'استنى', 'stop']) assert.equal(saidNo(t), true, t);
   for (const t of ['لا', 'لأ', 'لا شكرا', 'no', 'cancel', 'إلغاء', 'بلاش', 'لا خلاص', 'لا مش عايز', 'لأ ما تبعتهاش', 'not now']) assert.equal(saidNo(t), true, t);
   assert.equal(saidNo('لا ابعتها بكرة'), false);
   for (const t of ['أيوه بس غير الاسم الأول', 'أيوه احجزه الساعة ستة', 'yes but change the price']) assert.equal(unclearYes(t), true, t);
@@ -38,4 +39,8 @@ test('a spoken answer starts with a short piece, and links and marks are not rea
   const p = spokenParts('**تمام يا سيف.** عندك 3 متابعات النهارده، أهمهم عيادة النور. ' + 'تفاصيل كتير هنا. '.repeat(40) + 'https://example.test/x');
   assert.equal(p[0], 'تمام يا سيف. عندك 3 متابعات النهارده، أهمهم عيادة النور.'); assert.ok(p.length >= 3); assert.ok(p.every((x) => x.length <= 420)); assert.ok(!p.join(' ').includes('http') && !p.join(' ').includes('*'));
   assert.deepEqual(spokenParts('  '), []); assert.deepEqual(spokenParts('Done.'), ['Done.']); assert.deepEqual(spokenParts('Version 2.5 is ready'), ['Version 2.5 is ready']);
+});
+test('a sentence that claims that something is sent, booked or deleted is told from one that only talks about it', () => {
+  for (const t of ['تم إرسال الرسالة للعميل بنجاح', 'تمام، اتبعتت.', 'اتحجز!', 'خلاص بعتها', 'الميتنج اتحجز بكرة', 'تم الحجز', 'اتمسحت خلاص', 'دوست على الزرار', "Done, it's sent.", "I've sent it", 'Sent.', 'The email has been sent', 'I just booked it', 'It is published now']) assert.equal(claimsDone(t), true, t);
+  for (const t of ['تمام، أبعتها؟', 'الرسالة جاهزة للإرسال، أبعتها؟', 'لسه ما اتبعتتش. أبعتها؟', 'هبعت الإيميل لدكتور أحمد، تمام؟', 'كتبت الملاحظة. أدوس إرسال؟', 'ثواني', 'لما تقول آه هتتبعت', 'لو قلت آه اتبعت على طول', "It's ready. Shall I send it?", "It's not sent yet. Shall I?", 'Nothing was sent so far', 'It will be sent after your yes', 'Once it is sent I will tell you']) assert.equal(claimsDone(t), false, t);
 });

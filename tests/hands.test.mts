@@ -162,6 +162,17 @@ test('a task straight from the owner begins at once, and after something was rea
   write(); assert.ok((await liveTool(owner, 'computer_do', task.args)).waiting); assert.deepEqual(acts(), []); const live = await liveTool(owner, 'computer_do', task.args, true); assert.equal(live.waiting, undefined); assert.deepEqual(acts(), ['click 400,300', 'type Call Mona']);
   assert.ok((await liveTool(owner, 'computer_window', { action: 'close', name: 'Notes' }, true)).waiting, 'only the task itself, nothing else that needs a yes');
 });
+test('one task at a time: a second one and a press wait, and "stop" ends the first', async () => {
+  const { liveTool } = await import('../src/lib/agents/live'), one = { task: 'Write a long letter' }; plans = Array.from({ length: 9 }, () => ({ say: 'x', steps: [{ do: 'click', on: 0 }] }));
+  const p = liveTool(owner, 'computer_do', one, true); await new Promise((r) => setTimeout(r, 5));
+  const two = await liveTool(owner, 'computer_do', { task: 'Something else' }, true); assert.equal(two.ok, false); assert.match(String(two.result), /Still working on “Write a long letter”/);
+  const press = await liveTool(owner, 'computer_press', {}); assert.deepEqual([press.ok, press.waiting], [false, undefined]); assert.match(String(press.result), /Still working/, 'nothing was pressed, and it says so');
+  assert.equal((await liveTool(owner, 'computer_type', { text: 'x' })).ok, false); assert.equal((await liveTool(owner, 'computer_stop', {})).ok, true);
+  const r = await p, said = JSON.parse(String(r.result)); assert.deepEqual([r.ok, said.done, said.why], [true, false, 'The owner said stop.']); assert.ok(acts().length < 9 && acts().every((a) => a.startsWith('click')));
+  assert.match(String((await liveTool(owner, 'computer_stop', {})).result), /Nothing is being done/); const none = await liveTool(owner, 'computer_press', {}); assert.deepEqual([none.ok, none.waiting], [false, undefined]); assert.match(String(none.result), /Nothing is waiting/);
+  plans = []; assert.equal((await does('computer_do', { task: 'again', user_confirmed: true })).result.done, true, 'and the next one can begin');
+  onDo = (what) => { if (what === 'cursor') throw new Error('The helper is gone'); }; assert.equal((await does('computer_do', { task: 'x', user_confirmed: true })).ok, false); onDo = () => {}; plans = []; assert.equal((await does('computer_do', { task: 'y', user_confirmed: true })).ok, true, 'a task that broke does not block the next one');
+});
 test('all of it is for the owner, on the laptop, and only while the switch is on', async () => {
   const mine = () => toolsFor('owner').filter((t) => t.def.name.startsWith('computer_')).length; assert.ok(mine() >= 13); assert.equal(toolsFor('sales').some((t) => t.def.name.startsWith('computer_')), false);
   assert.ok(confirmLabel('computer_do', { task: 'x' })); assert.equal((await does('computer_do', { task: 'x' })).ok, false, 'not without the yes');

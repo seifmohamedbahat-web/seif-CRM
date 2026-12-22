@@ -17,7 +17,7 @@ test('a task that stopped before its last button is not "done": that press is th
 test('when he stopped for another reason he says it, in the language of the conversation', () => {
   const why = 'The owner moved the mouse, so the work stopped.', ar = afterYes('computer_do', DO, did({ done: false, why }), true), en = afterYes('computer_do', DO, did({ done: false, why }), false);
   assert.deepEqual([ar.ok, en.ok, ar.next], [false, false, undefined]); assert.match(ar.text, /الماوس/); assert.match(en.text, /moved the mouse/);
-  assert.match(afterYes('computer_do', DO, did({ done: false, why: 'مش لاقي البرنامج' }), true).text, /مش لاقي البرنامج/);
+  assert.match(afterYes('computer_do', DO, did({ done: false, why: 'مش لاقي البرنامج' }), true).text, /مش لاقي البرنامج/); assert.match(afterYes('computer_do', DO, did({ done: false, why: 'The owner said stop.' }), true).text, /^وقفت زي ما قلت\.$/);
 });
 test('a task may begin at once only while nothing was read that other people wrote', () => {
   const s = (...t: string[]) => t.map((tool) => ({ tool }));

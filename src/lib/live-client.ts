@@ -78,6 +78,8 @@ export async function talkLive(o: LiveTalk): Promise<{ how: 'over' | 'never' | '
       let s = ''; const b = new Uint8Array(pcm.buffer); for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
       send({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=8000', data: btoa(s) } } });
     };
+    /** The microphone is quiet now. Without this message Google can wait for more sound and never answer. */
+    const pause = () => send({ realtimeInput: { audioStreamEnd: true } });
     const talk = conversation({
       send, play: (s) => { asked = 0; open = false; out.play(s); }, hush: out.hush, waiting: o.waiting, no: o.no, turn: o.turn, bye: () => { leaving = true; },
       run: async (name, args, straight) => { running++; try { return await post<Answer>('tool', { name, args, straight: straight && o.clean() }, 290_000); } finally { running--; asked = performance.now(); } },
@@ -87,7 +89,7 @@ export async function talkLive(o: LiveTalk): Promise<{ how: 'over' | 'never' | '
     node.port.onmessage = (e: MessageEvent<{ t: 'start' | 'end' | 'sound'; pcm?: Int16Array }>) => {
       const { t, pcm } = e.data;
       if (t === 'start') { talking = true; hello.abort(); state('hearing'); }
-      else if (t === 'end') { talking = false; asked = performance.now(); if (!out.speaking()) state('thinking'); }
+      else if (t === 'end') { talking = false; asked = performance.now(); pause(); if (!out.speaking()) state('thinking'); }
       else if (pcm) push(pcm);
     };
     ear.createMediaStreamSource(mic).connect(node); node.connect(ear.destination); // it gives out silence, but without an exit it would not run
@@ -101,7 +103,7 @@ export async function talkLive(o: LiveTalk): Promise<{ how: 'over' | 'never' | '
       ws = line; clearTimeout(late); opened = true;
       ws.onclose = (e) => { if (!how) hung = { failed: pass.model, why: e.reason }; end('cut', e.reason); };
       ws.onmessage = (e) => talk.receive(read(e));
-      send(opening(o.history, o.page)); early.splice(0).forEach(push);
+      send(opening(o.history, o.page)); if (early.length) { early.splice(0).forEach(push); if (!talking) pause(); }
       void o.first?.then((t) => { if (t) { asked = performance.now(); talk.tell(t); } });
     })().catch((e: Error) => end('never', e.message));
     let loud = false;

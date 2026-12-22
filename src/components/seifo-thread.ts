@@ -19,17 +19,20 @@ export const useThinking = () => useSyncExternalStore(sub, () => busy, () => fal
 const think = async <T,>(f: () => Promise<T>) => { busy = true; tell(); try { return await f(); } finally { busy = false; tell(); } };
 export const add = (m: Msg) => set([...msgs, m]);
 
+/** The news were read out. They hold names that other people typed. */
+let news = false;
 /** The news since it was last read on this device. Null for team members, who get a normal answer instead. */
 export async function readNews(lang: 'ar-EG' | 'en-US' = 'ar-EG'): Promise<string | null> {
   const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
   const j = await fetch(`/api/news?${new URLSearchParams({ lang, since: get('seifo.news') ?? '' })}`).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { text: string; at: string } | null;
+  if (j) news = true;
   if (j) try { localStorage.setItem('seifo.news', j.at); } catch { /* storage may be blocked */ }
   return j?.text ?? null;
 }
 export const langOf = (t: string) => (/[؀-ۿ]/.test(t) ? 'ar-EG' as const : 'en-US' as const);
 
 /** Nothing that other people wrote was read in this conversation, so a task on the laptop may begin at once. */
-export const clean = () => nothingRead([], msgs.flatMap((m) => m.steps ?? []));
+export const clean = () => !news && nothingRead([], msgs.flatMap((m) => m.steps ?? []));
 
 /** Asks Seifo and gives the answer back. It is in the conversation as well. */
 export async function askSeifo(text: string, voice: boolean): Promise<Msg | null> {
@@ -41,8 +44,8 @@ export async function askSeifo(text: string, voice: boolean): Promise<Msg | null
   return think(async () => {
     let answer: Msg;
     try {
-      const news = asksNews(t) ? await readNews(langOf(t)) : null; // straight from the database: instant, and it needs no AI
-      if (news) answer = { role: 'assistant', content: news };
+      const now = asksNews(t) ? await readNews(langOf(t)) : null; // straight from the database: instant, and it needs no AI
+      if (now) answer = { role: 'assistant', content: now };
       else {
         const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: msgs.map(({ role, content }) => ({ role, content })), sessionId: session, voice, clean: clean() }) }), j = await r.json();
         if (!r.ok) throw new Error(j.error ?? 'Request failed');

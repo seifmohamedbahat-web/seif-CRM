@@ -83,6 +83,32 @@ test('when you talk over Seifo it is quiet at once, and what it had said is kept
   assert.ok(log.includes('hush')); assert.equal(turns[0].said, 'أول واحد هو');
   t.receive(hears('خلاص قولي العدد بس')); t.receive(says('سبعة')); t.receive(over); assert.deepEqual(turns[1], { heard: 'خلاص قولي العدد بس', said: 'سبعة', steps: [] });
 });
+test('"it is sent" is not heard while it still waits for a yes, or while it is still being done', async () => {
+  const t = c(); answers.approve_outreach = { ok: true, result: 'NOT RUN YET', waiting: 'Send the email' };
+  t.receive(hears('ابعت الايميل')); t.receive(tool('approve_outreach')); await later(5); assert.deepEqual(replies()[0].response, { done: false, waiting_for: 'a yes from the owner', result: 'NOT RUN YET' }); log = [];
+  t.receive(says('تم إرسال ')); assert.ok(log.includes('hush') && !log.includes('sound')); t.receive(says('الرسالة بنجاح.')); assert.ok(!log.includes('sound')); assert.match(notes().at(-1)!, /^\[CRM\].*nothing was done/i);
+  t.receive({ serverContent: { interrupted: true } }); t.receive(says('الإيميل جاهز، أبعته؟')); assert.ok(log.includes('sound')); t.receive(over); assert.deepEqual([turns.length, turns[0].said, turns[0].steps[0].confirm], [1, 'الإيميل جاهز، أبعته؟', 'Send the email']);
+  waits = true; t.receive(hears('أيوه')); await until(() => log.includes('YES')); await later(5); log = []; t.receive(says('اتبعت خلاص.')); assert.ok(log.includes('sound'), 'after the yes it is true'); t.receive(over);
+  const u = c(); let end = (_: Answer) => {}; answers.computer_do = new Promise((r) => { end = r; }); u.receive(hears('ابعت لأحمد')); u.receive(tool('computer_do', {}, 'd1')); await later(5); log = []; u.receive(says('بعتها.')); assert.ok(!log.includes('sound')); end({ ok: true, result: {} }); await later(5);
+});
+test('the outcome is told in the language of the conversation, also after a short "ok"', async () => {
+  for (const [wish, yes, tongue] of [['Send the email to Mona now', 'Yes.', 'English'], ['ابعت الإيميل لمنى دلوقتي', 'ok', 'Egyptian Arabic']]) {
+    const t = c(); t.receive(hears(wish)); t.receive(says('?')); t.receive(over); waits = true; log = []; t.receive(hears(yes)); await until(() => log.includes('YES')); await later(5); assert.match(notes().at(-1)!, new RegExp(`done\\. Answer in ${tongue}\\.$`));
+  }
+  const n = c(); n.tell('News'); assert.equal(notes().at(-1), '[CRM] News', 'nobody has spoken yet');
+});
+test('"stop" while he works on the laptop ends the work, not the conversation', async () => {
+  for (const stop of ['وقف', 'stop', 'كفاية كده']) {
+    log = []; let end = (_: Answer) => {}; const t = c(); answers.computer_do = new Promise((r) => { end = r; }); t.receive(hears('اكتب جواب طويل')); t.receive(tool('computer_do')); await later(5);
+    t.receive(hears(stop)); await until(() => log.includes('run computer_stop')); assert.ok(log.includes('run computer_stop'), stop); end({ ok: true, result: { done: false, why: 'The owner said stop.' } }); await later(5); assert.equal(replies().at(-1).response.result.why, 'The owner said stop.');
+    t.receive(says('وقفت.')); t.receive(over); await later(100); assert.ok(!log.includes('bye'), stop);
+  }
+});
+test('when Google calls off a task on the laptop that is already running, its outcome is told all the same', async () => {
+  const t = c(); let end = (_: Answer) => {}; answers.computer_do = new Promise((r) => { end = r; }); t.receive(hears('ابعت لأحمد')); t.receive(tool('computer_do', {}, 'd1')); t.receive({ toolCallCancellation: { ids: ['d1'] } });
+  end({ ok: true, result: { done: false, stopped_before: 'Send' }, next: { tool: 'computer_press', args: {}, confirm: 'Press “Send”' } }); await later(5); assert.equal(replies().length, 0); assert.match(notes().at(-1)!, /^\[CRM\].*Send/);
+  t.receive(says('كتبتها. أبعتها؟')); t.receive(over); assert.equal(turns[0].steps.at(-1).confirm, 'Press “Send”');
+});
 test('the answer of a tool that was called off is not sent', async () => {
   const t = c(); answers.list_clients = later(10).then(() => ({ ok: true, result: [] }));
   t.receive(tool('list_clients', {}, 'a1')); t.receive({ toolCallCancellation: { ids: ['a1'] } }); await later(25); assert.equal(replies().length, 0);

@@ -34,14 +34,20 @@ function only(core: string, more = POLITE) {
   return (t: string) => whole.test(t) && one.test(t);
 }
 const POLITE = String.raw`يا ?(?:سيفو|سيف|باشا|عم|معلم|ريس|[أا]سطى|برنس|حبيبي)|سيفو|سيف|بقى|بقا|خلاص|كد[هة]|دلوقتي?|حالا|من فضلك|لو سمحت|هو|هي|د[هي]|قشط[هة]|صح|شكر[اًا]+|please|now|it|that|right|correct|seifo|seif|thanks|thank you`;
-const AGREE = String.raw`[اأإآ]يو[هةا]|[اآأ]ه|نعم|تمام|ماشي|موافق|[اأ]كيد|طبع[اًا]+|حاضر|yes|yeah|yep|yup|ok|okay|sure|go ahead`;
+const AGREE = String.raw`ي+س|يب|[اأإآ]يو[هةا]|[اآأ]ه|نعم|تمام|ماشي|موافق|[اأ]كيد|طبع[اًا]+|حاضر|yes|yeah|yep|yup|ok|okay|sure|go ahead`;
 /** «ابعتها», «احجزه», "send it": what somebody says instead of a yes. */
 const DOING = String.raw`(?:[إا]عمل|[إا]بعت|[إا]حجز|[أا]نشر|سج+ل|نف+ذ|شغ+ل|[إا]فتح|[إا]مسح|[إا]حذف|[أا]كتب|وافق)(?:ه|ها|هم|هالي|هولي|لي|لي عليها)?|[إا]تفضل|يلا|confirm(?: it)?|do it|go|(?:book|send|publish|post|approve|delete|open|save|write) (?:it|them)`;
-const REFUSE = String.raw`ل[اأآ]|لاء|بلاش|[إا]لغاء|[إا]لغي(?:ه|ها)?|كنسل|استن[ىي]|مش (?:عاي[زز]|دلوقتي?|لازم)(?:ه|ها)?|م?ا? ?ت(?:عمل|بعت|حجز|نشر|مسح)(?:ه|ها|هم)?و?ش(?: حاجة)?|no|nope|cancel(?: it)?|stop|don'?t(?: do it| send it)?|not now|never ?mind`;
+const REFUSE = String.raw`وق+ف|[اأ]قف|ل[اأآ]|لاء|بلاش|[إا]لغاء|[إا]لغي(?:ه|ها)?|كنسل|استن[ىي]|مش (?:عاي[زز]|دلوقتي?|لازم)(?:ه|ها)?|م?ا? ?ت(?:عمل|بعت|حجز|نشر|مسح)(?:ه|ها|هم)?و?ش(?: حاجة)?|no|nope|cancel(?: it)?|stop|don'?t(?: do it| send it)?|not now|never ?mind`;
 const LEAVE = String.raw`خلاص|شكر[اًا]+|متشكر(?:ين)?|تسلم|بس كد[هة]|كفاي[هة]|مع السلام[هة]|سلام|باي|bye|goodbye|thanks|thank you|that'?s all|stop`;
 const yes = only(`${AGREE}|${DOING}`), no = only(String.raw`${REFUSE}|شكر[اًا]+|thanks|thank you`), bye = only(LEAVE, String.raw`${POLITE}|ل[اأآ]|لاء|no|${AGREE}`), anyYes = new RegExp(String.raw`(?:^|${SEP})(?:${AGREE})(?=$|${SEP})`, 'iu');
-export const saidYes = (t: string) => yes(t);
+/** A short "yes" or "yeah" is often written down as «يا», which nobody says alone in Arabic. */
+export const saidYes = (t: string) => yes(t) || /^[\s,.!،]*يا[\s,.!،]*$/u.test(t);
 export const saidNo = (t: string) => !yes(t) && no(t);
+
+// "It is sent": true only after the CRM did it. A sentence about later, or with a "not" in it, does not claim anything.
+const DONE = /(?:^|[\s,.!،])(?:تم(?:ت)? (?:ال)?(?:[إا]رسال|بعت|نشر|حجز|حذف|مسح|شراء|دفع|ضغط)|ات(?:بعت|حجز|نشر|مسح|حذف)(?:ت|وا|لهم?|لها)?(?=[\s,.!،]|$)|بعت(?:ها|ه|هم)?(?:ل(?:ه|ها|هم|ك))?(?=[\s,.!،]|$)|دوست(?=[\s,.!،]|$))|\b(?:sent|booked|published|posted|deleted|pressed)\b/iu;
+const LATER = /لسه|مش |ما ?ات|لما |لو |بعد ما|قبل ما|أول ما|\b(?:not|nothing|no|never|will|be|once|when|after|before|if|until|to)\b|n't/iu;
+export const claimsDone = (t: string) => t.split(/[.!?؟\n]+/).some((s) => DONE.test(s) && !LATER.test(s));
 export const isBye = (t: string) => bye(t);
 /** There is a yes in it, and something else too. */
 export const unclearYes = (t: string) => anyYes.test(t) && !yes(t) && !bye(t);

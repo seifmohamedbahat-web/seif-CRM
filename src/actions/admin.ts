@@ -208,7 +208,7 @@ export async function forgetKeysAction(names: string[]) {
 export async function confirmToolAction(name: string, args: Record<string, unknown>) {
   return safe(async () => {
     const me = await requireUser();
-    if (!confirmLabel(name, args)) throw new Error('Not a confirmable step');
+    if (!confirmLabel(name, args)) throw new Error(name === 'computer_press' ? 'That button does not wait any more. Say the task again' : 'Not a confirmable step');
     const r = await runTool(name, { ...args, user_confirmed: true }, me);
     if (!r.ok) throw new Error(String(r.result));
     revalidatePath('/', 'layout');

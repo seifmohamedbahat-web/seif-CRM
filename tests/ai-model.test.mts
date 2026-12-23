@@ -72,7 +72,10 @@ test('when the free answers of the day are used up, the free models of OpenRoute
   process.env.OPENROUTER_API_KEY = 'r';
   for (const m of [MODEL, SPARE, 'gemini-flash-lite-latest']) reply[m] = usedUp;
   const r = await ask();
-  assert.deepEqual([r.provider, r.model], ['openrouter', 'openrouter/free']);
+  assert.deepEqual([r.provider, r.model], ['openrouter', 'deepseek/deepseek-chat-v3.1:free'], 'the free DeepSeek is the first after Google');
+  reply['deepseek/deepseek-chat-v3.1:free'] = usedUp; asked = [];
+  const r2 = await ask();
+  assert.equal(r2.model, 'openai/gpt-oss-120b:free', 'and when that one is used up too, the next one answers at once');
   assert.equal('reasoning_effort' in asked.at(-1)!.body, false); // only Gemini knows this one
   assert.match(restingWhy('gemini', MODEL)!, /free answers of today are used up/i);
 });
@@ -180,10 +183,10 @@ test('busy for some seconds: the models are asked again before anybody gives up,
   assert.equal(aiNow()?.model, MODEL, 'it answered, so it is awake again');
 
   wakeAll(); asked = []; busyFirst(9);
-  const spare = ask('smart'); await passTime(t, 20_000); assert.equal((await spare).provider, 'openrouter'); assert.equal(asked.length, 10, 'three rounds, and then OpenRouter');
+  const spare = ask('smart'); await passTime(t, 20_000); assert.equal((await spare).provider, 'openrouter'); assert.equal(asked.length, 7, 'two rounds of Google (the second after a short pause), and then the free models');
 
   wakeAll(); asked = []; busyFirst(9);
-  const spoken = ask('chat'); await passTime(t, 500); assert.equal((await spoken).provider, 'openrouter'); assert.equal(asked.length, 4, 'somebody is waiting: OpenRouter at once');
+  const spoken = ask('chat'); await passTime(t, 500); assert.equal((await spoken).provider, 'openrouter'); assert.equal(asked.length, 4, 'somebody is waiting: the next one at once');
 
   wakeAll(); asked = []; for (const m of all) reply[m] = usedUp;
   const later = ask('smart'); await passTime(t, 500); await later; assert.equal(asked.length, 4, 'used up for today does not come back in some seconds');

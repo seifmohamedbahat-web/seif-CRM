@@ -27,7 +27,9 @@ const EFFORT: Record<Tier, 'low' | 'high'> = { fast: 'low', chat: 'low', smart: 
 type Use = { provider: Provider; model: string };
 const G = (model: string): Use => ({ provider: 'gemini', model });
 /** Who is asked, in this order. The third is Google's name for "the newest of this kind", for the day the first two are retired. */
-const LINE: Use[] = [G(MODEL), G(SPARE), G('gemini-flash-lite-latest'), { provider: 'openrouter', model: 'openrouter/free' }];
+// When one cannot answer, the next one is asked at once. All of them are free: Google's three, then the free DeepSeek, OpenAI (its open model) and Llama of OpenRouter, and last OpenRouter's own pick.
+const R = (model: string): Use => ({ provider: 'openrouter', model });
+const LINE: Use[] = [G(MODEL), G(SPARE), G('gemini-flash-lite-latest'), R('deepseek/deepseek-chat-v3.1:free'), R('openai/gpt-oss-120b:free'), R('meta-llama/llama-3.3-70b-instruct:free'), R('openrouter/free')];
 const KEY: Record<Provider, string> = { gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY' };
 const CHAT_URL: Record<Provider, string> = { gemini: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', openrouter: 'https://openrouter.ai/api/v1/chat/completions' };
 
@@ -71,7 +73,7 @@ export function aiNote(): string | null {
 /** After this long without an answer the next in line is asked as well, and the first answer counts. Google's free line answers in one second or in ten. */
 const HURRY: Record<Tier, number> = { chat: 2500, fast: 6000, smart: 15_000 }, NEVER = 2 ** 31 - 1;
 /** Google's free models are busy for some seconds at a time. So they are asked again after these pauses before anybody gives up. */
-const PAUSES: Record<Tier, number[]> = { chat: [1000], fast: [2000, 5000], smart: [3000, 8000] };
+const PAUSES: Record<Tier, number[]> = { chat: [1000], fast: [1500], smart: [1500] };
 const comesBack = (e: unknown) => { const { status = 0, detail = '' } = (e ?? {}) as { status?: number; detail?: string }; return status >= 500 || (status === 429 && !/PerDay/i.test(detail)); };
 
 /** Asks down the line until somebody answers. `patient`: the free models of OpenRouter write worse Arabic, so they come only after the last pause. */

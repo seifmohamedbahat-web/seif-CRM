@@ -46,6 +46,7 @@ import * as screen from './on-screen';
 import { fileDo } from '../own-files';
 import { isFinalKey } from '../screen-rules';
 import { lookAtImage } from './see-image';
+import { findSkills, readSkill } from './skills';
 import { isLocal, publicUrl } from '../local';
 import { studyLead } from './study';
 import { createInvoice, invoices } from '../invoices';
@@ -479,6 +480,8 @@ export const TOOLS: Tool[] = [
     ['computer_find_files', 'Find files and folders by name in Desktop, Documents, Downloads, Pictures, Videos and Seifo Sites. The best fit comes first. Returns paths only.', { query: S('Words that may be in the name. A name can be written in Arabic or in English letters, so give both: “offer عرض mona منى”') }, async (a) => pc.findFiles(String(a.query))],
     ['computer_open_file', 'Open a file or folder. Use a path from computer_find_files.', { path: S('Full path') }, async (a) => pc.openPath(String(a.path))],
     ['computer_control', 'Volume, brightness, music and screen lock.', { action: S('volume_up | volume_down | volume (with level) | mute | brightness_up | brightness_down | play_pause | next | previous | lock'), level: { type: 'number', description: 'Only for volume: 0 to 100' } }, async (a) => pc.control(String(a.action), typeof a.level === 'number' ? a.level : undefined), ['action']],
+    ['find_skill', 'The owner has hundreds of skills (written playbooks for cold emails, copywriting, SEO, pricing, ads, design, video, reports and more). Find the ones that fit a task by words, then read one with use_skill before doing the task.', { query: S('What the task is about, in English words') }, async (a) => ({ skills: findSkills(String(a.query)) })],
+    ['use_skill', 'Read one skill of the owner by its exact name (from find_skill) and follow its instructions for the task.', { name: S('Exact skill name') }, async (a) => readSkill(String(a.name))],
     ['browser_search', 'Search the web in the owner\'s own browser, where he is signed in, and read the first results from the screen. Use it for “search for…”, “دور على…”, prices, news, a name, a place.', { query: S('What to search for'), where: S('google | youtube | images. Default google') }, async (a) => {
       const q = encodeURIComponent(String(a.query ?? '').trim().slice(0, 300)); if (!q) throw new Error('Search for what?');
       const w = String(a.where ?? 'google'), url = w === 'youtube' ? `https://www.youtube.com/results?search_query=${q}` : w === 'images' ? `https://www.google.com/search?tbm=isch&q=${q}` : `https://www.google.com/search?q=${q}`;

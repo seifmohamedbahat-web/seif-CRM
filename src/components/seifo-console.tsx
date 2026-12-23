@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUp, ExternalLink, Loader2, Volume2, VolumeX, Check, AlertTriangle } from 'lucide-react';
+import { ArrowUp, ExternalLink, Loader2, Paperclip, Volume2, VolumeX, Check, AlertTriangle, X } from 'lucide-react';
 import { cn } from '@/lib/util';
 import { sayOut } from '@/lib/voice-client';
 import { askSeifo, confirmStep, dismissStep, useThinking, useThread, type Step } from './seifo-thread';
@@ -25,14 +25,24 @@ function links(step: Step): { href: string; label: string }[] {
 export function SeifoConsole({ mode = 'dock', name = 'Seifo', ready = true }: { mode?: 'dock' | 'page'; name?: string; ready?: boolean }) {
   const msgs = useThread(), busy = useThinking();
   const [input, setInput] = useState(''), [speak, setSpeak] = useState(false), [speaking, setSpeaking] = useState(false), [voiceNote, setVoiceNote] = useState('');
-  const bottom = useRef<HTMLDivElement>(null), voice = useRef<AbortController | null>(null);
+  const bottom = useRef<HTMLDivElement>(null), voice = useRef<AbortController | null>(null), pick = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<{ name: string; text: string }[]>([]), [reading, setReading] = useState(false), [fileNote, setFileNote] = useState('');
+  /** A file given to Seifo: he reads it on the server, and what he read goes with the next message. */
+  const attach = async (list: FileList | null) => {
+    if (!list?.length) return; setReading(true); setFileNote('');
+    for (const f of Array.from(list).slice(0, 5)) {
+      try { const fd = new FormData(); fd.set('file', f); const r = await fetch('/api/attach', { method: 'POST', body: fd }), j = await r.json().catch(() => ({})) as { name?: string; text?: string; error?: string }; if (!r.ok || !j.text) setFileNote(j.error ?? 'Could not read that file'); else setFiles((x) => [...x, { name: j.name ?? f.name, text: j.text! }]); } catch { setFileNote('Could not send the file. Check the internet'); }
+    }
+    setReading(false); if (pick.current) pick.current.value = '';
+  };
   useEffect(() => { try { setSpeak(localStorage.getItem('seifo.aloud') === '1'); } catch { /* storage may be blocked */ } return () => voice.current?.abort(); }, []);
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [msgs, busy]);
   const hush = () => { voice.current?.abort(); voice.current = null; setSpeaking(false); };
   const send = async (text: string) => {
-    if (!text.trim() || busy) return;
+    if ((!text.trim() && !files.length) || busy) return;
     hush(); setInput('');
-    const a = await askSeifo(text, false);
+    const sent = files; setFiles([]);
+    const a = await askSeifo(sent.length ? `${text.trim() || 'Read this and tell me what matters.'}\n\n${sent.map((f) => `📎 ${f.name}\n${f.text}`).join('\n\n')}` : text, false);
     if (!a || !speak) return;
     const c = new AbortController(); voice.current = c; setSpeaking(true);
     setVoiceNote(await sayOut(a.content, c.signal)); if (voice.current === c) setSpeaking(false);
@@ -100,9 +110,12 @@ export function SeifoConsole({ mode = 'dock', name = 'Seifo', ready = true }: { 
 
       <form className="flex items-center gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
         {talk}
+        <input ref={pick} type="file" multiple hidden accept="image/*,application/pdf,audio/*,video/mp4,video/webm,text/*,.csv,.json,.md,.txt" onChange={(e) => void attach(e.target.files)} />
+        <button type="button" className="btn-ghost !p-3" aria-label="Give Seifo a file or a picture" title="Give Seifo a picture, PDF, text, CSV, audio or video" disabled={busy || reading} onClick={() => pick.current?.click()}>{reading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}</button>
         <input dir="auto" value={input} onChange={(e) => setInput(e.target.value)} placeholder="اكتب أو اتكلم… Type or talk…" className="field !py-3" autoComplete="off" />
-        <button className="btn-primary !p-3" disabled={busy || !input.trim()} aria-label="Send"><ArrowUp className="h-4 w-4" /></button>
+        <button className="btn-primary !p-3" disabled={busy || reading || (!input.trim() && !files.length)} aria-label="Send"><ArrowUp className="h-4 w-4" /></button>
       </form>
+      {(files.length > 0 || fileNote) && <div className="flex flex-wrap items-center gap-2 px-3 pb-2 text-xs">{files.map((f, i) => <span key={i} className="flex items-center gap-1.5 rounded-lg border border-line2 px-2 py-1 text-white/80"><Paperclip className="h-3 w-3" aria-hidden />{f.name}<button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}><X className="h-3 w-3" /></button></span>)}{fileNote && <span className="text-amber-200">{fileNote}</span>}</div>}
       {full && (
         <div className="px-4 pb-3 text-center text-xs text-white/60">
           Say “Hey Seif” / «هي سيف» on any page and Seifo answers out loud, in the language you speak. “Hey Seif, wake up” reads your news. The voice and computer control are in <Link href="/settings/ai" className="underline decoration-white/20 hover:text-white">AI and voice</Link>.

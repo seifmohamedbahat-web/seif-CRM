@@ -6,7 +6,7 @@ import { basename, join } from 'node:path';
 import { ROOTS } from './computer';
 import { isLocal } from './local';
 
-const ICON = 'Seifo CRM.lnk', here = () => isLocal() && process.platform === 'win32';
+const ICON = 'Seifo.lnk', here = () => isLocal() && process.platform === 'win32';
 const startup = () => join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', ICON);
 export const startsWithWindows = () => here() && existsSync(startup());
 export function setStart(on: boolean) {

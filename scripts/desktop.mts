@@ -50,7 +50,7 @@ function makeIcon() {
 }
 function makeShortcut(): string {
   const ps = `$w = New-Object -ComObject WScript.Shell
-$s = $w.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Seifo CRM.lnk'))
+$s = $w.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Seifo.lnk'))
 $s.TargetPath = $env:SEIFO_HOST; $s.Arguments = $env:SEIFO_ARGS; $s.WorkingDirectory = $env:SEIFO_ROOT; $s.IconLocation = $env:SEIFO_ICON; $s.WindowStyle = 1; $s.Description = 'Seifo CRM'
 $s.Save(); $s.FullName`;
   return execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true, env: { ...process.env, SEIFO_HOST: wscript, SEIFO_ARGS: launch.map((a) => (/[\s]/.test(a) ? `"${a}"` : a)).join(' '), SEIFO_ROOT: root, SEIFO_ICON: makeIcon() } }).trim();

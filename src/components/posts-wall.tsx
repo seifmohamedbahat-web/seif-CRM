@@ -97,11 +97,13 @@ export function PostsWall({ posts, platform, canRead, canWatch }: { posts: Shown
   const [open, setOpen] = useState<Shown | null>(null), [sort, setSort] = useState<(typeof SORTS)[number][0]>('new');
   const tabs = [...new Set(posts.map((p) => p.platform))], list = posts.filter((p) => !platform || p.platform === platform);
   const shown = [...list].sort((a, b) => (sort === 'best' ? b.ratio - a.ratio : sort === 'weak' ? a.ratio - b.ratio : +new Date(b.posted_at ?? 0) - +new Date(a.posted_at ?? 0))).slice(0, 60);
-  const rank = [...list].sort((a, b) => b.ratio - a.ratio), top = rank.filter((p) => p.ratio >= 1).slice(0, 3), low = rank.slice(-3).filter((p) => p.ratio < 1).reverse();
+  // Each account is judged against its own usual: a Facebook reel with 12 views and an Instagram reel with 2,000 are never put in one race.
+  const nets = [...new Set(list.map((p) => p.platform))], each = (f: (rank: Shown[]) => Shown[]) => nets.flatMap((n) => f(list.filter((p) => p.platform === n).sort((a, b) => b.ratio - a.ratio)));
+  const top = each((r) => r.filter((p) => p.ratio >= 1).slice(0, 2)), low = each((r) => r.slice(-2).filter((p) => p.ratio < 1).reverse());
   const Mini = ({ p }: { p: Shown }) => <button type="button" onClick={() => setOpen(p)} className="flex min-w-0 items-center gap-3 rounded-lg p-2 text-left hover:bg-tint"><span className="h-12 w-10 shrink-0 overflow-hidden rounded-md border border-line bg-tint"><Picture p={p} /></span><span className="min-w-0 flex-1"><span dir="auto" className="line-clamp-1 text-xs text-white/90">{p.title || 'No caption'}</span><span className="text-[11px] text-white/55">{NAME[p.platform] ?? p.platform}, {p.ratio >= 1 ? `${p.ratio.toFixed(1)}x` : `${Math.round(p.ratio * 100)}% of`} typical</span></span></button>;
   return (
     <Card className="mb-4">
-      <CardHead title="Your posts and reels" sub={posts.length ? 'Every post of your connected accounts in these dates. Press one to see why it did well or badly' : 'Nothing was read from your accounts in these dates'} right={canRead ? <ActionButton run={readMyPostsAction}>Read my accounts again</ActionButton> : undefined} />
+      <CardHead title="Your posts and reels" sub={posts.length ? 'Real numbers from Instagram and Facebook (views, likes, comments, shares, saves). Each post is compared with the usual of its own account. Press one to see why it did well or badly' : 'Nothing was read from your accounts in these dates'} right={canRead ? <ActionButton run={readMyPostsAction}>Read my accounts again</ActionButton> : undefined} />
       {(top.length > 0 || low.length > 0) && (
         <div className="grid gap-4 border-b border-line px-5 py-4 md:grid-cols-2">
           <div><h3 className="mb-1 text-xs font-medium text-emerald-300">Did best</h3>{top.map((p) => <Mini key={p.platform + p.external_id} p={p} />)}{!top.length && <p className="text-xs text-white/50">Nothing is above typical yet</p>}</div>
@@ -124,7 +126,7 @@ export function PostsWall({ posts, platform, canRead, canWatch }: { posts: Shown
                   </div>
                   <div className="space-y-1.5 p-3"><p dir="auto" className="line-clamp-2 text-xs leading-snug text-white/85">{p.title || 'No caption'}</p>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] tabular-nums text-white/60">{short(p.views) && <span className="flex items-center gap-1"><Eye className="h-3 w-3" aria-hidden />{short(p.views)}</span>}{short(p.likes) && <span className="flex items-center gap-1"><Heart className="h-3 w-3" aria-hidden />{short(p.likes)}</span>}{short(p.comments) && <span className="flex items-center gap-1"><MessageCircle className="h-3 w-3" aria-hidden />{short(p.comments)}</span>}{day(p.posted_at) && <span>{day(p.posted_at)}</span>}</div>
-                    <Tag tone={tone}>{word}</Tag></div>
+                    <Tag tone={tone}>{word}</Tag><p className="text-[10px] text-white/45">{Math.round(p.ratio * 100)}% of your usual {NAME[p.platform] ?? p.platform} post</p></div>
                 </button>
               </li>
             );

@@ -17,10 +17,12 @@ export const dynamic = 'force-dynamic';
 /** Only the numbers of what you posted. Press a post to see why it did well or badly, and what Seifo saw in the video. */
 export default async function Content({ searchParams }: { searchParams: Promise<{ net?: string } & RangeQuery> }) {
   const u = await openPage('/content'), q = await searchParams, { net } = q, range = rangeOf(q, 30);
+  /** The wall shows every post unless you picked dates: the numbers above follow the last 30 days, but a reel from two months ago is still yours. */
+  const wallRange = q.range || q.from || q.to ? range : rangeOf({}, 'all');
   const wall = ((await sql`with typical as (select platform, percentile_cont(0.5) within group (order by v) m from (select platform, ${VALUE()} v from social_posts) x group by platform)
     select p.platform, p.external_id, p.title, p.url, p.kind, p.posted_at, p.views::int views, p.likes::int likes, p.comments::int comments, p.picture is not null pic,
       case when t.m > 0 then (${VALUE()})::float / t.m else 1 end ratio
-    from social_posts p join typical t on t.platform = p.platform where ${within('p.posted_at', range)} order by p.posted_at desc nulls last limit 200`) as unknown as (Omit<Shown, 'level'>)[]).map((p) => ({ ...p, ratio: Number(p.ratio), level: levelOf(Number(p.ratio)) })) as Shown[];
+    from social_posts p join typical t on t.platform = p.platform where ${within('p.posted_at', wallRange)} order by p.posted_at desc nulls last limit 200`) as unknown as (Omit<Shown, 'level'>)[]).map((p) => ({ ...p, ratio: Number(p.ratio), level: levelOf(Number(p.ratio)) })) as Shown[];
   const [n, was] = await Promise.all([contentStats(range), range.prev ? contentStats({ ...range, ...range.prev }) : Promise.resolve(null)]);
   return (
     <>

@@ -24,7 +24,7 @@ async function answer(r: Response, id: number): Promise<Reply> {
 }
 
 /** `args` may be a function: it gets what the tool says it accepts, for a server that does not write its inputs down anywhere. */
-export async function callTool<T>(url: string, token: string, name: string, args: Record<string, unknown> | ((accepts: Inputs) => Record<string, unknown>) = {}, timeoutMs = 60_000): Promise<T> {
+export async function callTool<T>(url: string, token: string, wanted: string | RegExp[], args: Record<string, unknown> | ((accepts: Inputs) => Record<string, unknown>) = {}, timeoutMs = 60_000): Promise<T> {
   const signal = AbortSignal.timeout(timeoutMs);
   let session = '', version = VERSION;
   const post = (body: object) => fetch(url, {
@@ -37,7 +37,12 @@ export async function callTool<T>(url: string, token: string, name: string, args
   session = hello.headers.get('mcp-session-id') ?? '';
   version = init.result?.protocolVersion ?? VERSION;
   await post({ method: 'notifications/initialized' }).then((r) => r.body?.cancel());
-  if (typeof args === 'function') args = args((await answer(await post({ id: 3, method: 'tools/list' }), 3)).result?.tools?.find((t) => t.name === name)?.inputSchema?.properties ?? {});
+  let name = typeof wanted === 'string' ? wanted : '';
+  if (typeof args === 'function' || !name) {
+    const tools = (await answer(await post({ id: 3, method: 'tools/list' }), 3)).result?.tools ?? [];
+    if (!name) { for (const re of wanted as RegExp[]) { name = tools.find((t) => re.test(t.name))?.name ?? ''; if (name) break; } if (!name) throw new Error(`This service has no tool that finds emails (it has: ${tools.map((t) => t.name).join(', ') || 'none'})`); }
+    if (typeof args === 'function') args = args(tools.find((t) => t.name === name)?.inputSchema?.properties ?? {});
+  }
   const { error, result } = await answer(await post({ id: 2, method: 'tools/call', params: { name, arguments: args } }), 2);
   if (error) throw new Error(error.message);
   const text = (result?.content ?? []).filter((c) => c.type === 'text').map((c) => c.text ?? '');

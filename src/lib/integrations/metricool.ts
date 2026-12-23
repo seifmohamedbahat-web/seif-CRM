@@ -4,7 +4,7 @@ import { callTool } from './mcp';
 import { SERVICES, signinToken } from './signin';
 
 /** The names of the networks, as people write them. */
-export const NETWORK: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn', pinterest: 'Pinterest', threads: 'Threads', bluesky: 'Bluesky', x: 'X' };
+export const NETWORK: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', linkedin: 'LinkedIn', pinterest: 'Pinterest', threads: 'Threads', bluesky: 'Bluesky', x: 'X' };
 
 type Brand = { id: number; label: string; networksData?: Record<string, string | null> };
 const tool = async <T>(name: string, args: Record<string, unknown> = {}) => callTool<T>(SERVICES.metricool.mcp, await signinToken('metricool'), name, args);
@@ -37,7 +37,7 @@ async function numbers(metrics: string[], days: number): Promise<Line[]> {
 const num = (v?: string | null) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Math.round(Number(v)));
 
 /** The free plan has no reach of a Facebook page. Asking for it makes Metricool refuse the followers too. */
-const BY_DAY: Record<string, [followers: string, reach?: string]> = { instagram: ['IGEV01', 'IGEV06'], facebook: ['FBEV17'], tiktok: ['TKEV07', 'TKEV11'] };
+const BY_DAY: Record<string, [followers: string, reach?: string]> = { instagram: ['IGEV01', 'IGEV06'], facebook: ['FBEV17'] };
 /** Followers and reach of every day. */
 export async function daily(network: string, days = 30) {
   const [f, r] = BY_DAY[network];
@@ -57,7 +57,6 @@ const POSTS: Record<string, Codes[]> = {
     { kind: 'reel', id: 'FBRE03', at: 'FBRE02', title: 'FBRE05', url: 'FBRE06', picture: 'FBRE04', views: 'FBRE10', likes: 'FBRE08', reach: 'FBRE11' },
     { kind: 'post', id: 'FBPO04', at: 'FBPO02', title: 'FBPO03', url: 'FBPO06', picture: 'FBPO05', views: 'FBPO11', likes: 'FBPO13', comments: 'FBPO08', shares: 'FBPO14', reach: 'FBPO12' },
   ],
-  tiktok: [{ kind: 'video', id: 'TKPO03', at: 'TKPO02', title: 'TKPO05', url: 'TKPO03', picture: 'TKPO04', views: 'TKPO07', likes: 'TKPO08', comments: 'TKPO09', shares: 'TKPO10', saves: 'TKPO23', reach: 'TKPO11', seconds: 'TKPO06' }],
 };
 /** The posts of the last half year with their numbers. The times come in UTC. */
 export async function posts(network: string, days = 180) {

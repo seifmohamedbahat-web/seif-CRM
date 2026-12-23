@@ -4,7 +4,7 @@
 |---|---|
 | A CRM with everything, a real backend, an admin area | Next.js and Postgres on Supabase, own schema with row security, 5 roles, access requests, activity log |
 | The look of the portfolio | Black background, 20 to 30 % in its blue (`#2563eb`), no gradients |
-| Lead agents without a website | Apify searches on Google Business, Instagram and LinkedIn. Emails from the website, then Apollo, then Tomba |
+| Lead agents without a website | Apify searches on Google Business, Instagram and LinkedIn. Emails from the website, then Apollo, then Scrupp |
 | A demo and a message for each company | Study agent → demo page → copywriter → your yes → Gmail, with a daily cap, unsubscribe, and a stop when somebody answers |
 | Messages from my Instagram | Drafts and a list to send by hand. Bulk automation gets accounts banned, so there is none |
 | Demo, website and full deal on leads, clients, meetings and outreach | Everywhere, with what was paid and the delivery day |

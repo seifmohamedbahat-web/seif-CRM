@@ -6,7 +6,7 @@ import { Field, Tag } from './ui';
 import { useToast } from './toast';
 import { createPostAction, postStatusAction, publishPostAction, updatePostAction } from '@/actions/crm';
 
-const PLATFORMS = ['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'youtube'];
+const PLATFORMS = ['instagram', 'facebook', 'linkedin', 'x', 'youtube'];
 export type PostRow = { id: string; type: string; idea: string; captions: Record<string, string>; script: string | null; media_urls: string[]; platforms: string[]; status: string; scheduled_at: string | null; publish_result: Record<string, string> | null; note: string | null; video_id?: string | null; video?: string | null };
 
 export function NewPost() {

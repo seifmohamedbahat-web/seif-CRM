@@ -12,18 +12,17 @@ import { ownPath } from '../computer';
 import { MIME } from '../media';
 import { isLocal } from '../local';
 import { signedIn } from '../env';
-import { sendToInbox, tiktokStatus } from '../integrations/tiktok';
 import { uploadVideo } from '../integrations/youtube';
 import { googleStatus } from '../integrations/google';
 
-export const PLATFORMS = ['instagram', 'facebook', 'tiktok', 'linkedin', 'x', 'youtube'] as const;
+export const PLATFORMS = ['instagram', 'facebook', 'linkedin', 'x', 'youtube'] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 export async function generateCaptions(idea: string, type: string, platforms: string[], lang: 'ar-eg' | 'en' = 'ar-eg') {
   const s = await getSettings();
   const ai = await askJson<{ captions: Record<string, string>; script?: string }>(
     `You are the social copywriter for ${s.brand.name} (${s.brand.services}). Brand voice: confident, clear, builder-minded, no hype. Language: ${lang === 'ar-eg' ? 'Egyptian Arabic' : 'English'} (keep tech terms in English).
-Return {"captions": { "<platform>": string }, "script": string}. One caption per requested platform, tuned to it (Instagram: hook line + short body + 5-8 hashtags; LinkedIn: professional, no hashtag spam; X: <270 chars; TikTok/YouTube: short + hook). If type is reel, "script" = a 20-30s reel script with beats; otherwise "".
+Return {"captions": { "<platform>": string }, "script": string}. One caption per requested platform, tuned to it (Instagram: hook line + short body + 5-8 hashtags; LinkedIn: professional, no hashtag spam; X: <270 chars; YouTube: short + hook). If type is reel, "script" = a 20-30s reel script with beats; otherwise "".
 Use only what the idea says. Never invent results, numbers, client quotes, features or offers.${lang === 'ar-eg' ? EGYPTIAN : ''}`,
     JSON.stringify({ idea, type, platforms }), 'smart');
   if (ai?.captions) return { captions: ai.captions, script: ai.script ?? '' };
@@ -41,7 +40,6 @@ async function publishFile(pl: Platform, f: { path: string; mime: string }, capt
     const r = await uploadVideo(f.path, f.mime, { title, description: caption });
     return `published:${r.url}${r.privacy === 'public' ? '' : ` (${r.privacy}, change it in YouTube Studio)`}`;
   }
-  if (pl === 'tiktok' && (await tiktokStatus()).connected) { await sendToInbox(f.path, f.mime); return 'sent to your TikTok inbox: open TikTok, paste the caption and press Post'; }
   return 'manual: this account is not connected for video, so copy the caption and post it yourself';
 }
 
@@ -77,7 +75,7 @@ export async function publishPost(id: string, actor: Actor) {
       } else if (pl === 'linkedin' && !media.length && (await linkedinStatus()).connected) {
         const r = await publishLinkedIn(caption);
         result[pl] = `published:${r.id}`;
-      } else if (mc?.networks.includes(pl) && (media[0] || !['instagram', 'youtube', 'tiktok'].includes(pl))) {
+      } else if (mc?.networks.includes(pl) && (media[0] || !['instagram', 'youtube'].includes(pl))) {
         await metricool.schedule(mc, pl, { caption, title: p.idea, media, type: p.type, at });
         result[pl] = 'scheduled via Metricool';
       } else result[pl] = 'manual: copy the caption and post it yourself';

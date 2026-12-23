@@ -407,7 +407,7 @@ export const TOOLS: Tool[] = [
       return { ...dates, ...rest };
     },
   },
-  { def: { name: 'sync_social', description: 'Pull the latest Instagram/Facebook/TikTok numbers into analytics.', parameters: obj({}) }, needs: ['content', 'view'], run: async (_a, u) => syncSocial({ type: 'agent', name: u.name + ' via Seifo' }) },
+  { def: { name: 'sync_social', description: 'Pull the latest Instagram/Facebook numbers into analytics.', parameters: obj({}) }, needs: ['content', 'view'], run: async (_a, u) => syncSocial({ type: 'agent', name: u.name + ' via Seifo' }) },
   { def: { name: 'weekly_report', description: 'Weekly business report in Egyptian Arabic.', parameters: obj({}) }, needs: ['analytics', 'view'], run: async (_a, u) => ({ report: await weeklyReport(can(u.role, 'money', 'full')) }) },
   { def: { name: 'saved_reports', description: 'The weekly and monthly reports and plans that are saved in Reports, newest first, with their dates.', parameters: obj({ kind: S('weekly | monthly'), how_many: { type: 'number' } }, ['kind']) }, needs: ['money', 'full'], run: async (a) => reportsOf(a.kind === 'monthly' ? 'monthly' : 'weekly', Math.min(num(a.how_many, 2), 6)).then((l) => l.map(({ from, to, report, plan }) => ({ from, to, report, plan }))) },
   { def: { name: 'write_report', description: 'Write the report and the plan of this week or month now, and save it in Reports.', parameters: obj({ kind: S('weekly | monthly') }, ['kind']) }, needs: ['money', 'full'], run: async (a) => { const { report, plan } = await writeReport(a.kind === 'monthly' ? 'monthly' : 'weekly'); return { saved: '/reports', report, plan }; } },
@@ -429,7 +429,7 @@ export const TOOLS: Tool[] = [
     },
   },
   {
-    def: { name: 'publish_video', description: 'Publish a video from this computer on the owner\'s connected accounts. The CRM shows Confirm first. TikTok receives it as a draft in the TikTok inbox.', parameters: obj({ video: S('File name or path'), platforms: { type: 'array', items: { type: 'string', enum: ['instagram', 'facebook', 'tiktok', 'youtube'] } }, caption: S('Optional. Empty = the caption written during the analysis'), user_confirmed: { type: 'boolean' } }, ['video', 'platforms']) },
+    def: { name: 'publish_video', description: 'Publish a video from this computer on the owner\'s connected accounts. The CRM shows Confirm first.', parameters: obj({ video: S('File name or path'), platforms: { type: 'array', items: { type: 'string', enum: ['instagram', 'facebook', 'youtube'] } }, caption: S('Optional. Empty = the caption written during the analysis'), user_confirmed: { type: 'boolean' } }, ['video', 'platforms']) },
     needs: ['personal', 'full'],
     run: async (a, u) => {
       if (a.user_confirmed !== true) throw new Error('Needs explicit user confirmation. Ask first.');
@@ -442,7 +442,7 @@ export const TOOLS: Tool[] = [
     },
   },
   {
-    def: { name: 'analyze_my_accounts', description: 'Read the latest posts on the owner\'s Instagram, Facebook, TikTok and YouTube and report what works: typical results, best post, best day, hour and length, and what to post next.', parameters: obj({}) },
+    def: { name: 'analyze_my_accounts', description: 'Read the latest posts on the owner\'s Instagram, Facebook and YouTube and report what works: typical results, best post, best day, hour and length, and what to post next.', parameters: obj({}) },
     needs: ['content', 'full'],
     run: async () => socialReport(),
   },

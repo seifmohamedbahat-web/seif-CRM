@@ -4,7 +4,6 @@ import { logActivity, type Actor } from '../activity';
 import * as meta from '../integrations/meta';
 import * as metricool from '../integrations/metricool';
 import { errMsg } from '../util';
-import { tiktokStats, tiktokStatus } from '../integrations/tiktok';
 import { youtubeStats } from '../integrations/youtube';
 import { googleStatus } from '../integrations/google';
 import { rangeOf, type Range } from '../range';
@@ -25,9 +24,8 @@ export async function syncSocial(actor: Actor): Promise<Record<string, string>> 
     try { const fb = await meta.facebookStats(); if (fb) { await save('facebook', fb); out.facebook = 'ok'; } } catch (e) { out.facebook = errMsg(e); }
   }
   if ((await googleStatus()).connected) try { const y = await youtubeStats(); if (y) { await save('youtube', y); out.youtube = 'ok'; } } catch (e) { out.youtube = errMsg(e); }
-  if ((await tiktokStatus()).connected) try { await save('tiktok', await tiktokStats()); out.tiktok = 'ok'; } catch (e) { out.tiktok = errMsg(e); }
   const mc = await metricool.linked();
-  for (const p of ['instagram', 'facebook', 'tiktok']) if (!out[p] && mc[p]) try {
+  for (const p of ['instagram', 'facebook']) if (!out[p] && mc[p]) try {
     const days = await metricool.daily(p);
     if (days.length) await sql`insert into social_stats ${sql(days.map((d) => ({ platform: p, ...d })))}
       on conflict (platform, date) do update set followers = coalesce(excluded.followers, social_stats.followers), reach = coalesce(excluded.reach, social_stats.reach)`;

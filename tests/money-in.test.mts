@@ -158,28 +158,29 @@ test('Apollo: only people who have a work email, saved once, and the key stays o
   delete process.env.APOLLO_API_KEY;
 });
 
-test('Tomba is asked last, only when the website and Apollo have nothing, and its free searches are not wasted', async () => {
+test('Scrupp is asked last, only when the website and Apollo have nothing, and its free searches are not wasted', async () => {
   const lead = await upsertLead({ name: 'Delta Dent', source: 'manual', website: 'https://www.delta.example' } as never), calls: any[] = [];
   await sql`update companies set website = 'https://www.delta.example' where id = ${lead.id}`;
-  await sql`insert into integrations (provider, secret, meta, status) values ('signin:tomba', ${encrypt(JSON.stringify({ access: 't-1', client: { id: 'c' } }))}, ${sql.json({ key: 'TOMBA_API_KEY', token: 'https://api.tomba.io/v1/oauth/token', until: null })}, 'connected')`;
+  await sql`insert into integrations (provider, secret, meta, status) values ('signin:scrupp', ${encrypt(JSON.stringify({ access: 't-1', client: { id: 'c' } }))}, ${sql.json({ key: 'SCRUPP_API_KEY', token: 'https://app.scrupp.com/oauth/token', until: null })}, 'connected')`;
   await loadStoredKeys(true);
   let page = '<a href="mailto:hello@delta.example">Mail</a>', found: object[] = [];
   globalThis.fetch = (async (u: string, init: RequestInit = {}) => {
     if (String(u).includes('delta.example')) return new Response(page, { headers: { 'content-type': 'text/html' } });
     if (String(u).includes('apollo.io')) return Response.json({ people: [] });
-    assert.equal(String(u), 'https://mcp.tomba.io/mcp'); assert.equal((init.headers as Record<string, string>).authorization, 'Bearer t-1');
+    assert.equal(String(u), 'https://mcp.scrupp.com/sn'); assert.equal((init.headers as Record<string, string>).authorization, 'Bearer t-1');
     const m = JSON.parse(String(init.body)); calls.push(m);
     if (m.method === 'initialize') return Response.json({ id: 1, result: { protocolVersion: '2025-06-18' } });
+    if (m.method === 'tools/list') return Response.json({ id: 3, result: { tools: [{ name: 'verify_email', inputSchema: { properties: {} } }, { name: 'find_decision_makers', inputSchema: { properties: { domain: { type: 'string' }, limit: { type: 'number' } } } }] } });
     if (m.method !== 'tools/call') return new Response(null, { status: 202 });
-    return Response.json({ id: 2, result: { content: [{ type: 'text', text: JSON.stringify({ data: { emails: found } }) }] } });
+    return Response.json({ id: 2, result: { content: [{ type: 'text', text: JSON.stringify({ people: found }) }] } });
   }) as typeof fetch;
   assert.equal(await findEmails(lead.id), 1); assert.equal(calls.length, 0, 'the website had one, so no search was used');
   page = 'nothing here'; process.env.APOLLO_API_KEY = 'k-test'; await sql`delete from contacts where company_id = ${lead.id} and email is not null`;
-  found = [{ email: 'Info@delta.example', type: 'generic', verification: { status: null } }, { email: 'mona@delta.example', full_name: 'Mona Adel', position: 'Owner', type: 'personal', seniority: 'executive', verification: { status: 'valid' } }, { email: 'old@delta.example', verification: { status: 'invalid' } }, { email: 'x@other.example' }];
+  found = [{ email: 'Info@delta.example' }, { email: 'mona@delta.example', name: 'Mona Adel', title: 'Owner', email_status: 'valid' }, { email: 'x@other.example' }];
   assert.equal(await findEmails(lead.id), 2); delete process.env.APOLLO_API_KEY;
-  const [call] = calls.filter((m) => m.method === 'tools/call'); assert.equal(call.params.name, 'domain_search'); assert.equal(call.params.arguments.domain, 'delta.example'); assert.ok(call.params.arguments.limit <= 10, 'one search is ten addresses');
+  const [call] = calls.filter((m) => m.method === 'tools/call'); assert.equal(call.params.name, 'find_decision_makers'); assert.equal(call.params.arguments.domain, 'delta.example'); assert.ok(call.params.arguments.limit <= 5, 'one search is a few people');
   assert.deepEqual((await sql`select name, email, role, email_status, is_primary from contacts where company_id = ${lead.id} and email is not null order by is_primary desc`).map((x) => ({ ...x })), [{ name: 'Mona Adel', email: 'mona@delta.example', role: 'Owner', email_status: 'valid', is_primary: true }, { name: null, email: 'info@delta.example', role: null, email_status: 'unknown', is_primary: false }]);
-  await sql`delete from integrations where provider = 'signin:tomba'`; await loadStoredKeys(true);
+  await sql`delete from integrations where provider = 'signin:scrupp'`; await loadStoredKeys(true);
 });
 
 test('the sign-ins of this computer work only after the owner allows them, and never online', async () => {

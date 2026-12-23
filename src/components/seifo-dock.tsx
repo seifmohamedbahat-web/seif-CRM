@@ -48,6 +48,13 @@ const canLoad = async () => {
   return brands.some((b) => b.brand === 'Google Chrome') && navigator.permissions.query({ name: 'microphone' as PermissionName }).then((p) => p.state === 'granted', () => false);
 };
 
+/** What the ear heard a moment ago, small, above the button. Gone after a few seconds. */
+function Heard() {
+  const [t, setT] = useState('');
+  useEffect(() => { let off: ReturnType<typeof setTimeout>; const f = (e: Event) => { setT(String((e as CustomEvent).detail).trim().slice(-70)); clearTimeout(off); off = setTimeout(() => setT(''), 5000); }; window.addEventListener('seifo:heard', f); return () => { window.removeEventListener('seifo:heard', f); clearTimeout(off); }; }, []);
+  return t ? <p dir="auto" aria-hidden className="pointer-events-none fixed bottom-[calc(var(--tabs)+4rem)] right-4 z-40 max-w-[min(22rem,80vw)] truncate rounded-md border border-line bg-raised px-2.5 py-1 text-xs text-white/60 sm:bottom-[calc(var(--tabs)+4.5rem)] sm:right-6">heard: {t}</p> : null;
+}
+
 /** Always listens for "Hey Seif" and for nothing else. It lets go of the microphone while Seifo talks or a meeting is recorded. On this computer when the browser can, and then no sound leaves it. */
 export function useWake(onWake: (news: boolean) => Promise<boolean>, last = false): [Ear, boolean, () => void] {
   const cb = useRef(onWake);
@@ -69,6 +76,7 @@ export function useWake(onWake: (news: boolean) => Promise<boolean>, last = fals
       failed = 0; setEar('on');
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const said = e.results[i][0].transcript;
+        window.dispatchEvent(new CustomEvent('seifo:heard', { detail: said })); // shown beside the button, so you can see the ear works
         if (stuck(said)) { clearTimeout(pause); try { r.phrases = []; } catch { /* it has none */ } r.abort(); return; } // starts again, and expects nothing this time
         if (heardWakeUp(said)) return fire(true);
         const rest = heardWake(said);
@@ -237,6 +245,7 @@ export function SeifoDock({ ready, voice, rings }: { ready: boolean; /** The voi
           {talk.note && <p className="mt-2.5 text-xs text-amber-200">{talk.note}</p>}
         </section>
       )}
+      <Heard />
       {/* The page of the chat has its own buttons in this place. */}
       <div className={cn(path === '/seifo' ? 'hidden' : 'flex', 'fixed bottom-[calc(var(--tabs)+0.75rem)] right-4 z-40 items-stretch overflow-hidden rounded-lg border border-line2 bg-raised text-sm font-medium sm:bottom-[calc(var(--tabs)+1.25rem)] sm:right-6')}>
         <button onClick={() => { if (talk) return stop(); if (ear === 'blocked') return void allow(); if (ear === 'resting') listen(); void start(); }} title={`${ear === 'resting' ? 'Seifo was called three times and nobody talked, so he listens for his name again in five minutes. Press to talk now. ' : ''}Say “Hey Seif” / «هي سيف» and Seifo answers. “Hey Seif, wake up” reads your news. You can also press here and talk. ${own ? 'The name is heard on this computer. After it, the talk goes to Google.' : 'Your browser listens for the name at Google.'}`} className="flex items-center gap-2 border-r border-line2 px-3 text-xs text-white/70 hover:bg-surface2 hover:text-white">

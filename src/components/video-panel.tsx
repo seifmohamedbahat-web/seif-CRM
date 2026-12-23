@@ -61,8 +61,8 @@ export function VideoPanel({ rows }: { rows: VideoRow[] }) {
   );
 }
 
-const POST_TO = ['instagram', 'facebook', 'tiktok', 'youtube'];
-const LABEL: Record<string, string> = { tiktok: 'TikTok', youtube: 'YouTube' };
+const POST_TO = ['instagram', 'facebook', 'youtube'];
+const LABEL: Record<string, string> = { youtube: 'YouTube' };
 function VideoCard({ r, first }: { r: VideoRow; first: boolean }) {
   const a = r.analysis?.ai;
   const [to, setTo] = useState<string[]>(() => { const best = a?.best_on.filter((p) => POST_TO.includes(p)) ?? []; return best.length ? best : ['instagram']; });

@@ -76,7 +76,7 @@ One model does everything: `gemini-3.5-flash-lite`, on your free Google key. 500
 |---|---|
 | Ask Seifo, Copywriter, Study agent, Reply classifier, Proposals, Meeting notes, Video, Accounts analyst | A free Gemini key |
 | Lead agents (Google Business, Instagram, LinkedIn) | Apify |
-| Emails of a company | Its website first, then Apollo, then Tomba |
+| Emails of a company | Its website first, then Apollo, then Scrupp |
 | Email outreach | Google (your Gmail) or SMTP, and the CRM online |
 | Calendar, Meet, Gmail answers, Drive, Docs, Sheets, YouTube | Google |
 | Posts on Instagram, Facebook and more | Metricool |
@@ -90,7 +90,7 @@ One model does everything: `gemini-3.5-flash-lite`, on your free Google key. 500
 | Google, GitHub, Supabase, Vercel, Namecheap, Cal.com, Fathom, Shopify Partner, impact.com, Trust Wallet | Free, or a free plan |
 | Apify | $5 of credit a month |
 | Apollo | Credits every month |
-| Tomba | 25 searches a month |
+| Scrupp | 100 credits a month |
 | Resend | 3,000 emails a month |
 | Metricool | 20 posts a month |
 | ElevenLabs | 10,000 credits a month |

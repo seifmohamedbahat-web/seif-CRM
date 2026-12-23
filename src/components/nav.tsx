@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { AudioLines, Bell as BellIcon, Bot, BriefcaseBusiness, CalendarClock, ChartColumn, FileBarChart, FileText, Clapperboard, FolderKanban, Globe, History, House, LogOut, Menu, MessageSquare, Phone, PhoneCall, Plug, Receipt, Send, SquareKanban, UserCog, Users, Video, Wallet, X, type LucideIcon } from 'lucide-react';
 import { LogoMark, Wordmark } from './logo';
 import { Back, Jump } from './jump';
+import { Clock } from './clock';
 import { MenuLink } from './menu-link';
 import { Bell } from './bell';
 import { cn } from '@/lib/util';
@@ -67,7 +68,7 @@ export function Sidebar({ groups, user, logout, bell, warm }: { /** On the lapto
     <>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[240px] border-r border-line bg-side lg:block">{body}</aside>
       <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-brand bg-bg px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:ml-[240px] lg:px-8">
-        <div className="flex items-center gap-2"><Back /><div className="lg:hidden"><Wordmark /></div></div>
+        <div className="flex items-center gap-3"><Back /><div className="lg:hidden"><Wordmark /></div><Clock /></div>
         <div className="flex items-center gap-2">
           <Jump items={all.map((i) => ({ href: i.href, label: i.label }))} />
           {bell && <Bell />}

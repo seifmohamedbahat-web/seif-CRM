@@ -5,7 +5,6 @@ import { ConnPayments } from '@/components/connector-pay';
 import { can } from '@/lib/rbac';
 import { googleConfigured, googleFile } from '@/lib/integrations/google';
 import { linkedinConfigured, linkedinRedirect } from '@/lib/integrations/linkedin';
-import { tiktokConfigured, tiktokRedirect } from '@/lib/integrations/tiktok';
 import { appUrl, env, fromEnv, signins } from '@/lib/env';
 import { isLocal, publicUrl } from '@/lib/local';
 import { creds } from '@/lib/integrations/meta';
@@ -40,7 +39,7 @@ export default async function Connectors({ searchParams }: { searchParams: Promi
           <Card key={g}>
             <CardHead title={g} />
             <ul className="divide-y divide-line">
-              {items!.map((c) => <ConnRow key={c.id} c={c} below={history && <ConnPayments id={c.id} name={c.name} history={history[c.id] ?? []} />} extra={!own && OWN_SIGNIN.has(c.id) ? <span className="self-center text-xs text-white/60">Only the owner signs in here</span> : c.id === 'wallet' ? <WalletBox wallets={wallets} /> : isLocal() && (c.id === 'github_hq' || c.id === 'vercel') && !['GITHUB_TOKEN_HQ', 'VERCEL_TOKEN'].some((k) => c.env.includes(k) && (fromEnv(k) || isStored(k))) ? <SigninButton which={c.id === 'vercel' ? 'vercel' : 'github'} on={signins()[c.id === 'vercel' ? 'vercel' : 'github']} /> : c.id === 'google' && !googleConfigured() && googleFile() ? <GoogleFileButton /> : c.id === 'google' && googleConfigured() ? <OauthLink to="google" name="Google" on={c.configured} ended={c.ended} /> : c.id === 'tiktok' && tiktokConfigured() ? <OauthLink to="tiktok" name="TikTok" on={c.configured} /> : c.id === 'linkedin' && linkedinConfigured() ? <OauthLink to="linkedin" name="LinkedIn" on={c.configured} ended={c.ended} /> : undefined} />)}
+              {items!.map((c) => <ConnRow key={c.id} c={c} below={history && <ConnPayments id={c.id} name={c.name} history={history[c.id] ?? []} />} extra={!own && OWN_SIGNIN.has(c.id) ? <span className="self-center text-xs text-white/60">Only the owner signs in here</span> : c.id === 'wallet' ? <WalletBox wallets={wallets} /> : isLocal() && (c.id === 'github_hq' || c.id === 'vercel') && !['GITHUB_TOKEN_HQ', 'VERCEL_TOKEN'].some((k) => c.env.includes(k) && (fromEnv(k) || isStored(k))) ? <SigninButton which={c.id === 'vercel' ? 'vercel' : 'github'} on={signins()[c.id === 'vercel' ? 'vercel' : 'github']} /> : c.id === 'google' && !googleConfigured() && googleFile() ? <GoogleFileButton /> : c.id === 'google' && googleConfigured() ? <OauthLink to="google" name="Google" on={c.configured} ended={c.ended} /> : c.id === 'linkedin' && linkedinConfigured() ? <OauthLink to="linkedin" name="LinkedIn" on={c.configured} ended={c.ended} /> : undefined} />)}
             </ul>
           </Card>
         ))}
@@ -51,7 +50,7 @@ export default async function Connectors({ searchParams }: { searchParams: Promi
         <Card>
           <CardHead title="Webhook URLs" sub="Paste these into the other services" />
           <dl className="divide-y divide-line text-sm">
-            {[['Replies from another mail tool', `${publicUrl()}/api/webhooks/reply`, 'Header x-webhook-secret = REPLY_WEBHOOK_SECRET · body {from, subject, body}'], ['Cal.com bookings', `${publicUrl()}/api/webhooks/cal`, 'Secret = CAL_WEBHOOK_SECRET'], ['Google OAuth redirect URI', `${appUrl()}/api/google/callback`, 'Add to your Google Cloud OAuth client'], ['TikTok redirect address', tiktokRedirect(), 'Add to your TikTok app under Login Kit'], ['LinkedIn redirect URL', linkedinRedirect(), 'Add to your LinkedIn app, Auth tab'], ['Daily cron', `${publicUrl()}/api/cron/daily?stage=all`, env('CRON_SECRET') ? 'Authorization: Bearer CRON_SECRET (Vercel adds it automatically)' : 'Set CRON_SECRET first']].map(([t, u, n]) => (
+            {[['Replies from another mail tool', `${publicUrl()}/api/webhooks/reply`, 'Header x-webhook-secret = REPLY_WEBHOOK_SECRET · body {from, subject, body}'], ['Cal.com bookings', `${publicUrl()}/api/webhooks/cal`, 'Secret = CAL_WEBHOOK_SECRET'], ['Google OAuth redirect URI', `${appUrl()}/api/google/callback`, 'Add to your Google Cloud OAuth client'], ['LinkedIn redirect URL', linkedinRedirect(), 'Add to your LinkedIn app, Auth tab'], ['Daily cron', `${publicUrl()}/api/cron/daily?stage=all`, env('CRON_SECRET') ? 'Authorization: Bearer CRON_SECRET (Vercel adds it automatically)' : 'Set CRON_SECRET first']].map(([t, u, n]) => (
               <div key={t} className="px-5 py-3.5"><dt className="text-xs font-semibold text-white/70">{t}</dt><dd className="mt-1.5"><code className="break-all font-mono text-xs text-brand-400" dir="ltr">{u}</code><p className="mt-1 text-xs text-white/60">{n}</p></dd></div>
             ))}
           </dl>

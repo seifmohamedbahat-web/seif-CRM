@@ -28,14 +28,14 @@ test('every connector has a logo, and every logo is there', async () => {
   for (const c of await connectorRows()) assert.ok(LOGOS[c.id], `${c.id} has no logo`);
   for (const [id, file] of Object.entries(LOGOS)) if (file.includes('.')) assert.ok(existsSync(`public/logos/${file}`), `${id}: ${file}`);
 });
-test('Hunter has a free replacement that needs only a sign-in', async () => {
-  const c = (await connectorRows()).find((x) => x.id === 'tomba')!; assert.match(c.free, /every month/); assert.equal(c.signin?.id, 'tomba'); assert.deepEqual(c.keys, []);
+test('Scrupp is the free finder of company emails that needs only a sign-in', async () => {
+  const c = (await connectorRows()).find((x) => x.id === 'scrupp')!; assert.match(c.free, /every month/); assert.equal(c.signin?.id, 'scrupp'); assert.deepEqual(c.keys, []);
 });
 test('Instagram and Facebook that are linked in Metricool count as connected, and no developer app is asked for', async () => {
   const { encrypt } = await import('../src/lib/crypto'), { loadStoredKeys } = await import('../src/lib/stored-keys');
   await sql`insert into integrations (provider, secret, meta, status) values ('signin:metricool', ${encrypt('{}')}, ${sql.json({ key: 'METRICOOL', until: null, brand: '7', linked: { instagram: 'seif.shop', facebook: '870' } })}, 'connected')`; await loadStoredKeys(true);
   const rows = await connectorRows(), row = (id: string) => rows.find((c) => c.id === id)!;
-  assert.equal(row('meta').configured, true); assert.match(row('meta').detail, /Metricool.*@seif\.shop.*Facebook/); assert.equal(row('tiktok').configured, false); assert.match(row('tiktok').detail, /inside Metricool/); assert.match(row('metricool').detail, /Instagram, Facebook/);
+  assert.equal(row('meta').configured, true); assert.match(row('meta').detail, /Metricool.*@seif\.shop.*Facebook/); assert.equal(rows.some((r) => r.id === 'tiktok'), false, 'TikTok is not a connector any more'); assert.match(row('metricool').detail, /Instagram, Facebook/);
   await sql`delete from integrations where provider = 'signin:metricool'`; await loadStoredKeys(true); assert.equal((await connectorRows()).find((c) => c.id === 'meta')!.configured, false);
 });
 test('Cal.com is only connected when bookings can really come', async () => {

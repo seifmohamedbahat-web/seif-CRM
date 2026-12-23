@@ -5,7 +5,7 @@ import { monthOf, reportsOf, span, weeksIn, weekOf, type Report } from '@/lib/re
 import { getSettings } from '@/lib/settings';
 import { fmtDate } from '@/lib/util';
 import { Card, PageHeader } from '@/components/ui';
-import { WriteReport } from '@/components/report-ui';
+import { ExportLinks, WriteReport } from '@/components/report-ui';
 
 export const metadata = { title: 'Reports' };
 export const dynamic = 'force-dynamic';
@@ -16,7 +16,7 @@ const Open = ({ title, dates, r, empty, first }: { title: string; dates: string;
     <div className="grid gap-5 px-5 pb-5 lg:grid-cols-[3fr_2fr]">
       <div><h4 className="text-xs font-medium text-white/60">Report</h4><p dir="auto" className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-white/85">{r.report}</p></div>
       <div className="rounded-xl border border-brand/40 p-4"><h4 className="text-xs font-medium text-brand-400">Plan for the next {r.kind === 'weekly' ? 'week' : 'month'}</h4><ol className="mt-2 list-decimal space-y-2 px-5 text-sm leading-relaxed text-white/85">{r.plan.map((p, i) => <li key={i} dir="auto">{p}</li>)}</ol></div>
-      <p className="text-xs text-muted lg:col-span-2">Written {fmtDate(r.made)}</p>
+      <div className="flex flex-wrap items-center gap-3 lg:col-span-2"><p className="mr-auto text-xs text-muted">Written {fmtDate(r.made)}</p><ExportLinks kind={r.kind} from={r.from} /></div>
     </div>
   </details>
 ) : <div className="flex items-center gap-3 border-t border-line px-5 py-3.5"><span className="w-28 shrink-0 text-sm text-white/60">{title}</span><span className="flex-1 text-xs text-white/50">{dates}</span><span className="text-xs text-white/50">{empty}</span></div>);
@@ -27,7 +27,7 @@ export default async function Reports() {
   const months = [...new Set([today.slice(0, 7), now.month, ...weekly.map((r) => r.to.slice(0, 7)), ...monthly.map((r) => r.from.slice(0, 7))])].sort().reverse(), newest = weekly[0]?.from;
   return (
     <>
-      <PageHeader title="Reports" sub={`Seifo writes them by itself: every Thursday night the week and a plan for the next one, on day 1 the whole month. Then it calls you at ${s.calls.weekly.at} and ${s.calls.monthly.at}.`} actions={<div className="flex flex-wrap gap-2"><WriteReport kind="weekly">Write this week now</WriteReport><WriteReport kind="monthly" ghost>Write this month now</WriteReport></div>} />
+      <PageHeader title="Reports" sub={`Seifo writes them by itself: every Thursday night the week and a plan for the next one, on day 1 the whole month. Then it calls you at ${s.calls.weekly.at} and ${s.calls.monthly.at}.`} actions={<div className="flex flex-wrap gap-2"><WriteReport kind="weekly">Write this week now</WriteReport><WriteReport kind="monthly" ghost>Write this month now</WriteReport><ExportLinks label="All reports" /></div>} />
       <div className="space-y-4">
         {months.map((m) => { const p = monthOf(`${m}-01`), r = monthly.find((x) => x.from === p.from); return (
           <Card key={m}>

@@ -27,15 +27,6 @@ Metricool → connect your networks there (Instagram needs a Professional accoun
 
 A file has to have a public address for Metricool. For videos that are only on your laptop you can post by hand, or use your own Meta app: the steps are under the list in Connectors. Your own accounts work in the app's *Development* mode without a review.
 
-## 4. TikTok
-Quickest: connect TikTok inside Metricool. Or with your own app:
-
-1. https://developers.tiktok.com/apps → create an app. Add **Login Kit**, **Display API** and **Content Posting API**.
-2. Login Kit: choose **Desktop** for the CRM on your computer (**Web** for the online one) and add the redirect address shown in Connectors.
-3. While TikTok has not reviewed the app, use its **Sandbox** and add your own TikTok account there as a target user.
-4. Connectors → **TikTok** → paste the client key and secret → **Sign in**.
-
-A video you publish goes to your TikTok inbox as a draft. You open TikTok, add the caption and post it.
 
 ## 5. LinkedIn
 1. linkedin.com/developers/apps → Create app. LinkedIn asks for a company page to attach it to.
@@ -48,7 +39,7 @@ It can post to your profile. LinkedIn does not let apps send private messages, s
 ## 6. Leads
 - **Apify**: Sign in. $5 of credit every month for the lead agents.
 - **Apollo**: Sign in. On a lead with its own website press **Find emails**. Each email found costs one Apollo credit.
-- **Tomba**: Sign in. It finds the emails of a company from its website, 25 searches a month. It is asked only when the website and Apollo have none.
+- **Scrupp**: Sign in. It finds the emails of a company from its website, 100 credits a month. It is asked only when the website and Apollo have none.
 
 ## 7. Email
 **Cold emails to leads** go out from your own Gmail. Two things are needed: Google connected and the CRM online, so the demo and unsubscribe links open for other people. The CRM sends up to the daily cap (Brand and site), reads the answers before every run, and stops writing to anyone who answered, unsubscribed or has a dead address.

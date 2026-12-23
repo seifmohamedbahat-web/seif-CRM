@@ -24,7 +24,6 @@ const { readAnalysis, watch, postFromVideo } = await import('../src/lib/agents/v
 const { publishPost } = await import('../src/lib/agents/content');
 const { socialReport } = await import('../src/lib/agents/social');
 const { runTool, toolsFor, confirmLabel } = await import('../src/lib/agents/tools');
-const { authUrl, pieces, exchangeCode } = await import('../src/lib/integrations/tiktok');
 const { isoSeconds } = await import('../src/lib/integrations/youtube');
 
 let db: PGlite, server: PGLiteSocketServer;
@@ -133,23 +132,22 @@ test('Gemini gets the file, its answer is cleaned, and the copy at Google is del
   process.env.GEMINI_API_KEY = 'g'; sent.length = 0;
   answer = (u, i) => u.includes('/upload/v1beta/files') ? new Response('{}', { headers: { 'x-goog-upload-url': 'https://up.example/1' } })
     : u === 'https://up.example/1' ? Response.json({ file: { name: 'files/1', uri: 'https://g/files/1', state: 'ACTIVE' } })
-    : u.includes(':generateContent') ? Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ summary: 'متجر', score: 14, hook: { score: 6, what: 'w', better: 'b' }, fixes: [{ at: '0:02', problem: 'p', fix: 'f' }, { at: 1 }], captions: { instagram: 'كابشن', myspace: 'x' }, best_on: ['TikTok', 'myspace'], title: 'T' }) }] } }] })
+    : u.includes(':generateContent') ? Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ summary: 'متجر', score: 14, hook: { score: 6, what: 'w', better: 'b' }, fixes: [{ at: '0:02', problem: 'p', fix: 'f' }, { at: 1 }], captions: { instagram: 'كابشن', myspace: 'x' }, best_on: ['YouTube', 'myspace'], title: 'T' }) }] } }] })
     : i.method === 'DELETE' ? new Response('{}') : undefined;
   const [v] = await sql`select id, path from videos`;
   await watch(v.id, v.path, 'shop.mp4');
   answer = () => undefined; delete process.env.GEMINI_API_KEY;
   const { ai } = (await sql`select analysis from videos`)[0].analysis;
-  assert.deepEqual([ai.score, ai.heard, ai.best_on, Object.keys(ai.captions), ai.fixes.length], [10, true, ['tiktok'], ['instagram'], 1]);
+  assert.deepEqual([ai.score, ai.heard, ai.best_on, Object.keys(ai.captions), ai.fixes.length], [10, true, ['youtube'], ['instagram'], 1]);
   assert.ok(sent.some((s) => s.method === 'DELETE' && s.url.endsWith('files/1')));
   assert.ok(sent.every((s) => !s.url.includes('key=')), 'the key never goes in an address');
   assert.throws(() => readAnalysis('sorry', 'x', false), /could not read/);
 });
 
-test('publishing a video: Instagram and YouTube go live, TikTok gets a draft, and a second press posts nothing twice', async () => {
-  await sql`insert into integrations (provider, secret, meta, status) values ('meta', ${encrypt('t')}, ${sql.json({ pageId: 'p', igUserId: 'ig' })}, 'connected'), ('google', ${encrypt('r')}, ${sql.json({ email: 'a@b.c' })}, 'connected'),
-    ('tiktok', ${encrypt(JSON.stringify({ access: 'a', refresh: 'r', until: Date.now() + 1e6 }))}, ${sql.json({ name: 'S' })}, 'connected')`;
+test('publishing a video: Instagram and YouTube go live, and a second press posts nothing twice', async () => {
+  await sql`insert into integrations (provider, secret, meta, status) values ('meta', ${encrypt('t')}, ${sql.json({ pageId: 'p', igUserId: 'ig' })}, 'connected'), ('google', ${encrypt('r')}, ${sql.json({ email: 'a@b.c' })}, 'connected')`;
   const [v] = await sql`select id from videos`;
-  const id = await postFromVideo(v.id, ['instagram', 'youtube', 'tiktok'], 'Seif');
+  const id = await postFromVideo(v.id, ['instagram', 'youtube'], 'Seif');
   await assert.rejects(publishPost(id, { type: 'user', name: 'x' }), /Only approved/);
   await sql`update posts set status = 'approved' where id = ${id}`;
   sent.length = 0;
@@ -160,28 +158,16 @@ test('publishing a video: Instagram and YouTube go live, TikTok gets a draft, an
     : u.includes('fields=status_code') ? Response.json({ status_code: 'FINISHED' })
     : u.includes('/upload/youtube/') ? new Response('', { headers: { location: 'https://www.googleapis.com/up/1' } })
     : u.endsWith('/up/1') ? Response.json({ id: 'yt1', status: { privacyStatus: 'private' } })
-    : u.includes('/inbox/video/init/') ? Response.json({ data: { publish_id: 'p1', upload_url: 'https://open-upload.tiktokapis.com/1' }, error: { code: 'ok' } })
-    : u.includes('open-upload') ? new Response('', { status: 201 }) : undefined;
+    : undefined;
   const r = await publishPost(id, { type: 'user', name: 'Seif' });
   assert.equal(r.instagram, 'published:reel1');
   assert.match(r.youtube, /youtu\.be\/yt1 \(private/);
-  assert.match(r.tiktok, /^sent to your TikTok inbox/);
-  assert.equal((await sql`select status from posts where id = ${id}`)[0].status, 'approved'); // TikTok still needs a tap
+  assert.equal((await sql`select status from posts where id = ${id}`)[0].status, 'published');
   const before = sent.length;
-  assert.deepEqual(await publishPost(id, { type: 'user', name: 'Seif' }), r);
+  await assert.rejects(publishPost(id, { type: 'user', name: 'Seif' }), /Only approved/);
   assert.equal(sent.length, before);
   assert.ok(confirmLabel('publish_video'));
   assert.ok(!toolsFor('content').some((t) => /_video$/.test(t.def.name)), 'files on the computer are for the owner only');
-});
-
-test('TikTok: PKCE on this computer, and big files are cut the way TikTok asks', async () => {
-  const u = new URL(authUrl('s', 'verifier'));
-  assert.match(u.searchParams.get('code_challenge')!, /^[0-9a-f]{64}$/);
-  assert.deepEqual(pieces(50_000_123).map((p) => p.to - p.from), [1e7, 1e7, 1e7, 1e7, 10_000_123]);
-  assert.equal(pieces(4_000_000).length, 1);
-  answer = (x) => (x.includes('/oauth/token/') ? Response.json({ error: 'invalid_grant', error_description: 'Code expired' }) : undefined);
-  await assert.rejects(exchangeCode('c', 'v'), /Code expired/);
-  assert.equal(isoSeconds('PT1M5S'), 65);
 });
 
 test('the accounts report reads every account, and one broken account does not hide the others', async () => {
@@ -192,8 +178,7 @@ test('the accounts report reads every account, and one broken account does not h
     : u.includes('/youtube/v3/channels') ? Response.json({ items: [] }) : undefined;
   const r = await socialReport();
   assert.equal(r.synced.instagram, '1 posts'); assert.match(r.synced.facebook, /^failed: 401/); assert.equal(r.synced.youtube, '0 posts');
-  const t = r.accounts.find((a) => a.platform === 'tiktok')!;
-  assert.deepEqual([t.posts, t.typical, t.unit, t.length], [6, 550, 'views', 'up to 15 s']);
+  assert.equal(r.accounts.some((a) => a.platform === 'tiktok'), false); assert.equal(isoSeconds('PT1M5S'), 65);
   assert.equal(r.accounts.find((a) => a.platform === 'instagram')!.unit, 'likes and comments');
 });
 

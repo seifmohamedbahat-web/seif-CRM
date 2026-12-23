@@ -17,7 +17,7 @@ export const SERVICES = {
   elevenlabs: { name: 'ElevenLabs', key: 'ELEVENLABS_API_KEY', about: about('api.us.elevenlabs.io'), scope: 'text_to_speech user_read', card: true },
   apify: { name: 'Apify', key: 'APIFY_TOKEN', about: about('mcp.apify.com'), scope: 'full_api_access' },
   apollo: { name: 'Apollo', key: 'APOLLO_API_KEY', about: about('mcp.apollo.io'), scope: 'read_user_profile app_scopes mcp_scope people_match mixed_people_api_search', mcp: 'https://mcp.apollo.io/mcp' },
-  tomba: { name: 'Tomba', key: 'TOMBA_API_KEY', about: about('mcp.tomba.io'), scope: 'search account', mcp: 'https://mcp.tomba.io/mcp' },
+  scrupp: { name: 'Scrupp', key: 'SCRUPP_API_KEY', about: about('app.scrupp.com'), scope: 'scrupp', mcp: 'https://mcp.scrupp.com/sn' },
   cal: { name: 'Cal.com', key: 'CAL_API_KEY', about: about('mcp.cal.com'), scope: 'PROFILE_READ BOOKING_READ EVENT_TYPE_READ', mcp: 'https://mcp.cal.com/mcp', card: true },
   resend: { name: 'Resend', key: 'RESEND_API_KEY', about: about('api.resend.com'), scope: 'emails:send' },
   metricool: { name: 'Metricool', key: 'METRICOOL', about: about('ai.metricool.com'), scope: 'mcp:read mcp:write', mcp: 'https://ai.metricool.com/mcp' },

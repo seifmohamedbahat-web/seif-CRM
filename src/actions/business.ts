@@ -8,6 +8,7 @@ import { payConnector } from '@/lib/connector-costs';
 import { publicUrl } from '@/lib/local';
 import { saveTalk } from '@/lib/phone-calls';
 import { syncPosts } from '@/lib/agents/social';
+import { analyzePost } from '@/lib/post-analysis';
 import { safe } from './safe';
 
 const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -40,4 +41,8 @@ export async function saveTalkAction(turns: { role: 'user' | 'assistant'; conten
 }
 export async function readMyPostsAction() {
   return safe(async () => { await requireAccess('content', 'full'); const r = await syncPosts(); revalidatePath('/content'); return r; }, 'Read your posts again');
+}
+
+export async function analyzePostAction(platform: string, id: string) {
+  return safe(async () => { await requireAccess('content'); return analyzePost(platform, id); });
 }

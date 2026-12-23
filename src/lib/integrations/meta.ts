@@ -4,7 +4,7 @@ import { decrypt, encrypt } from '../crypto';
 import { openAsBlob } from 'node:fs';
 import { jfetch } from './http';
 
-const G = process.env.META_GRAPH_BASE || 'https://graph.facebook.com/v27.0';
+export const G = process.env.META_GRAPH_BASE || 'https://graph.facebook.com/v27.0';
 
 export type MetaCreds = { token: string; igUserId: string; pageId: string; pageName?: string; igUsername?: string; source: 'env' | 'wizard' };
 

@@ -131,11 +131,12 @@ export async function chat(o: ChatOpts): Promise<ChatResult> {
 
 export type Part = { text?: string; inlineData?: { mimeType: string; data: string }; fileData?: { fileUri: string; mimeType: string } };
 /** Gemini's own address, for what the chat above cannot carry: sound, pictures and video. */
-export function gemini(parts: Part[], o: { models?: string[]; config?: object; limitMs?: number; /** Somebody waits: after this many milliseconds the spare is asked too. */ hurryMs?: number } = {}): Promise<{ parts: Part[]; text: string; model: string }> {
+export function gemini(parts: Part[], o: { models?: string[]; config?: object; /** Tools of Gemini itself, like Google Search. */ tools?: object[]; limitMs?: number; /** Somebody waits: after this many milliseconds the spare is asked too. */ hurryMs?: number } = {}): Promise<{ parts: Part[]; text: string; model: string; sources: { title: string; url: string }[] }> {
   return askInLine((o.models ?? [MODEL, SPARE]).map(G), async (u) => {
-    const j = await post(u, `https://generativelanguage.googleapis.com/v1beta/models/${u.model}:generateContent`, { contents: [{ role: 'user', parts }], ...(o.config ? { generationConfig: o.config } : {}) }, o.limitMs ?? 60_000);
+    const j = await post(u, `https://generativelanguage.googleapis.com/v1beta/models/${u.model}:generateContent`, { contents: [{ role: 'user', parts }], ...(o.tools ? { tools: o.tools } : {}), ...(o.config ? { generationConfig: o.config } : {}) }, o.limitMs ?? 60_000);
     const out = (j.candidates?.[0]?.content?.parts ?? []) as Part[];
-    return { parts: out, text: out.map((p) => p.text ?? '').join('').trim(), model: u.model };
+    const chunks = (j.candidates?.[0]?.groundingMetadata?.groundingChunks ?? []) as { web?: { uri?: string; title?: string } }[];
+    return { parts: out, text: out.map((p) => p.text ?? '').join('').trim(), model: u.model, sources: chunks.filter((c) => c.web?.uri).map((c) => ({ title: String(c.web!.title ?? ''), url: String(c.web!.uri) })) };
   }, { hurry: o.hurryMs ?? NEVER, pauses: [1500, 4000] });
 }
 

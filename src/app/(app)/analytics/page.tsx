@@ -6,6 +6,8 @@ import { can, type Role } from '@/lib/rbac';
 import { OPENS } from '@/lib/menu';
 import { has } from '@/lib/env';
 import { metaConfigured } from '@/lib/integrations/meta';
+import { facebookInsights, FB_NUMBERS, instagramInsights, IG_NUMBERS } from '@/lib/integrations/meta-insights';
+import { metaCompare } from '@/lib/stats-meta';
 import { consultationPoints, consultationStats } from '@/lib/consultations';
 import { bySource } from '@/lib/income';
 import { SERIES } from '@/lib/palette';
@@ -23,7 +25,7 @@ import { cn, fmtDate, money, sums } from '@/lib/util';
 export const metadata = { title: 'Analytics' };
 export const dynamic = 'force-dynamic';
 
-const TABS = { overview: 'Overview', outreach: 'Outreach', money: 'Money', meetings: 'Meetings and calls', content: 'Content', agents: 'Agents' } as const;
+const TABS = { overview: 'Overview', outreach: 'Outreach', money: 'Money', meetings: 'Meetings and calls', content: 'Content', meta: 'Instagram and Facebook', agents: 'Agents' } as const;
 type Tab = keyof typeof TABS;
 /** Sales sees the outreach part and finance the money part, on the overview too. */
 const sees = (r: Role) => ({ leads: can(r, 'leads'), mail: can(r, 'messages'), money: can(r, 'money', 'full'), content: can(r, 'content'), agents: can(r, 'agents', 'full'), calls: OPENS['/consultations'](r) });
@@ -37,11 +39,11 @@ const than = (r: ReturnType<typeof rangeOf>) => (r.prev ? `${nice(r.prev.from)} 
 
 export default async function Analytics({ searchParams }: { searchParams: Promise<RangeQuery & { tab?: string }> }) {
   const u = await openPage('/analytics'), sp = await searchParams, see = sees(u.role);
-  const open: Record<Tab, boolean> = { overview: true, outreach: see.mail, money: see.money, meetings: see.mail || see.money, content: see.content, agents: see.agents };
+  const open: Record<Tab, boolean> = { overview: true, outreach: see.mail, money: see.money, meetings: see.mail || see.money, content: see.content, meta: see.content, agents: see.agents };
   const tabs = (Object.keys(TABS) as Tab[]).filter((t) => open[t]);
   const tab = tabs.find((t) => t === sp.tab) ?? 'overview', range = rangeOf(sp, 30);
   const href = (t: Tab) => { const p = new URLSearchParams(); if (t !== 'overview') p.set('tab', t); for (const k of ['range', 'from', 'to'] as const) if (typeof sp[k] === 'string') p.set(k, sp[k]); return `/analytics?${p}`; };
-  const body = { overview: () => <Overview range={range} see={see} />, outreach: () => <Outreach range={range} />, money: () => <Money range={range} />, meetings: () => <Meetings range={range} see={see} />, content: () => <Content range={range} />, agents: () => <Agents range={range} /> }[tab]();
+  const body = { overview: () => <Overview range={range} see={see} />, outreach: () => <Outreach range={range} />, money: () => <Money range={range} />, meetings: () => <Meetings range={range} see={see} />, content: () => <Content range={range} />, meta: () => <MetaTab range={range} />, agents: () => <Agents range={range} /> }[tab]();
   return (
     <>
       <PageHeader title="Analytics" sub="Every number of the CRM, for the dates you choose. The small percentage says how it changed against the days before." actions={tab === 'content' ? <SyncSocial /> : undefined} />
@@ -182,6 +184,51 @@ async function Content({ range }: P) {
         {!c.top.length ? <Empty title="No posts in these dates" sub="Open Content and press Read my accounts." /> : <div className="overflow-x-auto"><table className="w-full min-w-[560px]"><thead><tr className="border-b border-line"><th className="th">Post</th><th className="th">Network</th><th className="th text-right">Views</th><th className="th text-right">Likes</th><th className="th text-right">Comments</th><th className="th">Date</th></tr></thead>
           <tbody className="divide-y divide-line">{c.top.map((p, i) => <tr key={i}><td dir="auto" className="td max-w-[280px] truncate">{p.url ? <a href={p.url} target="_blank" rel="noreferrer" className="hover:text-brand-400">{p.title || 'Open'}</a> : p.title}</td><td className="td">{word(p.platform)}</td>{[p.views, p.likes, p.comments].map((n, k) => <td key={k} className="td text-right tabular-nums">{n?.toLocaleString('en-US') ?? '—'}</td>)}<td className="td whitespace-nowrap text-xs text-white/60">{fmtDate(p.posted_at)}</td></tr>)}</tbody></table></div>}
       </Card>
+    </>
+  );
+}
+
+const n = (v: number | null) => (v === null ? 'n/a' : v.toLocaleString('en-US'));
+const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 1000) / 10}%` : 'n/a');
+/** Both Meta accounts in one place: what Meta says (live), then what your own posts say (from the CRM). */
+async function MetaTab({ range }: P) {
+  const [ig, fb, cmp] = await Promise.all([instagramInsights(range.from, range.to).catch(() => null), facebookInsights(range.from, range.to).catch(() => null), metaCompare(range)]);
+  const a = cmp.instagram, b = cmp.facebook, read = (x: { name: string; value: number | null }[] | undefined, k: string) => x?.find((v) => v.name === k)?.value ?? null;
+  const rate = (p: typeof a) => pct(p.likes + p.comments + p.shares + p.saves, p.views);
+  return (
+    <>
+      {!ig && !fb && <Card><div className="p-5 text-sm text-white/70">Meta is not connected, so the live numbers are missing. The numbers from your saved posts are below. Connect Instagram and Facebook in <Link href="/settings/connectors" className="underline">Connectors</Link>.</div></Card>}
+      {ig && (
+        <>
+          <Stats>
+            <Stat label="Instagram: people reached" value={n(read(ig.numbers, 'reach'))} hint={`Last ${ig.days} days`} /><Stat label="Profile visits" value={n(read(ig.numbers, 'profile_views'))} hint="People who opened your profile" />
+            <Stat label="People who did something" value={n(read(ig.numbers, 'accounts_engaged'))} hint="Liked, commented, shared, saved or tapped" /><Stat label="Taps on your link" value={n(read(ig.numbers, 'website_clicks'))} hint="From your profile to your site" />
+          </Stats>
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <Card><CardHead title="Instagram, what people did" sub={`Last ${ig.days} days`} /><div className="p-5"><Rows empty="Meta did not give these numbers. Reconnect Meta with the insights permission." rows={ig.numbers.filter((x) => x.value !== null && ['total_interactions', 'likes', 'comments', 'shares', 'saves', 'replies'].includes(x.name)).map((x) => ({ name: IG_NUMBERS[x.name as keyof typeof IG_NUMBERS], value: x.value ?? 0 }))} /></div></Card>
+            <Card><CardHead title="Reach each day" sub="People who saw your content" /><div className="p-5">{ig.series.length ? <Columns label="Instagram reach each day" points={ig.series.map((s) => ({ key: s.day, label: nice(s.day, false), values: { reach: s.value } }))} series={[{ key: 'reach', name: 'Reach' }]} /> : <p className="py-6 text-center text-xs text-white/60">No daily numbers from Meta yet</p>}</div></Card>
+            <Card><CardHead title="Who follows you: age" sub="Instagram" /><div className="p-5"><Rows empty="Meta shows this only for accounts with 100 followers or more" rows={ig.audience.age} /></div></Card>
+            <Card><CardHead title="Who follows you: gender" sub="Instagram" /><div className="p-5"><Rows empty="Meta shows this only for accounts with 100 followers or more" rows={ig.audience.gender.map((g) => ({ ...g, name: g.name === 'F' ? 'Women' : g.name === 'M' ? 'Men' : 'Not said' }))} /></div></Card>
+            <Card><CardHead title="Where they live: cities" sub="Instagram" /><div className="p-5"><Rows empty="No city numbers from Meta yet" rows={ig.audience.city} /></div></Card>
+            <Card><CardHead title="Where they live: countries" sub="Instagram" /><div className="p-5"><Rows empty="No country numbers from Meta yet" rows={ig.audience.country.map((c) => ({ ...c, name: country(c.name) }))} /></div></Card>
+          </div>
+        </>
+      )}
+      {fb && (
+        <Card><CardHead title="Facebook Page" sub={`Last ${fb.days} days, from Meta`} />
+          <div className="p-5"><Rows empty="Meta did not give Facebook numbers. Reconnect Meta with the Page insights permission." rows={fb.numbers.filter((x) => x.value !== null).map((x) => ({ name: FB_NUMBERS[x.name as keyof typeof FB_NUMBERS], value: x.value ?? 0 }))} /></div>
+        </Card>
+      )}
+      <Card><CardHead title="Instagram against Facebook" sub={`${range.label}, from your saved posts`} />
+        <div className="overflow-x-auto"><table className="w-full min-w-[480px]"><thead><tr className="border-b border-line"><th className="th" /><th className="th text-right">Instagram</th><th className="th text-right">Facebook</th></tr></thead>
+          <tbody className="divide-y divide-line">{([['Posts', a.posts, b.posts], ['Views', a.views, b.views], ['Views of each post', a.posts ? Math.round(a.views / a.posts) : 0, b.posts ? Math.round(b.views / b.posts) : 0], ['Likes', a.likes, b.likes], ['Comments', a.comments, b.comments], ['Shares', a.shares, b.shares], ['Saves', a.saves, b.saves]] as [string, number, number][]).map(([label, x, y]) => <tr key={label}><td className="td">{label}</td><td className="td text-right tabular-nums">{x.toLocaleString('en-US')}</td><td className="td text-right tabular-nums">{y.toLocaleString('en-US')}</td></tr>)}
+            <tr><td className="td">Engagement of the views</td><td className="td text-right tabular-nums">{rate(a)}</td><td className="td text-right tabular-nums">{rate(b)}</td></tr></tbody></table></div>
+      </Card>
+      <div className="grid items-start gap-4 lg:grid-cols-3">
+        <Card><CardHead title="Best day to post" sub="Views of a post, on average" /><div className="p-5"><Rows empty="No posts in these dates" rows={cmp.weekdays} /></div></Card>
+        <Card><CardHead title="Best hour to post" sub="Views of a post, on average (Cairo time)" /><div className="p-5"><Rows empty="No posts in these dates" rows={cmp.hours} /></div></Card>
+        <Card><CardHead title="Which kind of post wins" sub="Views of a post, on average" /><div className="p-5"><Rows empty="No posts in these dates" rows={cmp.kinds} /></div></Card>
+      </div>
     </>
   );
 }

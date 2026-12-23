@@ -9,7 +9,7 @@ for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], 
 for (const [net, bits] of [['::', 127], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]] as const) inside.addSubnet(net, bits, 'ipv6');
 
 /** One page. Every address on the way is checked, also the ones it is sent on to. */
-async function open(address: string, hops = 3): Promise<{ url: URL; html: string }> {
+export async function open(address: string, hops = 3): Promise<{ url: URL; html: string }> {
   const url = new URL(address), host = url.hostname.replace(/^\[|\]$/g, '');
   const ips = !/^https?:$/.test(url.protocol) || url.port || url.username ? [] : isIP(host) ? [host] : (await dns.lookup(host, { all: true }).catch(() => [])).map((x) => x.address);
   if (!ips.length || ips.some((ip) => inside.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4'))) throw new Error('That is not a public website, or it does not exist');

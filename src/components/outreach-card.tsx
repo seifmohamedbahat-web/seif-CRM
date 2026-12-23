@@ -5,6 +5,7 @@ import { ActionButton } from './action';
 import { Tag } from './ui';
 import { useToast } from './toast';
 import { SiteLinks } from './site-links';
+import { askSeifo } from './seifo-thread';
 import type { SiteAndDeal } from '@/lib/deals';
 import { approveMessageAction, editMessageAction, markSentAction, rejectMessageAction, sendReplyAction } from '@/actions/crm';
 
@@ -49,6 +50,7 @@ export function OutreachCard({ m, canEdit, price }: { m: QMsg; canEdit: boolean;
           {manual && <>
             <button className="btn-ghost btn-sm" onClick={() => { navigator.clipboard?.writeText(m.body); toast('Message copied'); }}><Copy className="h-3.5 w-3.5" />Copy</button>
             {profile && <a className="btn-ghost btn-sm" target="_blank" rel="noreferrer" href={profile}><ExternalLink className="h-3.5 w-3.5" />{m.channel === 'linkedin' ? 'Open LinkedIn' : m.instagram ? 'Open Instagram' : 'Open WhatsApp'}</a>}
+            {m.channel === 'instagram' && <button className="btn-primary btn-sm" onClick={() => { toast('Seifo is on it. He shows the message and waits for your yes'); void askSeifo(`Send the Instagram message ${m.id} to ${m.name} from my account.`, false); }}><Send className="h-3.5 w-3.5" />Let Seifo send it</button>}
             <ActionButton className="btn-ghost btn-sm" run={() => markSentAction(m.id)}><Check className="h-3.5 w-3.5" />I sent it</ActionButton>
           </>}
           <button className="btn-ghost btn-sm" onClick={() => setEdit(true)}><Pencil className="h-3.5 w-3.5" />Edit</button>

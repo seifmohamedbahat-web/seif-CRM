@@ -158,12 +158,14 @@ export async function followupStats(r: Dates) {
   const [n] = await sql`select count(*)::int due, count(done_at)::int done, count(*) filter (where done_at is null and due_at < now())::int late, count(*) filter (where done_at <= due_at)::int "inTime" from followups where ${within('due_at', r)}`;
   return { due: n.due as number, done: n.done as number, late: n.late as number, onTime: rate(n.inTime, n.due) };
 }
-export async function contentStats(r: Range) {
+/** `net` keeps one network only: the numbers of Instagram alone, or of Facebook alone. */
+export async function contentStats(r: Range, net?: string) {
+  const only = sql`(${net ?? null}::text is null or platform = ${net ?? null})`;
   const [[n], top, platforms, followers, [mine]] = await Promise.all([
-    sql`select count(*)::int posts, coalesce(sum(views), 0)::float views, coalesce(sum(coalesce(likes, 0) + coalesce(comments, 0) + coalesce(shares, 0) + coalesce(saves, 0)), 0)::float acts from social_posts where ${within('posted_at', r)}`,
-    sql`select platform, title, url, views::float, likes::float, comments::float, posted_at from social_posts where ${within('posted_at', r)} order by views desc nulls last limit 8`,
-    sql`select platform name, coalesce(sum(views), 0)::float value, count(*)::int posts from social_posts where ${within('posted_at', r)} group by 1 order by 2 desc`,
-    sql`select platform, to_char(date, 'YYYY-MM-DD') d, followers from social_stats where followers is not null and ${within('date', r)} order by date`,
+    sql`select count(*)::int posts, coalesce(sum(views), 0)::float views, coalesce(sum(coalesce(likes, 0) + coalesce(comments, 0) + coalesce(shares, 0) + coalesce(saves, 0)), 0)::float acts from social_posts where ${within('posted_at', r)} and ${only}`,
+    sql`select platform, title, url, views::float, likes::float, comments::float, posted_at from social_posts where ${within('posted_at', r)} and ${only} order by views desc nulls last limit 8`,
+    sql`select platform name, coalesce(sum(views), 0)::float value, count(*)::int posts from social_posts where ${within('posted_at', r)} and ${only} group by 1 order by 2 desc`,
+    sql`select platform, to_char(date, 'YYYY-MM-DD') d, followers from social_stats where followers is not null and ${within('date', r)} and ${only} order by date`,
     sql`select count(*) filter (where status = 'published' and ${within('published_at', r)})::int published, count(*) filter (where status in ('written', 'designed'))::int waiting, count(*) filter (where status = 'approved')::int approved from posts`,
   ]);
   return {

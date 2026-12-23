@@ -14,14 +14,14 @@ const country = (c: string) => (/^[A-Z]{2}$/.test(c) ? countries.of(c) ?? c : c)
 const read = (x: { name: string; value: number | null }[] | undefined, k: string) => x?.find((v) => v.name === k)?.value ?? null;
 
 /** What Meta says about both accounts, who your audience is, when they watch, and what to do about it. It opens after the page, so the page itself never waits for Meta. */
-export async function ContentMeta({ range }: { range: Range }) {
-  const [ig, fb, cmp] = await Promise.all([instagramNow(range.from, range.to).catch(() => null), facebookNow(range.from, range.to).catch(() => null), metaCompare(range)]);
-  if (!ig && !fb) return <Card><div className="p-5 text-sm text-white/70">Meta is not connected, so the Instagram and Facebook numbers are missing. Connect it in <Link href="/settings/connectors" className="underline">Connectors</Link>.</div></Card>;
+export async function ContentMeta({ range, net }: { range: Range; net?: 'instagram' | 'facebook' }) {
+  const [ig, fb, cmp] = await Promise.all([net === 'facebook' ? null : instagramNow(range.from, range.to).catch(() => null), net === 'instagram' ? null : facebookNow(range.from, range.to).catch(() => null), metaCompare(range, net)]);
+  if (!ig && !fb) return <Card><div className="p-5 text-sm text-white/70">Meta is not connected, or it gave no {net ? (net === 'instagram' ? 'Instagram' : 'Facebook') : 'Instagram and Facebook'} numbers. Connect it in <Link href="/settings/connectors" className="underline">Connectors</Link>.</div></Card>;
   const tips = growthTips({
     followers: { instagram: ig?.followers ?? null, facebook: fb?.followers ?? null }, audience: ig?.audience ?? null,
     weekdays: cmp.weekdays, hours: cmp.hours, kinds: cmp.kinds,
     numbers: { reach: read(ig?.numbers, 'reach'), engaged: read(ig?.numbers, 'accounts_engaged'), profileViews: read(ig?.numbers, 'profile_views'), linkTaps: read(ig?.numbers, 'website_clicks'), views: read(ig?.numbers, 'views') },
-    posts: { instagram: cmp.instagram.posts, facebook: cmp.facebook.posts }, days: ig?.days ?? 30, countryName: country,
+    posts: { instagram: cmp.instagram.posts, facebook: cmp.facebook.posts }, days: ig?.days ?? fb?.days ?? 30, countryName: country, focus: net,
   });
   return (
     <div className="space-y-4">

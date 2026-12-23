@@ -6,13 +6,14 @@ import { TZ } from './util';
 
 type Slice = { name: string; value: number };
 const VIEWS = sql`coalesce(views, reach, 0)`;
-export async function metaCompare(r: Range) {
+export async function metaCompare(r: Range, one?: 'instagram' | 'facebook') {
+  const only = sql`(${one ?? null}::text is null or platform = ${one ?? null})`;
   const [nets, kinds, days, hours] = await Promise.all([
     sql`select platform, count(*)::int posts, coalesce(sum(${VIEWS}), 0)::float views, coalesce(sum(likes), 0)::float likes, coalesce(sum(comments), 0)::float comments, coalesce(sum(shares), 0)::float shares, coalesce(sum(saves), 0)::float saves
-      from social_posts where platform in ('instagram', 'facebook') and ${within('posted_at', r)} group by 1`,
-    sql`select platform, coalesce(kind, 'post') kind, count(*)::int posts, coalesce(avg(${VIEWS}), 0)::float avg from social_posts where platform in ('instagram', 'facebook') and ${within('posted_at', r)} group by 1, 2 order by 4 desc`,
-    sql`select extract(dow from posted_at at time zone ${TZ})::int d, count(*)::int posts, coalesce(avg(${VIEWS}), 0)::float avg from social_posts where platform in ('instagram', 'facebook') and ${within('posted_at', r)} group by 1`,
-    sql`select extract(hour from posted_at at time zone ${TZ})::int h, count(*)::int posts, coalesce(avg(${VIEWS}), 0)::float avg from social_posts where platform in ('instagram', 'facebook') and ${within('posted_at', r)} group by 1`,
+      from social_posts where platform in ('instagram', 'facebook') and ${only} and ${within('posted_at', r)} group by 1`,
+    sql`select platform, coalesce(kind, 'post') kind, count(*)::int posts, coalesce(avg(${VIEWS}), 0)::float avg from social_posts where platform in ('instagram', 'facebook') and ${only} and ${within('posted_at', r)} group by 1, 2 order by 4 desc`,
+    sql`select extract(dow from posted_at at time zone ${TZ})::int d, count(*)::int posts, coalesce(avg(${VIEWS}), 0)::float avg from social_posts where platform in ('instagram', 'facebook') and ${only} and ${within('posted_at', r)} group by 1`,
+    sql`select extract(hour from posted_at at time zone ${TZ})::int h, count(*)::int posts, coalesce(avg(${VIEWS}), 0)::float avg from social_posts where platform in ('instagram', 'facebook') and ${only} and ${within('posted_at', r)} group by 1`,
   ]);
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const net = (p: string) => (nets.find((x) => x.platform === p) as unknown as { posts: number; views: number; likes: number; comments: number; shares: number; saves: number } | undefined) ?? { posts: 0, views: 0, likes: 0, comments: 0, shares: 0, saves: 0 };

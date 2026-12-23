@@ -9,6 +9,8 @@ export type TipInput = {
   posts: { instagram: number; facebook: number };
   days: number;
   countryName?: (code: string) => string;
+  /** One network only: the tips of the other one are left out. */
+  focus?: 'instagram' | 'facebook';
 };
 export type Tip = { title: string; body: string };
 
@@ -62,7 +64,8 @@ export function growthTips(i: TipInput): Tip[] {
   const weekly = (i.posts.instagram / Math.max(1, i.days)) * 7;
   if (i.posts.instagram && weekly < 3) out.push({ title: 'Post more often', body: `You posted ${i.posts.instagram} times on Instagram in ${i.days} days, about ${Math.round(weekly * 10) / 10} a week. Accounts that grow post three to five reels a week. Film three at once on one day.` });
 
-  if (i.followers.facebook !== null && i.followers.instagram && i.followers.facebook < i.followers.instagram * 0.05) out.push({ title: 'Your Facebook Page is almost empty', body: `The Page has ${num(i.followers.facebook)} followers, and Instagram has ${num(i.followers.instagram)}. Share every reel on both (it costs nothing), invite your Instagram followers to the Page once, and put the Page link in the Instagram bio.` });
+  if (i.focus !== 'instagram' && i.followers.facebook !== null && i.followers.instagram && i.followers.facebook < i.followers.instagram * 0.05) out.push({ title: 'Your Facebook Page is almost empty', body: `The Page has ${num(i.followers.facebook)} followers, and Instagram has ${num(i.followers.instagram)}. Share every reel on both (it costs nothing), invite your Instagram followers to the Page once, and put the Page link in the Instagram bio.` });
 
+  if (i.focus === 'facebook' && i.followers.facebook !== null && i.followers.facebook < 100) out.push({ title: 'Grow the Page first', body: `The Page has ${num(i.followers.facebook)} followers, so almost nobody sees a post. Share every Instagram reel on it, invite the people who already follow you on Instagram once, and put the Page link in your bio. Numbers here will only mean something after a few hundred followers.` });
   return out.slice(0, 8);
 }

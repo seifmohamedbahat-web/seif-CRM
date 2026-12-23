@@ -93,7 +93,7 @@ function Detail({ p, onClose, canWatch }: { p: Shown; onClose: () => void; canWa
 
 const SORTS = [['new', 'Newest'], ['best', 'Best first'], ['weak', 'Weakest first']] as const;
 /** The real posts and reels of your accounts, with their pictures and numbers. Press one to see why it did well or badly. */
-export function PostsWall({ posts, platform, canRead, canWatch }: { posts: Shown[]; platform?: string; canRead: boolean; canWatch: boolean }) {
+export function PostsWall({ posts, platform, canRead, canWatch, hideNav }: { posts: Shown[]; platform?: string; canRead: boolean; canWatch: boolean; /** The page already has the network tabs. */ hideNav?: boolean }) {
   const [open, setOpen] = useState<Shown | null>(null), [sort, setSort] = useState<(typeof SORTS)[number][0]>('new');
   const tabs = [...new Set(posts.map((p) => p.platform))], list = posts.filter((p) => !platform || p.platform === platform);
   const shown = [...list].sort((a, b) => (sort === 'best' ? b.ratio - a.ratio : sort === 'weak' ? a.ratio - b.ratio : +new Date(b.posted_at ?? 0) - +new Date(a.posted_at ?? 0))).slice(0, 60);
@@ -111,7 +111,7 @@ export function PostsWall({ posts, platform, canRead, canWatch }: { posts: Shown
         </div>
       )}
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line px-5 pt-3 text-sm">
-        <nav aria-label="Network" className="flex flex-wrap gap-x-5 gap-y-2">{[['', 'All'], ...tabs.map((t) => [t, NAME[t] ?? t])].map(([k, n]) => <a key={k} href={k ? `?net=${k}` : '?'} className={`-mb-px border-b-2 pb-2 ${(platform ?? '') === k ? 'border-brand-500 text-white' : 'border-transparent text-white/60 hover:text-white'}`}>{n}</a>)}</nav>
+        {hideNav ? <span /> : <nav aria-label="Network" className="flex flex-wrap gap-x-5 gap-y-2">{[['', 'All'], ...tabs.map((t) => [t, NAME[t] ?? t])].map(([k, n]) => <a key={k} href={k ? `?net=${k}` : '?'} className={`-mb-px border-b-2 pb-2 ${(platform ?? '') === k ? 'border-brand-500 text-white' : 'border-transparent text-white/60 hover:text-white'}`}>{n}</a>)}</nav>}
         <div className="flex gap-3 pb-2 text-xs">{SORTS.map(([k, n]) => <button key={k} type="button" onClick={() => setSort(k)} className={sort === k ? 'text-white' : 'text-white/55 hover:text-white'}>{n}</button>)}</div>
       </div>
       {posts.length === 0 ? <p className="px-5 py-8 text-sm text-white/60">Press Read my accounts again. If it stays empty, connect Instagram or Facebook in Connectors, or choose other dates.</p> : (

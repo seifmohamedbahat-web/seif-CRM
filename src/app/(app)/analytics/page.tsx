@@ -11,7 +11,7 @@ import { bySource } from '@/lib/income';
 import { SERIES } from '@/lib/palette';
 import { categoryLabel } from '@/lib/profit';
 import { nice, rangeOf, type RangeQuery } from '@/lib/range';
-import { agentStats, bySteps, cohort, contentStats, conversion, dealStats, followupStats, leadStats, mailStats, meetingStats, moneyStats, proposalStats, splitBy, standsOut, weekday } from '@/lib/stats';
+import { agentStats, bySteps, cohort, contentStats, conversion, dealStats, followupStats, leadStats, mailStats, meetingStats, moneyStats, splitBy, standsOut, weekday } from '@/lib/stats';
 import { Card, CardHead, Delta, Empty, PageHeader, Stat, Stats, Tag } from '@/components/ui';
 import { Columns, Lines, Rows } from '@/components/charts';
 import { Conversions, hours, SplitTable, StepTable } from '@/components/outreach-stats';
@@ -26,7 +26,7 @@ export const dynamic = 'force-dynamic';
 const TABS = { overview: 'Overview', outreach: 'Outreach', money: 'Money', meetings: 'Meetings and calls', content: 'Content', agents: 'Agents' } as const;
 type Tab = keyof typeof TABS;
 /** Sales sees the outreach part and finance the money part, on the overview too. */
-const sees = (r: Role) => ({ leads: can(r, 'leads'), mail: can(r, 'messages'), money: can(r, 'money', 'full'), proposals: can(r, 'proposals'), content: can(r, 'content'), agents: can(r, 'agents', 'full'), calls: OPENS['/consultations'](r) });
+const sees = (r: Role) => ({ leads: can(r, 'leads'), mail: can(r, 'messages'), money: can(r, 'money', 'full'), content: can(r, 'content'), agents: can(r, 'agents', 'full'), calls: OPENS['/consultations'](r) });
 type Sees = ReturnType<typeof sees>;
 const LANGUAGE: Record<string, string> = { 'ar-eg': 'Egyptian Arabic', 'ar-gulf': 'Gulf Arabic', en: 'English' };
 const SOURCE: Record<string, string> = { google_maps: 'Google Maps', instagram: 'Instagram', linkedin: 'LinkedIn', manual: 'By hand', csv: 'File', other: 'Other' };
@@ -55,7 +55,7 @@ type P = { range: ReturnType<typeof rangeOf> };
 
 async function Overview({ range, see }: P & { see: Sees }) {
   const { prev } = range, vs = than(range);
-  const [rows, before, mail, leads, leadsBefore, meets, f, deals, m, p, c] = await Promise.all([see.leads ? cohort(range) : [], see.leads && prev ? cohort(prev) : null, see.mail ? mailStats(range) : null, see.leads ? leadStats(range) : null, see.leads && prev ? leadStats({ ...range, ...prev }) : null, see.mail || see.money ? meetingStats(range) : null, see.leads ? followupStats(range) : null, see.money ? dealStats(range) : null, see.money ? moneyStats(range) : null, see.proposals ? proposalStats(range) : null, see.money ? consultationStats(range) : null]);
+  const [rows, before, mail, leads, leadsBefore, meets, f, deals, m, c] = await Promise.all([see.leads ? cohort(range) : [], see.leads && prev ? cohort(prev) : null, see.mail ? mailStats(range) : null, see.leads ? leadStats(range) : null, see.leads && prev ? leadStats({ ...range, ...prev }) : null, see.mail || see.money ? meetingStats(range) : null, see.leads ? followupStats(range) : null, see.money ? dealStats(range) : null, see.money ? moneyStats(range) : null, see.money ? consultationStats(range) : null]);
   const t = conversion(rows), was = before && conversion(before), notes = standsOut({ rows, deals, followups: f, unmarked: c?.unmarked });
   return (
     <>
@@ -68,7 +68,6 @@ async function Overview({ range, see }: P & { see: Sees }) {
         {c && <Stat label="Consultations" value={c.booked} hint={`${sums(c.money, '0 EGP')} paid`} />}
         {f && <Stat label="Follow-ups on time" value={f.due ? `${f.onTime}%` : '—'} hint={`${f.done} of ${f.due} done`} />}
         {deals && <Stat label="Deals won" value={deals.won} hint={deals.winRate === null ? undefined : `${deals.winRate}% win rate`} />}
-        {p && <Stat label="Proposals" value={p.sent} hint={p.sent ? `${p.replyRate}% answered, ${p.winRate}% won` : 'None sent'} />}
       </Stats>
       {notes.length > 0 && <Card><CardHead title="What stands out" /><ul className="divide-y divide-line">{notes.map((n) => <li key={n.text} dir="auto" className="px-5 py-3 text-sm">{n.href ? <Link href={n.href} className="hover:text-brand-400">{n.text}</Link> : n.text}</li>)}</ul></Card>}
       {leads && <div className="grid gap-4 lg:grid-cols-2">

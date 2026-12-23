@@ -14,15 +14,17 @@ import { tiktokStatus } from '@/lib/integrations/tiktok';
 import { googleStatus } from '@/lib/integrations/google';
 import { linkedinStatus } from '@/lib/integrations/linkedin';
 import { isLocal } from '@/lib/local';
+import { PostsWall, type Shown } from '@/components/posts-wall';
 import { AccountsPanel, VideoPanel, type VideoRow } from '@/components/video-panel';
 
 export const metadata = { title: 'Content' };
 export const dynamic = 'force-dynamic';
 
-export default async function Content() {
-  const u = await openPage('/content');
+export default async function Content({ searchParams }: { searchParams: Promise<{ net?: string }> }) {
+  const u = await openPage('/content'), { net } = await searchParams;
   const rows = (await sql`select id, type, idea, captions, script, media_urls, platforms, status, scheduled_at, publish_result, note, video_id, (select name from videos v where v.id = posts.video_id) video from posts where status <> 'rejected' order by created_at desc limit 120`) as unknown as PostRow[];
   const by = Object.groupBy(rows, (r) => r.status);
+  const wall = (await sql`select platform, external_id, title, url, kind, posted_at, views::int views, likes::int likes, comments::int comments, picture is not null pic, picture_url from social_posts order by posted_at desc nulls last limit 120`) as unknown as Shown[];
   const [m, tt, g, li, mc] = await Promise.all([creds(), tiktokStatus(), googleStatus(), linkedinStatus(), linked()]);
   const owner = can(u.role, 'personal');
   const videos = owner && isLocal() ? (await sql`select id, name, path, status, error, analysis, updated_at from videos where analysis is not null or status <> 'done' order by updated_at desc limit 8`) as unknown as VideoRow[] : null;
@@ -38,6 +40,7 @@ export default async function Content() {
         <Stat label="Engagement" value={`${n.engagement}%`} hint="Likes, comments, shares and saves of the views" />
         <Stat label="New followers" value={n.followers.reduce((x, f) => x + f.grew, 0).toLocaleString('en-US')} hint={can(u.role, 'analytics') ? <Link href="/analytics?tab=content" className="hover:text-white">See every network in Analytics</Link> : 'Last 30 days'} />
       </Stats>
+      <PostsWall posts={wall} platform={net} canRead={can(u.role, 'content', 'full')} />
       {canPublish && (
         <div className="mb-4 grid items-start gap-4">
           {videos && <Card><CardHead title="Your videos" sub="The Content agent finds them on this computer. Analyzing sends the video to Gemini, which watches it and listens to it." /><VideoPanel rows={videos} /></Card>}

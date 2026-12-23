@@ -65,8 +65,8 @@ export async function renewSubscriptions(today = cairoToday()): Promise<number> 
   let n = 0;
   for (let round = 0; round < 36; round++) {
     const done = await sql`with due as (update subscriptions s set next_on = (select least(m + (s.day - 1) * interval '1 day', m + interval '1 month - 1 day')::date from (select date_trunc('month', s.next_on::timestamp) + case s.every when 'year' then interval '1 year' else interval '1 month' end m) x)
-        from (select id, next_on from subscriptions where active and next_on <= ${today}::date for update) old where s.id = old.id and s.next_on = old.next_on returning s.id, s.title, s.amount, s.currency, old.next_on was)
-      insert into expenses (title, category, amount, currency, direct, spent_at, logged_by, subscription_id) select title, 'Software and subscriptions', amount, currency, false, (was + time '12:00') at time zone 'UTC', 'Subscription', id from due returning id`;
+        from (select id, next_on from subscriptions where active and next_on <= ${today}::date for update) old where s.id = old.id and s.next_on = old.next_on returning s.id, s.title, s.amount, s.currency, s.connector, old.next_on was)
+      insert into expenses (title, category, amount, currency, direct, spent_at, logged_by, subscription_id, connector) select title, 'Software and subscriptions', amount, currency, false, (was + time '12:00') at time zone 'UTC', 'Subscription', id, connector from due returning id`;
     if (!done.length) break;
     n += done.length;
   }

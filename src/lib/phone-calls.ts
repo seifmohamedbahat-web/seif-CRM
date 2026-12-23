@@ -2,6 +2,7 @@
 import { look, sql } from './db';
 import { has } from './env';
 import { callResult, placeCall } from './integrations/bland';
+import { tellLate } from './invoices';
 import { notify } from './notify';
 import { cairoToday } from './range';
 import { monthOf, reportsOf, spokenReport, weekOf, writeDue, writeReport } from './reports';
@@ -38,8 +39,12 @@ export const costThisMonth = async (now = new Date()) => Number((await sql`selec
 export async function settle(now = new Date()) {
   await sql`update phone_calls set state = 'refused', error = coalesce(error, 'The order never reached Bland') where state = 'placing' and created_at < now() - interval '10 minutes'`;
   for (const c of await sql`select id, call_id, starts_at from phone_calls where state = 'placed' and starts_at < ${new Date(now.getTime() - 2 * MIN)} and call_id is not null limit 10`) try {
-    const r = await callResult(c.call_id); if (r) await sql`update phone_calls set state = ${r.state}, price = ${r.price}, error = ${r.error} where id = ${c.id}`;
+    const r = await callResult(c.call_id); if (r) await sql`update phone_calls set state = ${r.state}, price = ${r.price}, error = ${r.error}, recording_url = ${r.recording}, transcript = ${r.transcript}, summary = ${r.summary}, seconds = ${r.seconds} where id = ${c.id}`;
     else if (now.getTime() - new Date(c.starts_at).getTime() > 60 * MIN) await sql`update phone_calls set state = 'missed', error = 'Bland never said how it ended' where id = ${c.id}`;
+  } catch (e) { console.error('bland:', plainError(e)); }
+  // The recording is ready a little after the call.
+  for (const c of await sql`select id, call_id from phone_calls where state = 'answered' and call_id is not null and recording_url is null and starts_at between ${new Date(now.getTime() - 1440 * MIN)} and ${now} limit 5`) try {
+    const r = await callResult(c.call_id); if (r?.recording) await sql`update phone_calls set recording_url = ${r.recording}, transcript = coalesce(transcript, ${r.transcript}), summary = coalesce(summary, ${r.summary}) where id = ${c.id}`;
   } catch (e) { console.error('bland:', plainError(e)); }
 }
 async function order(kind: CallKind | 'now', period: string, attempt: number, at: Date | null, talk: CallKind, s: Settings): Promise<{ ok: boolean; error?: string }> {
@@ -76,9 +81,19 @@ export async function callNow(talk: CallKind = 'daily') {
 }
 export const lastCalls = async () => (await look`select id::text, kind, state, starts_at at, price::float price, error from phone_calls order by starts_at desc limit 8`).map((c) => ({ ...c })) as unknown as { id: string; kind: string; state: string; at: string; price: number | null; error: string | null }[];
 
+export type Call = { id: string; kind: CallKind | 'now' | 'talk'; state: string; at: string; price: number | null; error: string | null; seconds: number | null; summary: string | null; transcript: string | null; recorded: boolean };
+export const callHistory = async (most = 200) => (await look`select id::text, kind, state, starts_at at, price::float price, error, seconds, summary, transcript, recording_url is not null recorded from phone_calls order by starts_at desc limit ${most}`) as unknown as Call[];
+export const recordingOf = async (id: string) => (/^\d+$/.test(id) ? ((await sql`select recording_url from phone_calls where id = ${id}`)[0]?.recording_url as string | undefined) ?? null : null);
+/** A talk by voice inside the CRM. Only its words are kept, no sound. */
+export async function saveTalk(turns: { role: 'user' | 'assistant'; content: string }[], seconds: number) {
+  if (!turns.some((t) => t.role === 'user' && t.content.trim())) return;
+  const s = Math.max(1, Math.min(7200, Math.round(seconds) || 1)), text = turns.filter((t) => t.content.trim()).map((t) => `${t.role === 'user' ? 'Seif' : 'Seifo'}: ${t.content.trim()}`).join('\n').slice(0, 40_000);
+  await sql`insert into phone_calls (kind, period, attempt, state, starts_at, seconds, transcript) values ('talk', ${crypto.randomUUID()}, 1, 'answered', ${new Date(Date.now() - s * 1000)}, ${s}, ${text})`;
+}
+
 /** Everything that runs by the clock, every quarter of an hour. */
 export async function tick(now = new Date()) {
   const out: Record<string, unknown> = {}, step = async (n: string, f: () => Promise<unknown>) => { try { out[n] = (await f()) ?? 'ok'; } catch (e) { out[n] = { error: plainError(e) }; } };
-  await step('reports', () => writeDue(now)); await step('calls', () => ring(now));
+  await step('reports', () => writeDue(now)); await step('calls', () => ring(now)); await step('invoices', () => tellLate());
   return out;
 }

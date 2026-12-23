@@ -194,7 +194,7 @@ export async function saveDealAction(fd: FormData) {
     const text = (k: string) => (fd.has(k) ? s(fd.get(k)) ?? '' : undefined);
     await saveDeal({
       id, companyId: companyOf(fd), name: fd.has('name') ? s(fd.get('name')) ?? '' : undefined, kind: s(fd.get('kind')) as SiteKind | null, scope: text('scope'), price: fd.has('price') ? priceOf(fd.get('price')) : undefined, currency: fd.has('currency') ? currencyOf(fd) : undefined, deposit: fd.has('deposit') ? priceOf(fd.get('deposit')) : undefined,
-      due: text('due'), status: (s(fd.get('status')) ?? undefined) as DealStatus | undefined, live: text('live_url'), repo: text('repo_url'), drive: text('drive_url'), notes: text('notes'), lostReason: text('lost_reason'),
+      due: text('due'), details: Object.fromEntries([...fd.keys()].filter((k) => k.startsWith('d_')).map((k) => [k.slice(2), String(fd.get(k) ?? '')])), status: (s(fd.get('status')) ?? undefined) as DealStatus | undefined, live: text('live_url'), repo: text('repo_url'), drive: text('drive_url'), notes: text('notes'), lostReason: text('lost_reason'),
     }, userActor(u));
     refresh();
   }, 'Deal saved');

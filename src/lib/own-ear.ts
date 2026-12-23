@@ -6,10 +6,10 @@ const loading = new WeakMap<object, Promise<void>>();
 let tell = () => {};
 
 /** The words Chrome should expect, and how strongly. With 8 its own ear wrote "hey Seif" again and again in a quiet room, and Seifo answered nobody. Up to 6 it never did, and with 4 it still heard every call (measured with Chrome 159). */
-export const EXPECT = { words: ['hey Seif', 'hey Seifo', 'Seifo'], boost: 4 };
+export const EXPECT = { words: ['hey Seif', 'hey Seifo', 'Seifo', 'ya Seif'], boost: 4 };
 
-/** Being called again and again while nobody talks is a mistake, or a television. After three of those it says until when to rest. */
-export function patience(most = 3, restMs = 300_000) {
+/** Being called again and again while nobody talks is a mistake, or a television. After four of those it says until when to rest, and that is short: whoever calls in earnest must not wait. */
+export function patience(most = 4, restMs = 60_000) {
   let empty = 0;
   return (talked: boolean, now = Date.now()) => { empty = talked ? 0 : empty + 1; if (empty < most) return 0; empty = 0; return now + restMs; };
 }

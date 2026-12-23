@@ -2,19 +2,27 @@
 import { look, sql } from './db';
 import { logActivity, SYSTEM, type Actor } from './activity';
 import { markClient } from './clients';
-import { CURRENCIES, DEAL_STATUS, type DealStatus } from './deal-status';
+import { CURRENCIES, DEAL_STATUS, DETAILS, type DealStatus } from './deal-status';
 import { isSiteKind, SITE_KINDS, type SiteKind } from './payments';
 import { rand, slugify } from './util';
 
 export { CURRENCIES, DEAL_STATUS, type DealStatus } from './deal-status';
 export type DealInput = {
   id?: string | null; companyId?: string | null; name?: string | null; /** Shopify, or coded by hand. */ kind?: SiteKind | null; scope?: string | null; price?: number | null; currency?: string | null; deposit?: number | null; /** 2027-01-15 */ due?: string | null;
-  status?: DealStatus | null; live?: string | null; repo?: string | null; drive?: string | null; notes?: string | null; lostReason?: string | null;
+  status?: DealStatus | null; live?: string | null; repo?: string | null; drive?: string | null; notes?: string | null; lostReason?: string | null; /** What belongs to its kind, see DETAILS. Only the given ones change, an empty text clears one. */ details?: Partial<Record<string, string>> | null;
 };
 export type Deal = {
   id: string; company_id: string | null; company: string | null; name: string; kind: SiteKind; scope: string | null; price: number | null; currency: string; deposit: number | null; due: string | null; status: DealStatus; late: boolean;
-  live_url: string | null; repo_url: string | null; drive_url: string | null; notes: string | null; lost_reason: string | null; delivered_at: Date | null; created_at: Date; paid: number; left: number | null;
+  live_url: string | null; repo_url: string | null; drive_url: string | null; notes: string | null; lost_reason: string | null; delivered_at: Date | null; created_at: Date; paid: number; left: number | null; details: Record<string, string>;
 };
+/** The address as people type it, as something that opens. */
+const open = (v: string) => (/^https?:\/\//i.test(v) ? v : `https://${v}`).replace(/\/$/, '');
+const site = (v?: string) => !!v && /^(https?:\/\/)?[^\s/]+\.[^\s]+$/i.test(v);
+/** Every link of a deal, the live site first. */
+export function dealLinks(d: Pick<Deal, 'live_url' | 'repo_url' | 'drive_url' | 'details' | 'kind'>): { name: string; url: string }[] {
+  const x = d.details ?? {}, l: [string, string | null | undefined][] = [['Live site', d.live_url], ['Domain', site(x.domain) ? open(x.domain) : null], ['Store', d.kind === 'shopify' && site(x.store) ? open(x.store) : null], ['Shopify admin', d.kind === 'shopify' && site(x.store) ? `${open(x.store)}/admin` : null], ['Admin page', site(x.admin) ? open(x.admin) : null], ['Design', site(x.design) ? open(x.design) : null], ['GitHub', d.repo_url], ['Drive', d.drive_url]];
+  return l.flatMap(([name, url]) => (url ? [{ name, url }] : [])).filter((a, i, all) => all.findIndex((b) => b.url === a.url) === i);
+}
 
 function link(v: string | null | undefined, what: string) {
   if (v == null) return v;
@@ -34,12 +42,14 @@ export async function saveDeal(d: DealInput, actor: Actor = SYSTEM): Promise<str
   if (d.due && !(/^20\d\d-\d\d-\d\d$/.test(d.due) && Date.parse(d.due))) throw new Error('The delivery date must be a date like 2027-01-31');
   const live = link(d.live, 'The live site'), repo = link(d.repo, 'The GitHub link'), drive = link(d.drive, 'The Drive link');
   const set: Record<string, unknown> = { name: name || undefined, kind: d.kind ?? undefined, scope: d.scope, price: d.price, currency, deposit: d.deposit, due_at: d.due === '' ? null : d.due, status: d.status ?? undefined, vercel_url: live, repo_url: repo, repo: repo == null ? repo : repo.replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\/$/, ''), drive_folder_url: drive, notes: d.notes, lost_reason: d.lostReason };
+  const extra = Object.fromEntries(Object.entries(d.details ?? {}).filter(([k]) => Object.hasOwn(DETAILS, k)).map(([k, v]) => [k, String(v ?? '').trim().slice(0, 500)]));
   const given = Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined && (d.id ? true : v !== null)).map(([k, v]) => [k, v === '' ? null : v]));
   let row;
   if (d.id) {
     [row] = await sql`update client_projects set ${Object.keys(given).length ? sql(given) : sql`id = id`} where id = ${d.id} returning id, company_id, name, status`;
     if (!row) throw new Error('This deal does not exist any more');
   } else [row] = await sql`insert into client_projects ${sql({ ...given, status: d.status ?? 'offer', company_id: d.companyId ?? null, created_by: actor.name })} returning id, company_id, name, status`;
+  if (Object.keys(extra).length) await sql`update client_projects set details = (select coalesce(jsonb_object_agg(key, value), '{}') from jsonb_each_text(details || ${sql.json(extra)}) where value <> '') where id = ${row.id}`;
   // The money of a deal is counted under its kind.
   if (d.id && d.kind) for (const t of ['payments', 'payment_requests']) await sql`update ${sql(t)} set source = ${`website_${d.kind}`} where project_id = ${d.id} and source in ('website_shopify', 'website_custom')`;
   if (d.status || !d.id) {
@@ -59,10 +69,11 @@ async function moveLead(id: string, status: DealStatus) {
   await markClient(id);
 }
 
-const DEAL = () => sql`p.id, p.company_id, c.name company, p.name, p.kind, p.scope, p.price::float price, p.currency, p.deposit::float deposit, to_char(p.due_at, 'YYYY-MM-DD') due, p.status, p.vercel_url live_url, p.repo_url, p.drive_folder_url drive_url, p.notes, p.lost_reason, p.delivered_at, p.created_at,
+const DEAL = () => sql`p.id, p.company_id, c.name company, p.name, p.kind, p.scope, p.price::float price, p.currency, p.deposit::float deposit, to_char(p.due_at, 'YYYY-MM-DD') due, p.status, p.vercel_url live_url, p.repo_url, p.drive_folder_url drive_url, p.notes, p.lost_reason, p.delivered_at, p.created_at, p.details,
   (p.status in ('in_progress', 'review') and p.due_at < (now() at time zone 'Africa/Cairo')::date) late, y.paid, case when p.price > 0 then greatest(p.price::float - y.paid, 0) end "left"`;
 const FROM = () => sql`from client_projects p left join companies c on c.id = p.company_id left join lateral (select coalesce(sum(amount), 0)::float paid from payments where project_id = p.id and currency = p.currency) y on true`;
 export const dealsFor = async (companyId: string) => (await look`select ${DEAL()} ${FROM()} where p.company_id = ${companyId} order by (p.status = 'lost'), p.created_at desc`) as unknown as Deal[];
+export const dealById = async (id: string, onlyFor?: string) => (await look`select ${DEAL()} ${FROM()} where p.id = ${id} ${onlyFor ? sql`and c.assigned_to = ${onlyFor}` : sql``}`)[0] as unknown as Deal | undefined;
 /** `onlyFor`: a client builder sees the deals of their own leads. */
 export const allDeals = async (onlyFor?: string) => (await look`select ${DEAL()} ${FROM()} where ${onlyFor ? sql`c.assigned_to = ${onlyFor}` : sql`true`} order by (p.status in ('lost', 'handed_over')), p.due_at nulls last, p.created_at desc limit 400`) as unknown as Deal[];
 

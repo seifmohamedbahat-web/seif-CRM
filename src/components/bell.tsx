@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Bell as BellIcon } from 'lucide-react';
+import { Bell as BellIcon, Check } from 'lucide-react';
 import { readNotificationsAction } from '@/actions/notify';
 import { useToast } from './toast';
 import { DeviceQuestion } from './team-ui';
@@ -58,8 +58,8 @@ export function Bell() {
           </div>
           <ul className="max-h-[min(440px,60dvh)] divide-y divide-line overflow-y-auto">
             {items.map((n) => (
-              <li key={n.id}>
-                <Link href={n.href || '/dashboard'} onClick={() => { setOpen(false); if (!n.read_at) void read(n.id); }} className="flex gap-3 px-4 py-3 hover:bg-tint">
+              <li key={n.id} className="group flex items-start hover:bg-tint">
+                <Link href={n.href || '/dashboard'} onClick={() => { setOpen(false); if (!n.read_at) void read(n.id); }} className="flex min-w-0 flex-1 gap-3 px-4 py-3">
                   <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', n.read_at ? 'bg-transparent' : 'bg-blue-400')} />
                   <span className="min-w-0 flex-1">
                     <span dir="auto" className={cn('block text-sm', n.read_at ? 'text-white/70' : 'font-medium')}>{n.title}</span>
@@ -67,6 +67,7 @@ export function Bell() {
                     <span className="mt-1 block text-xs text-white/45">{timeAgo(n.created_at)}</span>
                   </span>
                 </Link>
+                {!n.read_at && <button type="button" onClick={() => void read(n.id)} aria-label="Mark as read" title="Mark as read" className="mr-3 mt-2.5 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-line2 text-white/60 hover:border-brand-500 hover:text-white"><Check className="h-4 w-4" aria-hidden /></button>}
               </li>
             ))}
             {!items.length && <li className="px-4 py-8 text-center text-sm text-white/55">Nothing yet. New leads, clients, access requests and finished agent work show up here.</li>}

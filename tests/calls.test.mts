@@ -42,12 +42,17 @@ test('what is due: every day at 8, Thursday at 23, the first at 22', () => {
 });
 test('the phone rings at exactly 8 and only once, however often it is looked at', async () => {
   const t = at('2026-12-23', '07:40'); await ring(t); await ring(plus(t, 15)); await ring(plus(t, 30));
-  assert.equal(sent.length, 1); assert.equal(sent[0].start_time, '2026-12-23 06:00:00 +00:00'); assert.equal(sent[0].phone_number, DEFAULTS.brand.phone); assert.ok(sent[0].max_duration <= 5); assert.equal(sent[0].record, false); assert.equal(await bells(), 0);
+  assert.equal(sent.length, 1); assert.equal(sent[0].start_time, '2026-12-23 06:00:00 +00:00'); assert.equal(sent[0].phone_number, DEFAULTS.brand.phone); assert.ok(sent[0].max_duration <= 5); assert.equal(sent[0].record, true, 'the owner asked for recordings of his own calls'); assert.equal(await bells(), 0);
 });
 test('nobody answered: it tries again later, never after 23:00; answered: it stops', async () => {
   const t = at('2026-12-23', '08:00'); await ring(t); outcome = { completed: true, status: 'no-answer', price: 0.015 }; await ring(plus(t, 20)); assert.equal(sent.length, 1, 'not at once');
   await ring(plus(t, 62)); assert.equal(sent.length, 2); outcome = { completed: true, status: 'completed', answered_by: 'human', price: 0.3 }; await ring(plus(t, 80)); await ring(plus(t, 300)); assert.equal(sent.length, 2);
   assert.deepEqual((await rows()).map((r) => r.state), ['missed', 'answered']);
+});
+test('an answered call keeps its recording and its words, also when Bland has them later', async () => {
+  const t = at('2026-12-23', '08:00'); await ring(t); outcome = { completed: true, status: 'completed', answered_by: 'human', price: 0.3, corrected_duration: '64', concatenated_transcript: 'user: ألو', summary: 'Short call' }; await ring(plus(t, 16));
+  let [c] = await sql`select seconds, transcript, summary, recording_url from phone_calls`; assert.deepEqual([c.seconds, c.transcript, c.summary, c.recording_url], [64, 'user: ألو', 'Short call', null]);
+  outcome = { ...outcome, recording_url: 'https://server.bland.ai/r.mp3' }; await ring(plus(t, 32)); [c] = await sql`select recording_url from phone_calls`; assert.equal(c.recording_url, 'https://server.bland.ai/r.mp3');
 });
 test('a voicemail is not an answer', async () => { const t = at('2026-12-24', '23:00'); await ring(t); outcome = { completed: true, status: 'completed', answered_by: 'voicemail' }; await ring(plus(t, 16)); assert.ok(sent.length >= 2); assert.ok(sent.every((s) => s.start_time < '2026-12-24 22:00')); });
 test('without a key, or when Bland refuses, the free ring comes at the same time, once', async () => {

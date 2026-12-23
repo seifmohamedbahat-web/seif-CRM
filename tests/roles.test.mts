@@ -33,10 +33,10 @@ before(async () => {
 after(async () => { await sql.end(); await server.stop(); await db.close(); });
 
 test('a partner opens everything, except what is private to the owner', () => {
-  assert.deepEqual(menu('partner'), menu('owner'));
+  assert.deepEqual(menu('owner').filter((h) => h !== '/calls'), menu('partner'), 'the owner has Calls, which are private'); assert.ok(menu('owner').includes('/calls') && !menu('partner').includes('/calls'));
   const own = tools('owner').filter((t) => !tools('partner').includes(t));
   for (const t of ['computer_do', 'computer_look', 'find_google_files', 'read_google_file', 'save_google_doc', 'post_to_linkedin']) assert.ok(own.includes(t), `${t} is the owner's`);
-  for (const t of ['log_payment', 'send_due_emails', 'save_deal', 'write_proposal', 'get_news', 'run_lead_research']) assert.ok(tools('partner').includes(t), `${t} is for the partner too`);
+  for (const t of ['log_payment', 'send_due_emails', 'save_deal', 'get_news', 'run_lead_research']) assert.ok(tools('partner').includes(t), `${t} is for the partner too`);
   assert.equal(can('partner', 'team', 'full'), true);
   assert.equal(can('partner', 'personal'), false);
 });
@@ -44,12 +44,12 @@ test('a partner opens everything, except what is private to the owner', () => {
 test('sales has the outreach part and its agent, and no money', () => {
   assert.deepEqual(menu('sales'), ['/dashboard', '/leads', '/leads/pipeline', '/clients', '/followups', '/meetings', '/outreach', '/analytics', '/seifo']);
   for (const t of ['search_leads', 'draft_outreach', 'approve_outreach', 'create_demo', 'add_followup', 'create_meeting', 'get_numbers']) assert.ok(tools('sales').includes(t), t);
-  for (const t of ['log_payment', 'get_profit', 'save_deal', 'get_deal', 'list_clients', 'add_expense', 'write_proposal', 'generate_content', 'get_news', 'find_google_files', 'computer_do']) assert.ok(!tools('sales').includes(t), t);
+  for (const t of ['log_payment', 'get_profit', 'save_deal', 'get_deal', 'list_clients', 'add_expense', 'generate_content', 'get_news', 'find_google_files', 'computer_do']) assert.ok(!tools('sales').includes(t), t);
   assert.equal(can('sales', 'money'), false);
 });
 
 test('finance has the money part and its agent, and no outreach', () => {
-  assert.deepEqual(menu('finance'), ['/dashboard', '/clients', '/consultations', '/finances', '/expenses', '/projects', '/analytics', '/reports', '/seifo']);
+  assert.deepEqual(menu('finance'), ['/dashboard', '/clients', '/consultations', '/finances', '/invoices', '/expenses', '/projects', '/analytics', '/reports', '/seifo']);
   for (const t of ['log_payment', 'add_expense', 'get_profit', 'money_arrived', 'get_deal', 'save_deal', 'list_clients', 'get_numbers', 'affiliate_earnings']) assert.ok(tools('finance').includes(t), t);
   for (const t of ['search_leads', 'get_lead', 'draft_outreach', 'send_due_emails', 'create_demo', 'generate_content', 'get_news', 'find_google_files', 'computer_do']) assert.ok(!tools('finance').includes(t), t);
 });

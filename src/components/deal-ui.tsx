@@ -6,18 +6,19 @@ import { Modal } from './modal';
 import { AmountFields } from './money-ui';
 import { Field, Tag } from './ui';
 import { dealStatusAction, ownDemoAction, saveDealAction } from '@/actions/work';
-import { DEAL_STATUS as STATUS, DEAL_TONE, type DealStatus } from '@/lib/deal-status';
+import { DEAL_STATUS as STATUS, DEAL_TONE, DETAILS, type DealStatus } from '@/lib/deal-status';
+import Link from 'next/link';
 import type { Deal } from '@/lib/deals';
 import { SITE_KINDS } from '@/lib/payments';
 import { fmtDate, money } from '@/lib/util';
 
 /** Everything you agreed with the client, in one form. */
 export function DealFields({ d }: { d?: Deal }) {
-  const [status, setStatus] = useState<string>(d?.status ?? 'offer');
+  const [status, setStatus] = useState<string>(d?.status ?? 'offer'), [kind, setKind] = useState<string>(d?.kind ?? 'shopify');
   return (
     <>
       <div className="sm:col-span-2"><Field label="Name"><input name="name" className="field" required dir="auto" defaultValue={d?.name ?? 'Website'} /></Field></div>
-      <Field label="Kind of website"><select name="kind" className="field" defaultValue={d?.kind ?? 'shopify'}>{Object.entries(SITE_KINDS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>
+      <Field label="Kind of website"><select name="kind" className="field" value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(SITE_KINDS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>
       <Field label="Status"><select name="status" className="field" value={status} onChange={(e) => setStatus(e.target.value)}>{Object.entries(STATUS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>
       {status === 'lost' && <div className="sm:col-span-2"><Field label="Why was it lost"><input name="lost_reason" className="field" dir="auto" defaultValue={d?.lost_reason ?? ''} placeholder="Price, timing, chose somebody else…" /></Field></div>}
       <div className="sm:col-span-2"><Field label="What is included"><textarea name="scope" className="field min-h-[84px]" dir="auto" defaultValue={d?.scope ?? ''} placeholder="Five pages, booking, Arabic and English, one month of changes" /></Field></div>
@@ -27,6 +28,7 @@ export function DealFields({ d }: { d?: Deal }) {
       <div className="sm:col-span-2"><Field label="Live site" hint="The finished website"><input name="live_url" className="field" dir="ltr" placeholder="https://" defaultValue={d?.live_url ?? ''} /></Field></div>
       <Field label="GitHub link"><input name="repo_url" className="field" dir="ltr" placeholder="https://github.com/…" defaultValue={d?.repo_url ?? ''} /></Field>
       <Field label="Drive folder"><input name="drive_url" className="field" dir="ltr" placeholder="https://drive.google.com/…" defaultValue={d?.drive_url ?? ''} /></Field>
+      {Object.entries(DETAILS).filter(([, x]) => !x.kind || x.kind === kind).map(([k, x]) => <Field key={k} label={x.label}><input name={`d_${k}`} className="field" dir="auto" placeholder={x.eg} defaultValue={d?.details?.[k] ?? ''} /></Field>)}
       <div className="sm:col-span-2"><Field label="Notes"><textarea name="notes" className="field min-h-[60px]" dir="auto" defaultValue={d?.notes ?? ''} /></Field></div>
     </>
   );
@@ -48,7 +50,7 @@ export function DealView({ d, full, edit, pay }: { d: Deal; full: boolean; edit:
   const next = NEXT[d.status], done = d.price ? Math.min(100, Math.round((d.paid / d.price) * 100)) : 0;
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 dir="auto" className="text-sm font-semibold">{d.name}</h3><p className="mt-0.5 text-xs text-white/60">{SITE_KINDS[d.kind]}</p></div><Tag tone={DEAL_TONE[d.status]}>{STATUS[d.status]}</Tag></div>
+      <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 dir="auto" className="text-sm font-semibold"><Link href={`/projects/${d.id}`} className="hover:text-brand-400">{d.name}</Link></h3><p className="mt-0.5 text-xs text-white/60">{SITE_KINDS[d.kind]}</p></div><Tag tone={DEAL_TONE[d.status]}>{STATUS[d.status]}</Tag></div>
       {full && (d.price ? (
         <div>
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"><span className="text-lg font-semibold">{money(d.price, d.currency)}</span><span className="text-xs text-white/65">{d.left ? `${money(d.paid, d.currency)} paid, ${money(d.left, d.currency)} left` : 'Fully paid'}</span></div>

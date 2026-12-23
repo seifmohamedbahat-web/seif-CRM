@@ -47,23 +47,23 @@ export async function daily(network: string, days = 30) {
   });
 }
 
-type Codes = { kind: string; id: string; at: string; title: string; url: string; views: string; likes: string; comments?: string; shares?: string; saves?: string; reach?: string; seconds?: string };
+type Codes = { kind: string; id: string; at: string; title: string; url: string; picture: string; views: string; likes: string; comments?: string; shares?: string; saves?: string; reach?: string; seconds?: string };
 const POSTS: Record<string, Codes[]> = {
   instagram: [
-    { kind: 'reel', id: 'IGRE04', at: 'IGRE02', title: 'IGRE03', url: 'IGRE06', views: 'IGRE23', likes: 'IGRE10', comments: 'IGRE07', shares: 'IGRE21', saves: 'IGRE12', reach: 'IGRE11' },
-    { kind: 'image', id: 'IGPO04', at: 'IGPO02', title: 'IGPO03', url: 'IGPO06', views: 'IGPO28', likes: 'IGPO13', comments: 'IGPO08', shares: 'IGPO27', saves: 'IGPO15', reach: 'IGPO14' },
+    { kind: 'reel', id: 'IGRE04', at: 'IGRE02', title: 'IGRE03', url: 'IGRE06', picture: 'IGRE05', views: 'IGRE23', likes: 'IGRE10', comments: 'IGRE07', shares: 'IGRE21', saves: 'IGRE12', reach: 'IGRE11' },
+    { kind: 'image', id: 'IGPO04', at: 'IGPO02', title: 'IGPO03', url: 'IGPO06', picture: 'IGPO05', views: 'IGPO28', likes: 'IGPO13', comments: 'IGPO08', shares: 'IGPO27', saves: 'IGPO15', reach: 'IGPO14' },
   ],
   facebook: [
-    { kind: 'reel', id: 'FBRE03', at: 'FBRE02', title: 'FBRE05', url: 'FBRE06', views: 'FBRE10', likes: 'FBRE08', reach: 'FBRE11' },
-    { kind: 'post', id: 'FBPO04', at: 'FBPO02', title: 'FBPO03', url: 'FBPO06', views: 'FBPO11', likes: 'FBPO13', comments: 'FBPO08', shares: 'FBPO14', reach: 'FBPO12' },
+    { kind: 'reel', id: 'FBRE03', at: 'FBRE02', title: 'FBRE05', url: 'FBRE06', picture: 'FBRE04', views: 'FBRE10', likes: 'FBRE08', reach: 'FBRE11' },
+    { kind: 'post', id: 'FBPO04', at: 'FBPO02', title: 'FBPO03', url: 'FBPO06', picture: 'FBPO05', views: 'FBPO11', likes: 'FBPO13', comments: 'FBPO08', shares: 'FBPO14', reach: 'FBPO12' },
   ],
-  tiktok: [{ kind: 'video', id: 'TKPO03', at: 'TKPO02', title: 'TKPO05', url: 'TKPO03', views: 'TKPO07', likes: 'TKPO08', comments: 'TKPO09', shares: 'TKPO10', saves: 'TKPO23', reach: 'TKPO11', seconds: 'TKPO06' }],
+  tiktok: [{ kind: 'video', id: 'TKPO03', at: 'TKPO02', title: 'TKPO05', url: 'TKPO03', picture: 'TKPO04', views: 'TKPO07', likes: 'TKPO08', comments: 'TKPO09', shares: 'TKPO10', saves: 'TKPO23', reach: 'TKPO11', seconds: 'TKPO06' }],
 };
 /** The posts of the last half year with their numbers. The times come in UTC. */
 export async function posts(network: string, days = 180) {
   const lists = await Promise.all(POSTS[network].map(async (c) => (await numbers([...new Set(Object.values(c).slice(1))], days)).flatMap((x) => {
     const t = /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/.exec(x[c.at] ?? ''), id = x[c.id], of = (code?: string) => (code ? num(x[code]) : null);
-    return t && id ? [{ id, kind: c.kind, at: new Date(`${t[1]}-${t[2]}-${t[3]}T${t[4]}:${t[5]}:${t[6]}Z`), title: x[c.title] ?? '', url: x[c.url] || null, views: of(c.views), likes: of(c.likes), comments: of(c.comments), shares: of(c.shares), saves: of(c.saves), reach: of(c.reach), seconds: of(c.seconds) }] : [];
+    return t && id ? [{ id, kind: c.kind, at: new Date(`${t[1]}-${t[2]}-${t[3]}T${t[4]}:${t[5]}:${t[6]}Z`), title: x[c.title] ?? '', url: x[c.url] || null, picture_url: /^https:\/\//.test(x[c.picture] ?? '') ? x[c.picture]! : null, views: of(c.views), likes: of(c.likes), comments: of(c.comments), shares: of(c.shares), saves: of(c.saves), reach: of(c.reach), seconds: of(c.seconds) }] : [];
   })));
   return [...new Map(lists.flat().reverse().map((p) => [p.id, p])).values()]; // the first list wins when a post is in both
 }

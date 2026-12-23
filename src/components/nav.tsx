@@ -1,7 +1,7 @@
 'use client';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { AudioLines, Bell as BellIcon, Bot, BriefcaseBusiness, CalendarClock, ChartColumn, FileBarChart, Clapperboard, FileText, FolderKanban, Globe, History, House, LogOut, Menu, MessageSquare, PhoneCall, Plug, Receipt, Send, SquareKanban, UserCog, Users, Video, Wallet, X, type LucideIcon } from 'lucide-react';
+import { AudioLines, Bell as BellIcon, Bot, BriefcaseBusiness, CalendarClock, ChartColumn, FileBarChart, FileText, Clapperboard, FolderKanban, Globe, History, House, LogOut, Menu, MessageSquare, Phone, PhoneCall, Plug, Receipt, Send, SquareKanban, UserCog, Users, Video, Wallet, X, type LucideIcon } from 'lucide-react';
 import { LogoMark, Wordmark } from './logo';
 import { Back, Jump } from './jump';
 import { MenuLink } from './menu-link';
@@ -17,7 +17,7 @@ const TABS: [href: string, label: string, Icon: LucideIcon][] = [
 ];
 const ICONS: Record<string, LucideIcon> = {
   '/dashboard': House, '/leads': Users, '/leads/pipeline': SquareKanban, '/clients': BriefcaseBusiness, '/followups': CalendarClock, '/meetings': Video, '/consultations': PhoneCall, '/outreach': Send,
-  '/finances': Wallet, '/expenses': Receipt, '/projects': FolderKanban, '/proposals': FileText, '/content': Clapperboard, '/analytics': ChartColumn, '/reports': FileBarChart, '/seifo': MessageSquare, '/agents': Bot,
+  '/finances': Wallet, '/invoices': FileText, '/calls': Phone, '/expenses': Receipt, '/projects': FolderKanban, '/content': Clapperboard, '/analytics': ChartColumn, '/reports': FileBarChart, '/seifo': MessageSquare, '/agents': Bot,
   '/settings/connectors': Plug, '/settings/ai': AudioLines, '/settings/notifications': BellIcon, '/settings/site': Globe, '/settings/team': UserCog, '/settings/activity': History,
 };
 const TAB = 'relative flex h-[60px] flex-1 flex-col items-center justify-center gap-1 text-[11px]';

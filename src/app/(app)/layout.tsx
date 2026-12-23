@@ -10,6 +10,7 @@ import { Sidebar } from '@/components/nav';
 import { SeifoDock } from '@/components/seifo-dock';
 import { NotifyStrip } from '@/components/notify-ui';
 import { Fresh } from '@/components/fresh';
+import { GoogleLinks } from '@/components/google-links';
 import { changes } from '@/lib/db';
 import { isLocal } from '@/lib/local';
 import { Recorder } from '@/components/recorder';
@@ -34,6 +35,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="mx-auto w-full max-w-[1200px] px-4 pb-[calc(var(--tabs)+7rem)] pt-6 sm:px-8">{admin && <NotifyStrip />}{children}</div>
       </main>
       {here && <Fresh seen={changes()} />}
+      {here && can(r, 'personal') && <GoogleLinks />}
       {can(r, 'messages', 'edit') && <Recorder />}
       <SeifoDock ready={aiReady()} voice={s.voice.liveVoice} rings={can(r, 'personal') ? rings : undefined} />
     </div>

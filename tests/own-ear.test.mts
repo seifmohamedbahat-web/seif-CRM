@@ -29,7 +29,7 @@ test('a browser that never finishes loading the pack, as Edge does, is not told 
   const b = browser('downloadable'); assert.equal(await ownEar(b, false, () => assert.fail('nothing was loaded')), false); await wait(); assert.ok(!b.did.includes('install'));
   assert.equal(await ownEar(browser('available'), false, () => {}), true, 'one that has it is used');
 });
-test('called three times while nobody talks, it rests for five minutes; one real talk starts the count again', () => {
+test('called four times while nobody talks, it rests for a minute; one real talk starts the count again', () => {
   const p = patience(), t = 1_000_000;
-  assert.deepEqual([p(false, t), p(false, t), p(true, t), p(false, t), p(false, t)], [0, 0, 0, 0, 0]); assert.equal(p(false, t), t + 300_000); assert.equal(p(false, t), 0, 'and then it counts from the start');
+  assert.deepEqual([p(false, t), p(false, t), p(true, t), p(false, t), p(false, t), p(false, t)], [0, 0, 0, 0, 0, 0]); assert.equal(p(false, t), t + 60_000); assert.equal(p(false, t), 0, 'and then it counts from the start');
 });

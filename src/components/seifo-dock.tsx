@@ -15,6 +15,7 @@ import { LogoMark } from './logo';
 import { SeifoConsole } from './seifo-console';
 import { SeifoCall } from './seifo-call';
 import { useToast } from './toast';
+import { saveTalkAction } from '@/actions/business';
 
 type Phrase = new (text: string, boost: number) => unknown;
 type Rec = { /** Chrome: hear it on this computer, and which words to expect. */ processLocally?: boolean; phrases?: unknown[]; start(): void; abort(): void; lang: string; continuous: boolean; interimResults: boolean; onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null };
@@ -114,6 +115,7 @@ export function useTalk(voice: string, owner: boolean) {
     const mine = new AbortController(), { signal } = mine;
     ctl.current = mine; holdMic('voice', true);
     let lang = spoken(), note = '', greeted = false, over = false, talked = false;
+    const base = thread().length, t0 = Date.now();
     const show = (x: Partial<Talk>) => { if (!signal.aborted) setTalk((t) => ({ state: 'thinking', said: '', answer: '', ...t, ...x, note })); };
     const speak = async (t: string, keep = false, s = signal) => { show({ state: 'speaking', answer: t }); note = await sayOut(t, s, keep); if (note) show({}); };
     const learn = (t: string) => { talked = true; lang = langOf(t); localStorage.setItem('seifo.lang', lang); };
@@ -165,6 +167,7 @@ export function useTalk(voice: string, owner: boolean) {
         }
       }
     } catch (e) { note = signal.aborted ? '' : e instanceof Error ? e.message : 'Something went wrong'; }
+    if (talked && owner) void saveTalkAction(thread().slice(base).map((m) => ({ role: m.role, content: m.content })), (Date.now() - t0) / 1000).catch(() => {}); // the words go to Calls
     if (ctl.current !== mine) return true; // stopped by hand, or another talk began
     holdMic('voice', false); ctl.current = null;
     if (!note && !waiting()) setTalk(null);

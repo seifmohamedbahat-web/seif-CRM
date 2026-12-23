@@ -12,7 +12,6 @@ import { cairoToday } from '@/lib/range';
 import { upsertLead, startResearch, syncRun, syncAllRunning } from '@/lib/agents/leads';
 import { ensureDemo } from '@/lib/agents/demo';
 import { approveForCompany, approveMessage, createDrafts, editMessage, handleInbound, markSentManually, readReplies, rejectMessage, sendDueEmails, sendReplyNow } from '@/lib/agents/outreach';
-import { writeProposal } from '@/lib/agents/proposals';
 import { generateCaptions, publishPost } from '@/lib/agents/content';
 import { writeReport } from '@/lib/reports';
 import { syncSocial, weeklyReport } from '@/lib/agents/analytics';
@@ -194,21 +193,6 @@ export async function meetingOutcomeAction(id: string, patch: { confirmed?: bool
     await logActivity(userActor(u), 'updated meeting', 'meeting', id);
     rv('/meetings', '/leads');
   });
-}
-
-// ───── Proposals ─────
-export async function writeProposalAction(fd: FormData) {
-  return safe(async () => {
-    const u = await requireAccess('proposals', 'edit');
-    const jobText = s(fd.get('job_text'));
-    if (!jobText) throw new Error('Paste the job text');
-    const r = await writeProposal({ platform: (s(fd.get('platform')) as 'upwork' | 'fiverr') ?? 'upwork', jobText, questions: s(fd.get('questions')) ?? undefined, budget: s(fd.get('budget')) ?? undefined }, userActor(u));
-    rv('/proposals');
-    return r;
-  }, 'Proposal drafted');
-}
-export async function proposalStatusAction(id: string, status: string) {
-  return safe(async () => { const u = await requireAccess('proposals', 'edit'); if (!['draft', 'sent', 'replied', 'won', 'lost'].includes(status)) throw new Error('bad status'); await sql`update proposals set status = ${status} where id = ${id}`; await logActivity(userActor(u), `proposal → ${status}`, 'proposal', id); rv('/proposals'); });
 }
 
 // ───── Content ─────

@@ -1,13 +1,15 @@
 // Pure: what counts as calling Seifo, as a yes, and as goodbye. Speech recognition writes names in many ways, so all of them are here.
 const NAME = String.raw`seifo|seyfo|saifo|sayfo|sefo|seefo|safo|psy ?fo|say ?fo|سيفو|سيفوه|سيفه|سايفو|صيفو|زيفو|سي فو`;
-/** "Seif" is also the owner's own name, so it counts only right after "hey". «يا سيف» is how people call him, so it never counts. */
+/** "Seif" is also the owner's own name, so it counts only right after "hey", or when it is called: «يا سيف», «ازيك يا سيف». The owner asked for that, so somebody else who calls him in the room wakes it too. */
 const SEIF = String.raw`seif|saif|sayf|seyf|sief|sife|safe|save|scythe|scif|سيف|صيف|سايف|ساييف|زيف`;
 const HEY = String.raw`hey|hay|hi|high|hello|ok|okay|هاي|هي|هيي|هيه|هاى|هى|ههي|اوكي|أوكي|الو|ألو`;
 const CALL = String.raw`${HEY}|yo|ya|يا`;
+/** «يا سيف» and «ازيك سيف», in Arabic and as an English ear writes them. "Save" does not count here: "yeah, save it" is something people say. */
+const YA = String.raw`(?:يا|ya|yah|yeah|yea|yo|[اإ]زي+ك|[اإ]زاي+ك|[ai]zz?ayy?ak|is a yak)[\s,.!?،؟]+(?:seif|saif|sayf|seyf|sief|safe|scythe|scif|سيف|صيف|سايف|زيف)`;
 const S = String.raw`[\s,.!?،؟]+`, END = String.raw`(?=$|[\s,.!?،؟])`, START = String.raw`(?:^|[\s,.!?،؟])`;
-const RE = new RegExp(String.raw`${START}(?:(?:(?:${CALL})[\s,،]+)?(?:${NAME})|(?:${HEY})${S}(?:${SEIF})|(?:هاي|هي|هاى|هى)(?:سيف|صيف))${END}[\s,.!?،؟]*`, 'iu');
+const RE = new RegExp(String.raw`${START}(?:(?:(?:${CALL})[\s,،]+)?(?:${NAME})|(?:${HEY})${S}(?:${SEIF})|${YA}|(?:هاي|هي|هاى|هى|يا)(?:سيف|صيف))${END}[\s,.!?،؟]*`, 'iu');
 
-const CALLS = new RegExp(String.raw`${START}(?:${NAME}|(?:${HEY})${S}(?:${SEIF}))(?=$|[\s,.!?،؟])`, 'giu');
+const CALLS = new RegExp(String.raw`${START}(?:${NAME}|(?:${HEY})${S}(?:${SEIF})|${YA})(?=$|[\s,.!?،؟])`, 'giu');
 /** The ear inside Chrome can get stuck and write the name many times in a row out of nothing. Nobody calls three times in one breath. */
 export const stuck = (text: string) => (text.match(CALLS)?.length ?? 0) > 2;
 

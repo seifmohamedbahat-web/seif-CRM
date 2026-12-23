@@ -158,13 +158,6 @@ export async function followupStats(r: Dates) {
   const [n] = await sql`select count(*)::int due, count(done_at)::int done, count(*) filter (where done_at is null and due_at < now())::int late, count(*) filter (where done_at <= due_at)::int "inTime" from followups where ${within('due_at', r)}`;
   return { due: n.due as number, done: n.done as number, late: n.late as number, onTime: rate(n.inTime, n.due) };
 }
-export async function proposalStats(r: Dates) {
-  const [[n], platforms] = await Promise.all([
-    sql`select count(*)::int written, count(*) filter (where status <> 'draft')::int sent, count(*) filter (where status in ('replied', 'won'))::int replied, count(*) filter (where status = 'won')::int won from proposals where ${within('created_at', r)}`,
-    sql`select platform name, count(*)::int value from proposals where ${within('created_at', r)} group by 1 order by 2 desc`,
-  ]);
-  return { ...(n as unknown as { written: number; sent: number; replied: number; won: number }), replyRate: rate(n.replied, n.sent), winRate: rate(n.won, n.sent), platforms: slices(platforms) };
-}
 export async function contentStats(r: Range) {
   const [[n], top, platforms, followers, [mine]] = await Promise.all([
     sql`select count(*)::int posts, coalesce(sum(views), 0)::float views, coalesce(sum(coalesce(likes, 0) + coalesce(comments, 0) + coalesce(shares, 0) + coalesce(saves, 0)), 0)::float acts from social_posts where ${within('posted_at', r)}`,

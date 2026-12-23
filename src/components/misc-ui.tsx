@@ -72,7 +72,7 @@ export const SigninButton = ({ which, on }: { which: 'github' | 'vercel'; on: bo
   <ActionButton className={on ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} run={() => useSigninAction(which, !on)}>{on ? 'Stop using this computer’s sign-in' : 'Use this computer’s sign-in'}</ActionButton>
 );
 
-export function ConnRow({ c, extra }: { c: Connector; extra?: React.ReactNode }) {
+export function ConnRow({ c, extra, below }: { c: Connector; extra?: React.ReactNode; /** Under the row: what was paid for it. */ below?: React.ReactNode }) {
   const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -113,6 +113,7 @@ export function ConnRow({ c, extra }: { c: Connector; extra?: React.ReactNode })
         </div>
       </ActionForm>
     )}
+    {below}
     </li>
   );
 }

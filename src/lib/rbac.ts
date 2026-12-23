@@ -1,11 +1,11 @@
 // Who may do what. Enforced server-side in every page, server action, API route and agent tool, never only in the UI.
 export type Role = 'owner' | 'partner' | 'sales' | 'finance' | 'leads' | 'content' | 'client_builder';
 /** 'personal' is what belongs to the owner and not to the business: the mailbox, the Google files, the calendar, the phone and the laptop. */
-export type Resource = 'leads' | 'messages' | 'content' | 'demos' | 'deals' | 'site' | 'money' | 'team' | 'agents' | 'analytics' | 'proposals' | 'personal';
+export type Resource = 'leads' | 'messages' | 'content' | 'demos' | 'deals' | 'site' | 'money' | 'team' | 'agents' | 'analytics' | 'personal';
 export type Level = 'none' | 'view' | 'edit' | 'full';
 
 const order: Level[] = ['none', 'view', 'edit', 'full'];
-const ALL = { leads: 'full', messages: 'full', content: 'full', demos: 'full', deals: 'full', site: 'full', money: 'full', team: 'full', agents: 'full', analytics: 'full', proposals: 'full' } as const;
+const ALL = { leads: 'full', messages: 'full', content: 'full', demos: 'full', deals: 'full', site: 'full', money: 'full', team: 'full', agents: 'full', analytics: 'full' } as const;
 
 const M: Record<Role, Partial<Record<Resource, Level>>> = {
   owner: { ...ALL, personal: 'full' },

@@ -28,7 +28,6 @@ import { findEmails, startResearch, syncAllRunning, upsertLead } from './leads';
 import { syncWallets, waiting } from '../money-in';
 import { ensureDemo } from './demo';
 import { approveForCompany, approveMessage, createDrafts, sendDueEmails } from './outreach';
-import { writeProposal } from './proposals';
 import { generateCaptions } from './content';
 import { funnel, syncSocial, weeklyReport } from './analytics';
 import { errMsg, TZ } from '../util';
@@ -48,6 +47,7 @@ import { fileDo } from '../own-files';
 import { isFinalKey } from '../screen-rules';
 import { isLocal, publicUrl } from '../local';
 import { studyLead } from './study';
+import { createInvoice, invoices } from '../invoices';
 
 export type ToolUser = { id: string; name: string; email: string; role: Role };
 export type Tool = {
@@ -61,7 +61,7 @@ const num = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? v
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required });
 const S = (description: string) => ({ type: 'string', description });
 /** Who may hear which numbers. */
-const ABOUT: Record<string, [Resource, Level]> = { money: ['money', 'full'], deals: ['money', 'full'], consultations: ['money', 'full'], outreach: ['messages', 'view'], meetings: ['messages', 'view'], leads: ['leads', 'view'], followups: ['leads', 'view'], proposals: ['proposals', 'view'], content: ['content', 'view'] };
+const ABOUT: Record<string, [Resource, Level]> = { money: ['money', 'full'], deals: ['money', 'full'], consultations: ['money', 'full'], outreach: ['messages', 'view'], meetings: ['messages', 'view'], leads: ['leads', 'view'], followups: ['leads', 'view'], content: ['content', 'view'] };
 
 async function findLead(u: ToolUser, ref: unknown) {
   const r = str(ref);
@@ -288,11 +288,6 @@ export const TOOLS: Tool[] = [
     run: async (a) => profit(str(a.period) || undefined),
   },
   {
-    def: { name: 'write_proposal', description: 'Write an Upwork/Fiverr proposal from pasted job text. Draft only — it is never submitted automatically.', parameters: obj({ platform: S('upwork|fiverr'), job_text: S('The job post text'), screening_questions: S('Optional'), budget: S('Optional') }, ['job_text']) },
-    needs: ['proposals', 'edit'],
-    run: async (a, u) => writeProposal({ platform: a.platform === 'fiverr' ? 'fiverr' : 'upwork', jobText: String(a.job_text), questions: str(a.screening_questions), budget: str(a.budget) }, { type: 'agent', name: u.name + ' via Seifo' }),
-  },
-  {
     def: { name: 'generate_content', description: 'Create a content idea with captions per platform (saved to the content calendar as "written", needs approval).', parameters: obj({ idea: S('What the post is about'), type: S('post|carousel|story|reel'), platforms: { type: 'array', items: { type: 'string' } } }, ['idea']) },
     needs: ['content', 'edit'],
     run: async (a, u) => {
@@ -301,6 +296,19 @@ export const TOOLS: Tool[] = [
       const g = await generateCaptions(String(a.idea), type, platforms);
       const [r] = await sql`insert into posts (type, idea, captions, script, platforms, status, created_by) values (${type}, ${String(a.idea)}, ${sql.json(g.captions as never)}, ${g.script}, ${platforms}, 'written', ${u.name}) returning id`;
       return { id: r.id, captions: g.captions };
+    },
+  },
+  {
+    def: { name: 'list_invoices', description: 'The invoices: number, client, amount, when it has to be paid and whether it is paid, late or waits for a check. Say "open" to get only the ones not paid yet.', parameters: obj({ only: S('open | late | paid. Empty = all') }) },
+    needs: ['money', 'full'],
+    run: async (a) => (await invoices()).filter((i) => i.status !== 'cancelled' && (a.only === 'open' ? ['unpaid', 'late', 'check'].includes(i.status) : a.only === 'late' ? i.status === 'late' : a.only === 'paid' ? i.status === 'paid' : true)).slice(0, 40).map((i) => ({ no: i.no, client: i.client, title: i.title, amount: i.amount, currency: i.currency, status: i.status, due: i.due, link: `${publicUrl()}/pay/${i.token}` })),
+  },
+  {
+    def: { name: 'create_invoice', description: 'Write an invoice for a client, with a private link where the client sees how to pay. Nothing is sent: the owner sends the link.', parameters: obj({ lead: S('Client or lead in the CRM, id or name. Empty only with client_name'), client_name: S('A client who is not in the CRM'), deal: S('Deal id, to take the client and the kind of website from it'), title: S('What it is for'), amount: { type: 'number' }, currency: S(`EGP by default. One of: ${CURRENCIES.join(', ')}`), due: S('The day it has to be paid, YYYY-MM-DD') }, ['title', 'amount']) },
+    needs: ['money', 'full'],
+    run: async (a, u) => {
+      const c = a.lead ? await findLead(u, a.lead) : null, r = await createInvoice({ companyId: c?.id, clientName: str(a.client_name), projectId: str(a.deal), title: String(a.title), amount: Number(a.amount), currency: str(a.currency), due: str(a.due) }, u.name);
+      return { invoice: r.no, link: `${publicUrl()}/pay/${r.token}` };
     },
   },
   {
@@ -384,7 +392,7 @@ export const TOOLS: Tool[] = [
     },
   },
   {
-    def: { name: 'get_numbers', description: 'The analytics of the CRM for any dates. "outreach": how many leads you wrote to, and the share that opened the demo, answered, booked a meeting and became a client, also per industry, city, channel and step. "money": money in per source (Shopify affiliate, Shopify Partner, websites, consultations) in EGP, spending, profit, compared with the days before. Also leads, deals, meetings, consultations, followups, proposals, content.', parameters: obj({ about: { type: 'string', enum: ['outreach', 'money', 'leads', 'deals', 'meetings', 'consultations', 'followups', 'proposals', 'content'] }, dates: S('today, yesterday, 7, 14, 30, 90, 365, month, last-month, year, last-year or all. Default 30'), from: S('Or a first day, YYYY-MM-DD'), to: S('and a last day') }, ['about']) },
+    def: { name: 'get_numbers', description: 'The analytics of the CRM for any dates. "outreach": how many leads you wrote to, and the share that opened the demo, answered, booked a meeting and became a client, also per industry, city, channel and step. "money": money in per source (Shopify affiliate, Shopify Partner, websites, consultations) in EGP, spending, profit, compared with the days before. Also leads, deals, meetings, consultations, followups, content.', parameters: obj({ about: { type: 'string', enum: ['outreach', 'money', 'leads', 'deals', 'meetings', 'consultations', 'followups', 'content'] }, dates: S('today, yesterday, 7, 14, 30, 90, 365, month, last-month, year, last-year or all. Default 30'), from: S('Or a first day, YYYY-MM-DD'), to: S('and a last day') }, ['about']) },
     needs: ['analytics', 'view'],
     run: async (a, u) => {
       const r = rangeOf({ range: str(a.dates), from: str(a.from), to: str(a.to) }), about = String(a.about), dates = { dates: r.label, from: r.from, to: r.to };
@@ -394,7 +402,7 @@ export const TOOLS: Tool[] = [
         const rows = await stats.cohort(r), top = (by: Parameters<typeof stats.splitBy>[1]) => stats.splitBy(rows, by).slice(0, 6).map(({ name, contacted, replied, replyRate, clients }) => ({ name, contacted, replied, replyRate, clients }));
         return { ...dates, total: stats.conversion(rows), steps: stats.bySteps(rows), industries: top((x) => x.industry), cities: top((x) => x.city), channels: top((x) => x.channel) };
       }
-      const all = { money: stats.moneyStats, leads: stats.leadStats, deals: stats.dealStats, meetings: stats.meetingStats, consultations: consultationStats, followups: stats.followupStats, proposals: stats.proposalStats, content: stats.contentStats };
+      const all = { money: stats.moneyStats, leads: stats.leadStats, deals: stats.dealStats, meetings: stats.meetingStats, consultations: consultationStats, followups: stats.followupStats, content: stats.contentStats };
       const { points: _, rates: __, ...rest } = (await all[about as keyof typeof all](r)) as Record<string, unknown>;
       return { ...dates, ...rest };
     },

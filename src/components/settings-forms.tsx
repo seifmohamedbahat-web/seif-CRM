@@ -22,10 +22,10 @@ export function SettingsForms({ s }: { s: Settings }) {
   const b = (k: keyof Settings['brand'], label: string, full = false) => <div className={full ? 'sm:col-span-2' : ''}><Field label={label}><input className="field" dir="auto" value={brand[k]} onChange={(e) => setBrand({ ...brand, [k]: e.target.value })} /></Field></div>;
   return (
     <div className="divide-y divide-line">
-      <Section title="Brand" sub="Used in demos, emails, proposals and by Seifo." onSave={() => saveSettingsAction('brand', brand)}>
+      <Section title="Brand" sub="Used in demos, emails, invoices and by Seifo." onSave={() => saveSettingsAction('brand', brand)}>
         {b('name', 'Your name')}{b('agent', 'Agent name')}{b('tagline', 'Tagline', true)}{b('services', 'Services (one line)', true)}{b('email', 'Work email')}{b('phone', 'Phone')}{b('whatsapp', 'WhatsApp number')}{b('instagram', 'Instagram handle')}{b('linktree', 'Linktree')}{b('website', 'Portfolio URL')}{b('bookingUrl', 'Cal.com booking link', true)}{b('city', 'City')}
       </Section>
-      <Section title="Offer" sub="Referenced by the copywriter and proposals." onSave={() => saveSettingsAction('offer', offer)}>
+      <Section title="Offer" sub="Referenced by the copywriter." onSave={() => saveSettingsAction('offer', offer)}>
         <div className="sm:col-span-2"><Field label="Demo note"><input className="field" dir="auto" value={offer.demoNote} onChange={(e) => setOffer({ ...offer, demoNote: e.target.value })} /></Field></div>
         <div className="sm:col-span-2"><Field label="What to say about price" hint="The agents never name a price. They say this, then ask from the questions below."><textarea className="field min-h-[70px]" dir="auto" value={offer.priceNote} onChange={(e) => setOffer({ ...offer, priceNote: e.target.value })} /></Field></div>
         <div className="sm:col-span-2"><Field label="Questions before a price (one per line)"><textarea className="field min-h-[150px]" dir="auto" value={offer.questions} onChange={(e) => setOffer({ ...offer, questions: e.target.value })} /></Field></div>

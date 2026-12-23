@@ -6,8 +6,8 @@ const all: Rule = () => true, admin: Rule = (r) => can(r, 'team', 'full'), money
 export const OPENS = {
   '/dashboard': all, '/leads': leads, '/leads/pipeline': (r) => leads(r) && r !== 'client_builder', '/clients': (r) => (leads(r) && r !== 'client_builder') || money(r),
   '/followups': (r) => can(r, 'leads', 'edit'), '/meetings': mail, '/consultations': money, '/outreach': mail,
-  '/finances': (r) => can(r, 'money'), '/expenses': money, '/projects': (r) => can(r, 'deals'), '/proposals': (r) => can(r, 'proposals'), '/content': (r) => can(r, 'content'), '/analytics': (r) => can(r, 'analytics'), '/reports': money,
-  '/seifo': all, '/agents': (r) => can(r, 'agents'),
+  '/finances': (r) => can(r, 'money'), '/invoices': money, '/expenses': money, '/projects': (r) => can(r, 'deals'), '/content': (r) => can(r, 'content'), '/analytics': (r) => can(r, 'analytics'), '/reports': money,
+  '/seifo': all, '/calls': (r) => can(r, 'personal'), '/agents': (r) => can(r, 'agents'),
   '/settings/connectors': admin, '/settings/ai': admin, '/settings/notifications': admin, '/settings/site': admin, '/settings/team': admin, '/settings/activity': admin,
 } satisfies Record<string, Rule> as Record<string, Rule>;
 
@@ -15,8 +15,8 @@ export type NavItem = { href: string; label: string; badge?: number };
 export type NavGroup = { title: string; items: NavItem[] };
 const GROUPS: [string, [string, string][]][] = [
   ['Sales', [['/dashboard', 'Dashboard'], ['/leads', 'Leads'], ['/leads/pipeline', 'Pipeline'], ['/clients', 'Clients'], ['/followups', 'Follow-ups'], ['/meetings', 'Meetings'], ['/consultations', 'Consultations'], ['/outreach', 'Outreach']]],
-  ['Business', [['/finances', 'Finances'], ['/expenses', 'Expenses'], ['/projects', 'Deals'], ['/proposals', 'Proposals'], ['/content', 'Content'], ['/analytics', 'Analytics'], ['/reports', 'Reports']]],
-  ['Assistant', [['/seifo', ''], ['/agents', 'Agent hub']]],
+  ['Business', [['/finances', 'Finances'], ['/invoices', 'Invoices'], ['/expenses', 'Expenses'], ['/projects', 'Deals'], ['/content', 'Content'], ['/analytics', 'Analytics'], ['/reports', 'Reports']]],
+  ['Assistant', [['/seifo', ''], ['/calls', 'Calls'], ['/agents', 'Agent hub']]],
   ['Admin', [['/settings/connectors', 'Connectors'], ['/settings/ai', 'AI and voice'], ['/settings/notifications', 'Notifications'], ['/settings/site', 'Brand and site'], ['/settings/team', 'Team and roles'], ['/settings/activity', 'Activity log']]],
 ];
 export const menuFor = (role: Role, badges: Record<string, number> = {}): NavGroup[] =>

@@ -21,7 +21,7 @@ before(async () => {
   globalThis.fetch = (async () => { throw new Error('no network in this test'); }) as typeof fetch;
 });
 after(async () => { await sql.end(); await server.stop(); await db.close(); });
-beforeEach(async () => { await sql`truncate companies, contacts, demos, messages, payments, meetings, client_projects, expenses, payment_requests, followups, proposals, posts, social_posts, social_stats, agent_runs, activity_log, suppression, settings, earnings cascade`; });
+beforeEach(async () => { await sql`truncate companies, contacts, demos, messages, payments, meetings, client_projects, expenses, payment_requests, followups, posts, social_posts, social_stats, agent_runs, activity_log, suppression, settings, earnings cascade`; });
 
 const ago = (d: number, h = 0) => new Date(Date.now() - d * 864e5 - h * 36e5);
 const lead = async (o: { name: string; industry?: string; city?: string; client?: boolean; source?: string }) => (await sql`insert into companies (name, industry, city, is_client, source, created_at) values (${o.name}, ${o.industry ?? null}, ${o.city ?? null}, ${!!o.client}, ${o.source ?? 'manual'}, ${ago(40)}) returning id`)[0].id as string;
@@ -69,7 +69,7 @@ test('deals: open value, what is left to collect, win rate, late ones', async ()
   assert.equal(d.days, 10);
 });
 
-test('leads, meetings, follow-ups, proposals, content and agents each have their own numbers', async () => {
+test('leads, meetings, follow-ups, content and agents each have their own numbers', async () => {
   const r = rangeOf({ range: '30' }), a = await lead({ name: 'A', source: 'instagram' });
   await sql`update companies set created_at = ${ago(2)} where id = ${a}`; await sql`insert into contacts (company_id, email) values (${a}, 'a@example.test')`;
   await lead({ name: 'Older' });
@@ -78,8 +78,6 @@ test('leads, meetings, follow-ups, proposals, content and agents each have their
   const m = await S.meetingStats(r); assert.deepEqual([m.booked, m.held, m.noShow, m.cancelled, m.showRate], [3, 1, 1, 1, 50]); assert.equal(await S.meetingsAhead(), 1);
   await sql`insert into followups (title, due_at, done_at) values ('x', ${ago(3)}, ${ago(4)}), ('y', ${ago(3)}, ${ago(1)}), ('z', ${ago(1)}, null)`;
   const f = await S.followupStats(r); assert.deepEqual([f.due, f.done, f.late, f.onTime], [3, 2, 1, 33]);
-  await sql`insert into proposals (job_text, platform, status, created_at) values ('j', 'upwork', 'won', ${ago(1)}), ('j', 'upwork', 'sent', ${ago(1)}), ('j', 'fiverr', 'draft', ${ago(1)}), ('j', 'upwork', 'replied', ${ago(1)})`;
-  const p = await S.proposalStats(r); assert.deepEqual([p.written, p.sent, p.replied, p.won, p.winRate], [4, 3, 2, 1, 33]);
   await sql`insert into social_posts (platform, external_id, title, posted_at, views, likes, comments, shares, saves) values ('youtube', '1', 'Video', ${ago(2)}, 1000, 40, 5, 5, 0), ('youtube', '2', 'Old', ${ago(90)}, 9000, 1, 0, 0, 0)`;
   await sql`insert into social_stats (platform, date, followers) values ('youtube', ${ago(20)}, 100), ('youtube', ${ago(1)}, 130)`;
   const c = await S.contentStats(r); assert.deepEqual([c.posts, c.views, c.engagement], [1, 1000, 5]); assert.deepEqual(c.followers.map((x) => [x.platform, x.now, x.grew]), [['youtube', 130, 30]]);

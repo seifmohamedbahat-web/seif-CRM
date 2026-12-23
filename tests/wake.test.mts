@@ -10,8 +10,12 @@ test('"Hey Seif" alone wakes, in every way speech recognition writes it', () => 
 test('what is said after the name is the command', () => {
   assert.equal(heardWake('هي سيف افتح كروم'), 'افتح كروم'); assert.equal(heardWake('Hey Seif, open Chrome'), 'open Chrome'); assert.equal(heardWake('يا سيفو ابعت العرض'), 'ابعت العرض');
 });
-test('people who call Seif, or talk about him, do not wake it', () => {
-  for (const t of ['يا سيف تعالى', 'سيف نزل', 'Seif is here', 'save the file', 'it is safe', 'صيف حار', 'هي سيفها حلو', 'هي راحت', 'hey Steve']) assert.equal(heardWake(t), null, t);
+test('the owner calls it «يا سيف» too, however it is written down', () => {
+  for (const t of ['يا سيف', 'ازيك يا سيف', 'إزيك يا سيف؟', 'ازيك سيف', 'عامل ايه يا سيف', 'صباح الخير يا سيف', 'yo Seif', 'ya Seif', 'ya safe', 'yeah Seif', 'Izzayak ya Seif', 'hey ya Seif']) assert.equal(heardWake(t), '', t);
+  assert.equal(heardWake('يا سيف افتح الفواتير'), 'افتح الفواتير');
+});
+test('people who talk about Seif do not wake it', () => {
+  for (const t of ['سيف نزل', 'Seif is here', 'save the file', 'it is safe', 'صيف حار', 'هي سيفها حلو', 'هي راحت', 'hey Steve']) assert.equal(heardWake(t), null, t);
 });
 test('a listener that writes the name over and over has made it up, so nothing wakes', () => {
   const loop = `Seifo ${'hey Seif '.repeat(32)}`.trim(); // what the ear inside Chrome wrote in a quiet room

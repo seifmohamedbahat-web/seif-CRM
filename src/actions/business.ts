@@ -9,6 +9,7 @@ import { publicUrl } from '@/lib/local';
 import { saveTalk } from '@/lib/phone-calls';
 import { syncPosts } from '@/lib/agents/social';
 import { analyzePost } from '@/lib/post-analysis';
+import { startWatch, watchState } from '@/lib/agents/watch-post';
 import { safe } from './safe';
 
 const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -45,4 +46,9 @@ export async function readMyPostsAction() {
 
 export async function analyzePostAction(platform: string, id: string) {
   return safe(async () => { await requireAccess('content'); return analyzePost(platform, id); });
+}
+
+/** Seifo watches the video: starts it, or gives what is known. */
+export async function watchPostAction(platform: string, id: string, poll = false) {
+  return safe(async () => { await requireAccess('content'); return poll ? watchState(platform, id) : startWatch(platform, id); });
 }

@@ -643,3 +643,4 @@ alter table subscriptions add column if not exists connector text;
 alter table social_posts add column if not exists picture_url text;
 alter table social_posts add column if not exists picture bytea;
 alter table client_projects add column if not exists details jsonb not null default '{}'::jsonb;
+alter table social_posts add column if not exists watch jsonb;

@@ -45,6 +45,7 @@ import * as pc from '../computer';
 import * as screen from './on-screen';
 import { fileDo } from '../own-files';
 import { isFinalKey } from '../screen-rules';
+import { lookAtImage } from './see-image';
 import { isLocal, publicUrl } from '../local';
 import { studyLead } from './study';
 import { createInvoice, invoices } from '../invoices';
@@ -478,6 +479,13 @@ export const TOOLS: Tool[] = [
     ['computer_find_files', 'Find files and folders by name in Desktop, Documents, Downloads, Pictures, Videos and Seifo Sites. The best fit comes first. Returns paths only.', { query: S('Words that may be in the name. A name can be written in Arabic or in English letters, so give both: “offer عرض mona منى”') }, async (a) => pc.findFiles(String(a.query))],
     ['computer_open_file', 'Open a file or folder. Use a path from computer_find_files.', { path: S('Full path') }, async (a) => pc.openPath(String(a.path))],
     ['computer_control', 'Volume, brightness, music and screen lock.', { action: S('volume_up | volume_down | volume (with level) | mute | brightness_up | brightness_down | play_pause | next | previous | lock'), level: { type: 'number', description: 'Only for volume: 0 to 100' } }, async (a) => pc.control(String(a.action), typeof a.level === 'number' ? a.level : undefined), ['action']],
+    ['browser_search', 'Search the web in the owner\'s own browser, where he is signed in, and read the first results from the screen. Use it for “search for…”, “دور على…”, prices, news, a name, a place.', { query: S('What to search for'), where: S('google | youtube | images. Default google') }, async (a) => {
+      const q = encodeURIComponent(String(a.query ?? '').trim().slice(0, 300)); if (!q) throw new Error('Search for what?');
+      const w = String(a.where ?? 'google'), url = w === 'youtube' ? `https://www.youtube.com/results?search_query=${q}` : w === 'images' ? `https://www.google.com/search?tbm=isch&q=${q}` : `https://www.google.com/search?q=${q}`;
+      await pc.openSite(url); await new Promise((r) => setTimeout(r, 3500));
+      return { searched: String(a.query), ...(await screen.lookAt('Read the first search results aloud: each title with one short line of what it says. If a verification page or a login is in front, say that instead.')) };
+    }, ['query']],
+    ['look_at_image', 'Look at a picture and answer a question about it: a file from computer_find_files (Desktop, Documents, Downloads, Pictures) or the address of a picture on the internet.', { path: S('Full path of the picture, or its https address'), question: S('What to find out') }, async (a) => lookAtImage(String(a.path), String(a.question ?? 'Describe this picture')), ['path']],
     ['computer_look', 'Look at the owner\'s screen now and answer a question about it: what is open, what an error says, what somebody wrote. Never guess what is on the screen without this.', { question: S('What to find out, in the owner\'s words') }, async (a) => screen.lookAt(String(a.question))],
     ['computer_do', 'Do something on the owner\'s computer that takes several steps in an app or on a website: he moves the mouse, clicks and types by himself, for example "in Spotify play Amr Diab" or "write this in Word". For one simple thing use the other computer tools. When the answer has stopped_before, everything is ready and only that button is left: the CRM shows it to the owner and waits for a yes.', { task: S('The whole task in one or two sentences: which app or site, what to do, and the exact words to write') }, async (a) => screen.doOnScreen(String(a.task))],
     ['computer_press', 'Press the button that computer_do stopped before (send, buy, delete…). The CRM offers it by itself, so use this only when the owner asks for it later.', {}, async () => screen.press()],

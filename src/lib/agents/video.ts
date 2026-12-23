@@ -28,7 +28,7 @@ Return one JSON object: {"summary": what happens, one or two sentences, "score":
 Captions: ready to post, in the language spoken or written in the video (Egyptian Arabic if it is Arabic, tech words in English), hook line first, no invented results or numbers, at most 5 hashtags. summary, hook, good and fixes in Egyptian Arabic with tech words in English.`;
 
 /** Gemini watches the whole file and hears the sound. */
-async function withGemini(path: string, prompt: string): Promise<{ text: string; by: string }> {
+export async function withGemini(path: string, prompt: string): Promise<{ text: string; by: string }> {
   const base = 'https://generativelanguage.googleapis.com', key = { 'x-goog-api-key': env('GEMINI_API_KEY') };
   const file = await openAsBlob(path), mime = MIME[extname(path).toLowerCase()] ?? 'video/mp4';
   if (file.size > 2_000_000_000) throw new Error('Gemini takes videos up to 2 GB');

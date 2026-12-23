@@ -4,7 +4,8 @@ import { Clapperboard, ExternalLink, Eye, Heart, ImageIcon, MessageCircle } from
 import { ActionButton } from './action';
 import { Card, CardHead, Tag, type Tone } from './ui';
 import { Modal } from './modal';
-import { analyzePostAction, readMyPostsAction } from '@/actions/business';
+import { analyzePostAction, readMyPostsAction, watchPostAction } from '@/actions/business';
+import type { Watched } from '@/lib/agents/watch-post';
 import type { Analysis, Level } from '@/lib/post-analysis';
 
 export type Shown = { platform: string; external_id: string; title: string | null; url: string | null; kind: string | null; posted_at: string | Date | null; views: number | null; likes: number | null; comments: number | null; pic: boolean; ratio: number; level: Level };
@@ -20,7 +21,45 @@ function Picture({ p, className }: { p: Shown; className?: string }) {
 }
 
 /** Press a post: its picture, its numbers, and why it did well or badly. */
-function Detail({ p, onClose }: { p: Shown; onClose: () => void }) {
+function List({ title, items, tone }: { title: string; items?: string[]; tone: string }) {
+  return items?.length ? <div><h4 className={`text-xs font-medium ${tone}`}>{title}</h4><ul dir="auto" className="mt-1 list-disc space-y-1 px-5 text-white/85">{items.map((i) => <li key={i}>{i}</li>)}</ul></div> : null;
+}
+/** Seifo watches the video itself (on the laptop) and says what is good, what is bad, the key points, the hook and what to change. */
+function Watching({ p, can }: { p: Shown; can: boolean }) {
+  const [w, setW] = useState<Watched | null>(null), [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!can) return;
+    let live = true, timer: ReturnType<typeof setTimeout>;
+    const look = async (first: boolean) => {
+      const r = await watchPostAction(p.platform, p.external_id, !first).catch(() => null);
+      if (!live) return;
+      if (!r || !r.ok) { setErr(r && !r.ok ? r.error : 'Could not reach the CRM'); return; }
+      const s = (r.data as Watched | null) ?? null; setW(s);
+      if (!s || s.status === 'running') timer = setTimeout(() => void look(false), 4000);
+    };
+    void look(true);
+    return () => { live = false; clearTimeout(timer); };
+  }, [p.platform, p.external_id, can]);
+  if (!can) return <p className="mt-5 border-t border-line pt-4 text-xs text-white/55">To let Seifo watch this video and tell you what is good and bad in it, open the CRM app on your laptop and press it there.</p>;
+  return (
+    <div className="mt-5 space-y-4 border-t border-line pt-4 text-sm" aria-live="polite">
+      <h3 className="text-xs font-medium text-brand-400">Seifo watches the video</h3>
+      {err ? <p className="text-red-300">{err}</p> : !w || w.status === 'running' ? <p className="text-white/60">Seifo is downloading and watching it. It takes one to two minutes. You can keep this open.</p> : w.status === 'failed' ? <p className="text-red-300">{w.error}</p> : (
+        <>
+          {w.error && <p className="text-xs text-amber-200">{w.error}</p>}
+          <p dir="auto" className="font-medium">{w.summary}{w.score ? <span className="ml-2 text-xs font-normal text-white/60">{w.score}/10</span> : null}</p>
+          <List title="Good in it" items={w.good} tone="text-emerald-300" />
+          <List title="Bad in it" items={w.bad} tone="text-red-300" />
+          <List title="Key points" items={w.keypoints} tone="text-white/60" />
+          {w.hook && <div><h4 className="text-xs font-medium text-white/60">The hook, {w.hook.score}/10</h4><p dir="auto" className="mt-1 text-white/85">{w.hook.what}</p>{w.hook.better && <p dir="auto" className="mt-1 text-white/85"><span className="text-brand-400">Better: </span>{w.hook.better}</p>}</div>}
+          <List title="Improve next time" items={w.improve} tone="text-brand-400" />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Detail({ p, onClose, canWatch }: { p: Shown; onClose: () => void; canWatch: boolean }) {
   const [a, setA] = useState<Analysis | null>(null), [err, setErr] = useState<string | null>(null);
   useEffect(() => { let live = true; analyzePostAction(p.platform, p.external_id).then((r) => { if (live) { if (r.ok) setA(r.data as Analysis); else setErr(r.error); } }).catch(() => live && setErr('Could not analyze it now. Try again')); return () => { live = false; }; }, [p.platform, p.external_id]);
   const [word, tone] = WORD[a?.level ?? p.level];
@@ -36,6 +75,7 @@ function Detail({ p, onClose }: { p: Shown; onClose: () => void }) {
           {p.url && <a href={p.url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-xs text-brand-400 hover:underline"><ExternalLink className="h-3.5 w-3.5" aria-hidden />Open where it was posted</a>}
         </div>
       </div>
+      <Watching p={p} can={canWatch} />
       <div className="mt-5 border-t border-line pt-4" aria-live="polite">
         {err ? <p className="text-sm text-red-300">{err}</p> : !a ? <p className="text-sm text-white/60">Looking at the numbers…</p> : (
           <div className="space-y-4 text-sm">
@@ -53,7 +93,7 @@ function Detail({ p, onClose }: { p: Shown; onClose: () => void }) {
 
 const SORTS = [['new', 'Newest'], ['best', 'Best first'], ['weak', 'Weakest first']] as const;
 /** The real posts and reels of your accounts, with their pictures and numbers. Press one to see why it did well or badly. */
-export function PostsWall({ posts, platform, canRead }: { posts: Shown[]; platform?: string; canRead: boolean }) {
+export function PostsWall({ posts, platform, canRead, canWatch }: { posts: Shown[]; platform?: string; canRead: boolean; canWatch: boolean }) {
   const [open, setOpen] = useState<Shown | null>(null), [sort, setSort] = useState<(typeof SORTS)[number][0]>('new');
   const tabs = [...new Set(posts.map((p) => p.platform))], list = posts.filter((p) => !platform || p.platform === platform);
   const shown = [...list].sort((a, b) => (sort === 'best' ? b.ratio - a.ratio : sort === 'weak' ? a.ratio - b.ratio : +new Date(b.posted_at ?? 0) - +new Date(a.posted_at ?? 0))).slice(0, 60);
@@ -91,7 +131,7 @@ export function PostsWall({ posts, platform, canRead }: { posts: Shown[]; platfo
           })}
         </ul>
       )}
-      {open && <Detail key={open.platform + open.external_id} p={open} onClose={() => setOpen(null)} />}
+      {open && <Detail key={open.platform + open.external_id} p={open} canWatch={canWatch} onClose={() => setOpen(null)} />}
     </Card>
   );
 }

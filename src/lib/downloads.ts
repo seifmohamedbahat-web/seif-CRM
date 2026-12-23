@@ -39,6 +39,15 @@ async function program(): Promise<string> {
   return file;
 }
 const run = (file: string, args: string[], ms: number) => new Promise<string>((ok, no) => execFile(file, args, { windowsHide: true, timeout: ms, maxBuffer: 4e6, encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }, (e, out, err) => (e ? no(new Error(/ERROR: (?:\[[^\]]+\] )?(.*)/.exec(err)?.[1]?.slice(0, 200) || 'The video could not be downloaded')) : ok(out))));
+/** One video into a folder of the CRM itself, for Seifo to watch. Not for the owner's Downloads. */
+export async function fetchVideoTo(video: string, folder: string): Promise<string> {
+  const what = whatToLoad(video), exe = await program();
+  mkdirSync(folder, { recursive: true });
+  const out = await run(exe, videoArgs(what, folder, false), 600_000);
+  const path = out.trim().split(/\r?\n/).at(-1);
+  if (!path || !existsSync(path)) throw new Error('No video was found there');
+  return path;
+}
 export async function downloadNow(video: string, soundOnly = false): Promise<string> {
   const what = whatToLoad(video), folder = ROOTS().find((d) => basename(d) === 'Downloads') ?? join(homedir(), 'Downloads'), exe = await program(), args = videoArgs(what, folder, soundOnly);
   const out = await run(exe, args, 1_500_000).catch(async (e) => { await run(exe, ['-U'], 120_000).catch(() => {}); return run(exe, args, 1_500_000).catch(() => { throw e; }); }); // websites change, and its newest version knows them again

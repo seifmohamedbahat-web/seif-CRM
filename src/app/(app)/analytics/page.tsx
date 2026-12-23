@@ -6,7 +6,8 @@ import { can, type Role } from '@/lib/rbac';
 import { OPENS } from '@/lib/menu';
 import { has } from '@/lib/env';
 import { metaConfigured } from '@/lib/integrations/meta';
-import { facebookInsights, FB_NUMBERS, instagramInsights, IG_NUMBERS } from '@/lib/integrations/meta-insights';
+import { FB_NUMBERS, IG_NUMBERS } from '@/lib/integrations/meta-insights';
+import { facebookNow, instagramNow } from '@/lib/meta-cache';
 import { metaCompare } from '@/lib/stats-meta';
 import { consultationPoints, consultationStats } from '@/lib/consultations';
 import { bySource } from '@/lib/income';
@@ -192,7 +193,7 @@ const n = (v: number | null) => (v === null ? 'n/a' : v.toLocaleString('en-US'))
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 1000) / 10}%` : 'n/a');
 /** Both Meta accounts in one place: what Meta says (live), then what your own posts say (from the CRM). */
 async function MetaTab({ range }: P) {
-  const [ig, fb, cmp] = await Promise.all([instagramInsights(range.from, range.to).catch(() => null), facebookInsights(range.from, range.to).catch(() => null), metaCompare(range)]);
+  const [ig, fb, cmp] = await Promise.all([instagramNow(range.from, range.to).catch(() => null), facebookNow(range.from, range.to).catch(() => null), metaCompare(range)]);
   const a = cmp.instagram, b = cmp.facebook, read = (x: { name: string; value: number | null }[] | undefined, k: string) => x?.find((v) => v.name === k)?.value ?? null;
   const rate = (p: typeof a) => pct(p.likes + p.comments + p.shares + p.saves, p.views);
   return (

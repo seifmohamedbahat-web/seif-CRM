@@ -2,6 +2,7 @@ import { look as sql } from '@/lib/db';
 import { openPage } from '@/lib/auth';
 import { can } from '@/lib/rbac';
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { Delta, PageHeader, Stat, Stats } from '@/components/ui';
 import { rangeOf, type RangeQuery } from '@/lib/range';
 import { RangePicker } from '@/components/range-picker';
@@ -10,6 +11,7 @@ import { levelOf, VALUE } from '@/lib/post-analysis';
 import { contentStats } from '@/lib/stats';
 import { isLocal } from '@/lib/local';
 import { PostsWall, type Shown } from '@/components/posts-wall';
+import { ContentMeta, ContentMetaWait } from '@/components/content-meta';
 
 export const metadata = { title: 'Content' };
 export const dynamic = 'force-dynamic';
@@ -34,6 +36,7 @@ export default async function Content({ searchParams }: { searchParams: Promise<
         <Stat label="Engagement" value={`${n.engagement}%`} hint="Likes, comments, shares and saves of the views" />
         <Stat label="New followers" value={n.followers.reduce((x, f) => x + f.grew, 0).toLocaleString('en-US')} hint={can(u.role, 'analytics') ? <Link href="/analytics?tab=content" className="hover:text-white">See every network in Analytics</Link> : range.label} />
       </Stats>
+      <Suspense fallback={<ContentMetaWait />}><div className="mb-6"><ContentMeta range={range} /></div></Suspense>
       <PostsWall posts={wall} platform={net} canRead={can(u.role, 'content', 'full')} canWatch={isLocal() && can(u.role, 'personal')} />
     </>
   );

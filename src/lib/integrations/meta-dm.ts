@@ -20,8 +20,15 @@ export const sameHandle = (a: string, b: string) => !!a && !!b && handle(a) === 
 export async function igInbox(limit = 25): Promise<IgThread[]> {
   const c = await need();
   type Conv = { id: string; updated_time: string; participants?: { data: { id: string; username?: string; name?: string }[] }; messages?: { data: { message?: string; from?: { id: string }; created_time: string }[] } };
-  const j = await jfetch<{ data: Conv[] }>(`${G}/${c.pageId}/conversations?platform=instagram&limit=${Math.min(50, limit)}&fields=updated_time,participants,messages.limit(6){message,from,created_time}&access_token=${c.token}`);
-  return j.data.map((t) => {
+  // Meta answers "reduce the amount of data" when one request asks for 50 conversations with their messages, so the inbox is read in pages of 20 that Meta itself links together.
+  const rows: Conv[] = [];
+  let next: string | null = `${G}/${c.pageId}/conversations?platform=instagram&limit=${Math.min(20, limit)}&fields=updated_time,participants,messages.limit(6){message,from,created_time}&access_token=${c.token}`;
+  for (let page = 0; next && rows.length < limit && page < 5; page++) {
+    const j: { data: Conv[]; paging?: { next?: string } } = await jfetch(next);
+    rows.push(...j.data);
+    next = j.data.length ? j.paging?.next ?? null : null;
+  }
+  return rows.slice(0, limit).map((t) => {
     const other = t.participants?.data.find((p) => p.id !== c.igUserId) ?? t.participants?.data[0], msgs = t.messages?.data ?? [];
     const lastIn = msgs.find((m) => m.from?.id && m.from.id !== c.igUserId), first = msgs[0];
     const until = lastIn ? new Date(new Date(lastIn.created_time).getTime() + DAY) : null;

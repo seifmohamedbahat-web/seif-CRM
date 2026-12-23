@@ -26,7 +26,7 @@ const breakdown = async (id: string, token: string, by: string): Promise<Row[]> 
   } catch { return []; }
 };
 
-export const IG_NUMBERS = { reach: 'People reached', profile_views: 'Profile visits', accounts_engaged: 'People who did something', total_interactions: 'Likes, comments, shares and saves', website_clicks: 'Taps on your link', likes: 'Likes', comments: 'Comments', shares: 'Shares', saves: 'Saves', replies: 'Story replies' } as const;
+export const IG_NUMBERS = { views: 'Views of your reels, posts and stories', reach: 'People reached', profile_views: 'Profile visits', accounts_engaged: 'People who did something', total_interactions: 'Likes, comments, shares and saves', website_clicks: 'Taps on your link', likes: 'Likes', comments: 'Comments', shares: 'Shares', saves: 'Saves', replies: 'Story replies', reposts: 'Reposts' } as const;
 
 export async function instagramInsights(from: string | null, to: string | null) {
   const c = await creds();
@@ -39,7 +39,8 @@ export async function instagramInsights(from: string | null, to: string | null) 
     series = (j.data?.[0]?.values ?? []).map((v) => ({ day: String(v.end_time ?? '').slice(0, 10), value: Number(v.value) || 0 }));
   } catch { /* the reach of each day is optional */ }
   const [age, gender, city, country] = await Promise.all(['age', 'gender', 'city', 'country'].map((b) => breakdown(c.igUserId, c.token, b)));
-  return { days: w.days, numbers, series, audience: { age, gender, city, country } };
+  const followers = await jfetch<{ followers_count?: number }>(`${G}/${c.igUserId}?fields=followers_count&access_token=${c.token}`).then((p) => p.followers_count ?? null).catch(() => null);
+  return { days: w.days, numbers, series, followers, audience: { age, gender, city, country } };
 }
 
 export const FB_NUMBERS = { page_media_view: 'Views of your posts and reels', page_total_media_view_unique: 'People who saw them', page_post_engagements: 'Reactions, comments and shares', page_views_total: 'Visits to your Page', page_daily_follows_unique: 'New followers' } as const;
@@ -54,5 +55,6 @@ export async function facebookInsights(from: string | null, to: string | null) {
       const v = j.data?.[0]?.values; return { name: m, value: v?.length ? v.reduce((n, x) => n + (typeof x.value === 'number' ? x.value : 0), 0) : null };
     } catch { return { name: m, value: null }; }
   }));
-  return { days: w.days, numbers };
+  const followers = await jfetch<{ followers_count?: number }>(`${G}/${c.pageId}?fields=followers_count&access_token=${c.token}`).then((p) => p.followers_count ?? null).catch(() => null);
+  return { days: w.days, numbers, followers };
 }
